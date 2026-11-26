@@ -1,0 +1,151 @@
+// Schema do banco. Depois de alterar: npm run db:migrate
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model User {
+  id        Int      @id @default(autoincrement())
+  googleId  String   @unique
+  email     String
+  name      String?
+  picture   String?
+  createdAt DateTime @default(now())
+
+  // Credenciais do Google (renovadas automaticamente)
+  googleAccessToken  String?
+  googleRefreshToken String?
+  googleTokenExpiry  DateTime?
+
+  // Pré-cadastro: usado pela IA para personalizar resumos e tarefas
+  onboardedAt   DateTime?
+  displayName   String? // como prefere ser chamado
+  nicknames     String? // apelidos/variações do nome nas reuniões, separados por vírgula
+  role          String? // cargo
+  team          String?
+  area          String?
+  projects      String? // projetos e responsabilidades (texto livre)
+  summaryDetail String  @default("curto") // "curto" | "detalhado"
+  workStart     String  @default("09:00")
+  workEnd       String  @default("18:00")
+
+  sessions    Session[]
+  meetings    Meeting[]
+  tasks       Task[]
+  notes       DailyNote[]
+  suggestions DailySuggestion[]
+  syncRuns    SyncRun[]
+}
+
+model Session {
+  tokenHash String   @id
+  userId    Int
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+}
+
+model Meeting {
+  id            Int      @id @default(autoincrement())
+  userId        Int
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  googleEventId String
+  title         String
+  description   String?
+  startAt       DateTime
+  endAt         DateTime
+  allDay        Boolean  @default(false)
+  date          String // YYYY-MM-DD no fuso configurado
+  participants  Json     @default("[]") // { name, email }[]
+  meetLink      String?
+  htmlLink      String?
+  updatedAt     DateTime @updatedAt
+
+  // Análise da IA (vazia até existir transcrição)
+  summary       String?
+  topics        Json? // string[]
+  decisions     Json? // string[]
+  pendingItems  Json? // string[]
+  analysisModel String?
+  analysisHash  String? // evita reprocessar a mesma transcrição
+  analyzedAt    DateTime?
+
+  transcripts Transcript[]
+  tasks       Task[]
+
+  @@unique([userId, googleEventId])
+  @@index([userId, date])
+}
+
+model Transcript {
+  id           Int      @id @default(autoincrement())
+  meetingId    Int
+  meeting      Meeting  @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  driveFileId  String
+  title        String
+  webLink      String?
+  source       String // "calendar_attachment" | "drive_search"
+  modifiedTime String?
+  content      String
+  contentHash  String
+  fetchedAt    DateTime @default(now())
+
+  @@unique([meetingId, driveFileId])
+}
+
+/// Tarefas do usuário identificadas nas reuniões.
+model Task {
+  id          Int       @id @default(autoincrement())
+  userId      Int
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  meetingId   Int?
+  meeting     Meeting?  @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  description String
+  dueDate     String?
+  done        Boolean   @default(false)
+  completedAt DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([userId, done])
+}
+
+model DailyNote {
+  userId    Int
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  date      String
+  content   String
+  updatedAt DateTime @updatedAt
+
+  @@id([userId, date])
+}
+
+model DailySuggestion {
+  userId    Int
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  date      String
+  content   Json // DailySuggestion (src/services/ai/types.ts)
+  model     String
+  inputHash String
+  createdAt DateTime @default(now())
+
+  @@id([userId, date])
+}
+
+model SyncRun {
+  id         Int       @id @default(autoincrement())
+  userId     Int
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  trigger    String // "manual" | "auto" | "script"
+  status     String // "running" | "success" | "error"
+  startedAt  DateTime  @default(now())
+  finishedAt DateTime?
+  stats      Json?
+  log        String    @default("")
+  error      String?
+
+  @@index([userId, startedAt])
+}
