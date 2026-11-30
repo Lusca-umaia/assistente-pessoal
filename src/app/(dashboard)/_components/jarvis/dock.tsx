@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { setTreatmentAction } from "../../actions";
 import { useDashboard } from "../../context";
 import { useVoiceLevel } from "./core-panel";
 import type { Chat } from "./use-chat";
@@ -133,7 +134,33 @@ function LocalVoiceSelect() {
   );
 }
 
-/** Voz, efeito e modo mãos livres. */
+/** Nome, "senhor" ou "senhora". */
+function TreatmentSelect() {
+  const { data } = useDashboard();
+  const [pending, startTransition] = useTransition();
+
+  const choose = (treatment: string) =>
+    startTransition(async () => {
+      try {
+        await setTreatmentAction(treatment);
+      } catch {
+        toast.error("Não foi possível mudar o tratamento. Tente de novo.");
+      }
+    });
+
+  return (
+    <label className="flex items-center gap-3">
+      <span className="w-16">Me chame</span>
+      <select value={data.ai.treatment} disabled={pending} onChange={(e) => choose(e.target.value)} className={cn(selectClass, "flex-1")}>
+        <option value="nome">Pelo nome</option>
+        <option value="senhor">De senhor</option>
+        <option value="senhora">De senhora</option>
+      </select>
+    </label>
+  );
+}
+
+/** Voz, tratamento e modo mãos livres. */
 function Settings({ voice, listener }: { voice: Voice; listener: Listener }) {
   return (
     <section aria-label="Ajustes de voz" className="jarvis-fade grid gap-4 rounded-md border border-hud-cyan/20 bg-black/95 p-4 text-sm text-gray-600 sm:grid-cols-2">
@@ -167,6 +194,7 @@ function Settings({ voice, listener }: { voice: Voice; listener: Listener }) {
             </select>
           </label>
         )}
+        <TreatmentSelect />
         <p className="text-xs text-gray-500">
           {voice.engine === "piper"
             ? "Gerada no seu computador, sem internet. Ouça e baixe outras em Integrações."

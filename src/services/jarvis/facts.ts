@@ -61,7 +61,7 @@ function core(data: DashboardData, now: Date) {
   ].filter((s): s is string => Boolean(s));
 
   return [
-    `${greetingFor(time.hour)}${data.firstName ? `, ${data.firstName}` : ""}.`,
+    `${greetingFor(time.hour)}${data.address ? `, ${data.address}` : ""}.`,
     `Agora ${time.hour === 1 ? "é" : "são"} ${spokenTime(time)} de ${data.todayLabel}.`,
     ...(day.length ? [`O dia tem ${joinList(day)}.`] : []),
   ];

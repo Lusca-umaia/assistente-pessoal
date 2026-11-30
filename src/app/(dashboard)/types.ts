@@ -1,6 +1,7 @@
 import type { MeetingView } from "@/lib/meetings";
 import type { DailySuggestion } from "@/services/ai/types";
 import type { EmailSummary } from "@/services/google/gmail";
+import type { Treatment } from "@/services/integrations/settings";
 import type { NewsTopic } from "@/services/news/topics";
 import type { SyncRunView } from "@/services/sync/types";
 import type { Quote } from "@/services/world/markets";
@@ -85,7 +86,9 @@ export interface DashboardData {
   news: NewsCard[];
   /** `disabled`: desligado pelo botão na tela Integrações (e não só por conectar). */
   notion: { configured: boolean; disabled: boolean; syncedAt: string | null; error: string | null; count: number };
-  ai: { enabled: boolean };
+  ai: { enabled: boolean; treatment: Treatment };
+  /** Como o Jarvis chama a pessoa em voz alta. */
+  address: string;
   /** Voz local (Piper) instalada no servidor e ligada. */
   voice: { piper: boolean; model: string | null; installed: { id: string; name: string }[] };
   /** Fim do expediente, em minutos desde a meia-noite: hora de convidar para o fechamento. */

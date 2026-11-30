@@ -6,7 +6,7 @@ import { memo } from "@/lib/memo";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/session";
 import type { UpcomingEvent } from "@/services/focus/closing";
-import { getSettings } from "@/services/integrations/settings";
+import { getSettings, isTreatment, setTreatment } from "@/services/integrations/settings";
 import { listUpcoming, startSync, toSyncRunView } from "@/services/sync/sync";
 
 /** Dispara a atualização em segundo plano e devolve o estado atual. */
@@ -79,5 +79,13 @@ export async function closeDayAction(input: { done: number; moved: number; start
 export async function reopenDayAction() {
   const user = await requireUser();
   await prisma.dailyClosing.deleteMany({ where: { userId: user.id, date: today() } });
+  revalidatePath("/");
+}
+
+/** Como o Jarvis chama a pessoa: pelo nome, "senhor" ou "senhora". */
+export async function setTreatmentAction(treatment: string) {
+  const user = await requireUser();
+  if (!isTreatment(treatment)) return;
+  await setTreatment(user.id, treatment);
   revalidatePath("/");
 }

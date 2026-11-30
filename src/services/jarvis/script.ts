@@ -5,29 +5,16 @@ import type { User } from "@/generated/prisma/client";
 import { memo } from "@/lib/memo";
 import { splitSentences } from "@/lib/speech-text";
 import { generateJson, generateText } from "@/services/ai/llm";
-import { describeUser } from "@/services/ai/prompts";
-import { toUserProfile } from "@/services/sync/sync";
 import { TOPIC_LABELS } from "@/services/news/topics";
 import { factsFor, newsFor, shortExcerpt } from "./facts";
+import { persona } from "./persona";
 import { sectionOf, type SectionId, type StepId, type StepScript, topicOf } from "./steps";
 
 const TTL_MS = 30 * 60_000;
 
-/** Como o Jarvis fala, no briefing e no chat. */
-export const persona = (user: User) => `Você é Jarvis, o assistente pessoal da pessoa descrita abaixo. Sua voz é calma, cortês, precisa e levemente espirituosa.
-
-<usuario>
-${describeUser(toUserProfile(user))}
-</usuario>
-
-Você fala em português do Brasil, em voz alta. Por isso:
-- escreva texto corrido, sem listas, títulos, marcação, emojis, links ou parênteses;
-- use frases curtas e naturais;
-- chame a pessoa pelo primeiro nome, sem "senhor" nem "senhora".`;
-
 const GOALS: Record<Exclude<SectionId, "noticias">, string> = {
   nucleo: "Cumprimente a pessoa, diga o horário e a data e antecipe em uma frase como está o dia.",
-  clima: "Conte como está o tempo agora e o que esperar do dia. Se a chance de chuva for alta, lembre do guarda-chuva.",
+  clima: "Conte como está o tempo agora, a máxima, a mínima e a chance de chuva, sem trocar uma pela outra.",
   mercado: "Informe as cotações, começando pelo dólar. Não interprete nem explique os movimentos.",
   tarefas: "Apresente as tarefas, começando pelas atrasadas. Se houver sugestão de por onde começar, termine com ela e o motivo.",
   agenda: "Apresente os compromissos que a pessoa ainda tem hoje. Quem participa é ela, não você.",
@@ -58,7 +45,7 @@ async function writeSection(user: User, section: Exclude<SectionId, "noticias">,
       : facts.join("\n");
 
   const messages = [
-    { role: "system" as const, content: persona(user) },
+    { role: "system" as const, content: persona(user, data.ai.treatment) },
     {
       role: "user" as const,
       content: `${GOALS[section]}
@@ -73,11 +60,13 @@ Escreva de 1 a 4 frases, com no máximo 60 palavras; se houver pouco a dizer, um
     },
   ];
 
-  for (const temperature of [0.6, 0.2]) {
+  // Só o encerramento tem liberdade; o resto são fatos.
+  const first = section === "motivacao" ? 0.6 : 0.3;
+  for (const temperature of [first, 0.15]) {
     const lines = splitSentences(await generateText(messages, { temperature, maxTokens: 260 }));
     const invented = inventedNumbers(lines.join(" "), material);
     if (lines.length > 0 && invented.length === 0) return lines.slice(0, 5);
-    if (temperature < 0.5) throw new Error(`a fala trouxe números fora dos dados: ${invented.join(", ")}`);
+    if (temperature !== first) throw new Error(`a fala trouxe números fora dos dados: ${invented.join(", ")}`);
   }
   return [];
 }
@@ -99,7 +88,7 @@ async function writeNews(user: User, step: StepId, data: DashboardData) {
   const material = items.map((n) => `<noticia fonte="${n.source}">\n${n.title}\n${n.excerpt}\n</noticia>`).join("\n");
 
   const messages = [
-    { role: "system" as const, content: persona(user) },
+    { role: "system" as const, content: persona(user, data.ai.treatment) },
     {
       role: "user" as const,
       content: `Apresente as ${items.length} notícias de ${topic} do noticiário de hoje. Comece a fala anunciando o tema e passe por todas.
@@ -134,7 +123,7 @@ Regras:
 export async function scriptFor(user: User, step: StepId, data: DashboardData): Promise<StepScript> {
   const facts = factsFor(step, data);
   const section = sectionOf(step);
-  const key = `script:${user.id}:${step}:${hash([facts, section === "noticias" ? newsFor(data, step).map((n) => n.link) : null])}`;
+  const key = `script:${user.id}:${step}:${hash([data.address, facts, section === "noticias" ? newsFor(data, step).map((n) => n.link) : null])}`;
 
   const written = data.ai.enabled
     ? await memo(key, TTL_MS, () =>

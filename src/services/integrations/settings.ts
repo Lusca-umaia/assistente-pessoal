@@ -23,7 +23,13 @@ export const isIntegrationKey = (value: unknown): value is IntegrationKey =>
 const DEFAULT_ON = (key: IntegrationKey) => key !== "gmail";
 
 const weatherConfig = z.object({ city: z.string().min(1) }).partial();
+const aiConfig = z.object({ treatment: z.enum(["nome", "senhor", "senhora"]) }).partial();
 const voiceConfig = z.object({ voice: z.string().min(1) }).partial();
+
+/** Como o Jarvis chama a pessoa. */
+export type Treatment = "nome" | "senhor" | "senhora";
+
+export const isTreatment = (value: unknown): value is Treatment => value === "nome" || value === "senhor" || value === "senhora";
 
 export interface IntegrationSettings {
   enabled: Record<IntegrationKey, boolean>;
@@ -31,6 +37,7 @@ export interface IntegrationSettings {
   city: string | null;
   /** Voz local escolhida na tela; null usa a do .env. */
   voice: string | null;
+  treatment: Treatment;
 }
 
 export async function getSettings(userId: number): Promise<IntegrationSettings> {
@@ -41,11 +48,13 @@ export async function getSettings(userId: number): Promise<IntegrationSettings> 
   ) as Record<IntegrationKey, boolean>;
 
   const weather = weatherConfig.safeParse(byKey.get("clima")?.config ?? {});
+  const ai = aiConfig.safeParse(byKey.get("ia")?.config ?? {});
   const voice = voiceConfig.safeParse(byKey.get("voz")?.config ?? {});
   return {
     enabled,
     city: (weather.success && weather.data.city) || null,
     voice: (voice.success && voice.data.voice) || null,
+    treatment: (ai.success && ai.data.treatment) || "nome",
   };
 }
 
@@ -76,6 +85,16 @@ export async function setVoice(userId: number, voice: string) {
   await prisma.integrationSetting.upsert({
     where: { userId_key: { userId, key: "voz" } },
     create: { userId, key: "voz", enabled: true, config },
+    update: { config },
+  });
+}
+
+/** Não liga nem desliga a IA: só muda o tratamento. */
+export async function setTreatment(userId: number, treatment: Treatment) {
+  const config = { treatment };
+  await prisma.integrationSetting.upsert({
+    where: { userId_key: { userId, key: "ia" } },
+    create: { userId, key: "ia", enabled: DEFAULT_ON("ia"), config },
     update: { config },
   });
 }

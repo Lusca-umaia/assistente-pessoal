@@ -9,6 +9,7 @@ import { prisma } from "@/lib/prisma";
 import type { DailySuggestion } from "@/services/ai/types";
 import { getInbox, isGmailConnected } from "@/services/google/gmail";
 import { getSettings } from "@/services/integrations/settings";
+import { addressOf } from "@/services/jarvis/persona";
 import { getNews } from "@/services/news/news";
 import { getNotionConfig } from "@/services/notion/client";
 import { syncNotionTasks } from "@/services/notion/sync";
@@ -94,7 +95,7 @@ export async function loadDashboard(user: User): Promise<DashboardData> {
   // Um fechamento de sexta ainda vale na segunda.
   const since = day(today).subtract(CLOSING_DAYS, "day").format("YYYY-MM-DD");
 
-  const { enabled, city, voice } = await getSettings(user.id);
+  const { enabled, city, voice, treatment } = await getSettings(user.id);
   const calendar = enabled.agenda && user.googleRefreshToken !== null;
 
   // Notion e agenda: atualiza o que estiver velho, sem segurar a página por muito tempo.
@@ -210,7 +211,8 @@ export async function loadDashboard(user: User): Promise<DashboardData> {
       error: freshUser.notionSyncError,
       count: notionTasks.length,
     },
-    ai: { enabled: enabled.ia },
+    ai: { enabled: enabled.ia, treatment },
+    address: addressOf(user, treatment),
     voice: {
       piper: enabled.voz && resolveVoice(voice) !== null,
       model: resolveVoice(voice),
