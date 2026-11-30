@@ -8,7 +8,9 @@ import type { ChatMessage } from "./types";
  */
 
 const API_REVISION = "2026-05-20";
-const TIMEOUT_MS = 90_000;
+const TIMEOUT_MS = 20_000;
+/** Sobrecarregado ou lento: deixa o Gemini descansar em vez de fazer a pessoa esperar a cada pedido. */
+const BREAK_MS = 90_000;
 /** Espera curta que vale a pena para repetir; acima disso, falha logo. */
 const MAX_RETRY_MS = 6_000;
 
@@ -28,8 +30,8 @@ interface ApiError {
   details?: { reason?: string; retryDelay?: string }[];
 }
 
-/** Até quando a chave está sem cota. No globalThis porque o Next carrega o arquivo mais de uma vez. */
-const cooldown = ((globalThis as unknown as { geminiCooldown?: Map<string, number> }).geminiCooldown ??= new Map());
+/** Pausas em vigor, por chave. No globalThis porque o Next carrega o arquivo mais de uma vez. */
+const pauses = ((globalThis as unknown as { geminiPauses?: Map<string, { until: number; reason: string }> }).geminiPauses ??= new Map());
 
 const QUOTA = "O Gemini atingiu o limite de uso da sua chave. Tente mais tarde ou veja os limites no Google AI Studio.";
 
@@ -68,12 +70,23 @@ function explain(status: number, error: ApiError | undefined, model: string | nu
   }
 }
 
-async function call(apiKey: string, path: string, model: string | null, body?: object, signal?: AbortSignal): Promise<Response> {
-  const until = cooldown.get(apiKey) ?? 0;
-  if (until > Date.now()) throw new GeminiError(QUOTA);
+interface CallOptions {
+  body?: object;
+  signal?: AbortSignal;
+  timeoutMs?: number;
+}
+
+async function call(apiKey: string, path: string, model: string | null, { body, signal, timeoutMs = TIMEOUT_MS }: CallOptions = {}): Promise<Response> {
+  // A cota é da chave inteira; a sobrecarga, só do modelo.
+  for (const key of [apiKey, `${apiKey}:${model}`]) {
+    const pause = pauses.get(key);
+    if (pause && pause.until > Date.now()) throw new GeminiError(pause.reason);
+  }
+  const rest = (key: string, ms: number, reason: string) => pauses.set(key, { until: Date.now() + ms, reason });
+  // O prazo vale para as duas tentativas juntas.
+  const timeout = AbortSignal.timeout(timeoutMs);
 
   for (let attempt = 0; ; attempt++) {
-    const timeout = AbortSignal.timeout(TIMEOUT_MS);
     let response: Response;
     try {
       response = await fetch(`${env.gemini.baseUrl}/v1beta/${path}`, {
@@ -85,7 +98,10 @@ async function call(apiKey: string, path: string, model: string | null, body?: o
       });
     } catch (error) {
       if (signal?.aborted) throw error;
-      throw new GeminiError(timeout.aborted ? "O Gemini demorou demais para responder." : "Sem conexão com o Gemini. Confira a internet.");
+      if (!timeout.aborted) throw new GeminiError("Sem conexão com o Gemini. Confira a internet.");
+      const slow = "O Gemini está demorando demais para responder.";
+      rest(`${apiKey}:${model}`, BREAK_MS, slow);
+      throw new GeminiError(slow);
     }
     if (response.ok) return response;
 
@@ -94,7 +110,8 @@ async function call(apiKey: string, path: string, model: string | null, body?: o
     const failure = explain(response.status, (Array.isArray(raw) ? raw[0] : raw)?.error, model);
     if (failure.retryMs === null) throw failure;
     if (attempt > 0 || failure.retryMs > MAX_RETRY_MS) {
-      if (response.status === 429) cooldown.set(apiKey, Date.now() + Math.max(failure.retryMs, 20_000));
+      if (response.status === 429) rest(apiKey, Math.max(failure.retryMs, 20_000), failure.message);
+      else rest(`${apiKey}:${model}`, BREAK_MS, failure.message);
       throw failure;
     }
     await new Promise((resolve) => setTimeout(resolve, failure.retryMs!));
@@ -134,7 +151,11 @@ interface Interaction {
 }
 
 export async function geminiText(request: GeminiRequest): Promise<string> {
-  const response = await call(request.apiKey, "interactions", request.model, toBody(request, false), request.signal);
+  const response = await call(request.apiKey, "interactions", request.model, {
+    body: toBody(request, false),
+    signal: request.signal,
+    timeoutMs: GEMINI_TUNING[request.kind].timeoutMs,
+  });
   const { steps = [] } = (await response.json()) as Interaction;
   const text = steps
     .filter((s) => s.type === "model_output")
@@ -146,7 +167,11 @@ export async function geminiText(request: GeminiRequest): Promise<string> {
 }
 
 export async function* geminiStream(request: GeminiRequest): AsyncGenerator<string> {
-  const response = await call(request.apiKey, "interactions?alt=sse", request.model, toBody(request, true), request.signal);
+  const response = await call(request.apiKey, "interactions?alt=sse", request.model, {
+    body: toBody(request, true),
+    signal: request.signal,
+    timeoutMs: GEMINI_TUNING[request.kind].timeoutMs,
+  });
   if (!response.body) throw new GeminiError("O Gemini não devolveu uma resposta.");
 
   const decoder = new TextDecoder();
@@ -204,8 +229,9 @@ export async function listGeminiModels(apiKey: string): Promise<GeminiModel[]> {
 
 /** Uma resposta curta de verdade, para saber se a chave pode usar o modelo. */
 export async function testGemini(apiKey: string, model: string) {
-  cooldown.delete(apiKey);
-  await geminiText({ apiKey, model, kind: "classificar", messages: [{ role: "user", content: "Responda apenas: ok" }] });
+  pauses.delete(apiKey);
+  pauses.delete(`${apiKey}:${model}`);
+  await geminiText({ apiKey, model, kind: "narrar", messages: [{ role: "user", content: "Responda apenas: ok" }] });
 }
 
 /** O modelo existe para esta chave? Não gasta cota de geração. */
