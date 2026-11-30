@@ -29,7 +29,25 @@ export type Treatment = (typeof TREATMENTS)[number];
 
 export const isTreatment = (value: unknown): value is Treatment => TREATMENTS.includes(value as Treatment);
 
-const aiConfig = z.object({ treatment: z.enum(TREATMENTS) }).partial();
+const aiConfig = z
+  .object({
+    treatment: z.enum(TREATMENTS),
+    provider: z.enum(["local", "gemini"]),
+    geminiModel: z.string().min(1),
+    allowPrivate: z.boolean(),
+    fallback: z.boolean(),
+  })
+  .partial();
+
+/** Qual IA o Jarvis usa. */
+export interface AiSettings {
+  provider: "local" | "gemini";
+  geminiModel: string | null;
+  /** O Gemini pode ler e-mails e transcrições de reunião. */
+  allowPrivate: boolean;
+  /** Se o Gemini falhar, o modelo deste computador assume. */
+  fallback: boolean;
+}
 const voiceConfig = z.object({ voice: z.string().min(1) }).partial();
 
 export interface IntegrationSettings {
@@ -39,6 +57,7 @@ export interface IntegrationSettings {
   /** Voz local escolhida na tela; null usa a do .env. */
   voice: string | null;
   treatment: Treatment;
+  ai: AiSettings;
 }
 
 export async function getSettings(userId: number): Promise<IntegrationSettings> {
@@ -56,6 +75,12 @@ export async function getSettings(userId: number): Promise<IntegrationSettings> 
     city: (weather.success && weather.data.city) || null,
     voice: (voice.success && voice.data.voice) || null,
     treatment: (ai.success && ai.data.treatment) || "nome",
+    ai: {
+      provider: (ai.success && ai.data.provider) || "local",
+      geminiModel: (ai.success && ai.data.geminiModel) || null,
+      allowPrivate: (ai.success && ai.data.allowPrivate) || false,
+      fallback: !ai.success || (ai.data.fallback ?? true),
+    },
   };
 }
 
@@ -90,11 +115,14 @@ export async function setVoice(userId: number, voice: string) {
   });
 }
 
-/** Não liga nem desliga a IA: só muda o tratamento. */
-export async function setTreatment(userId: number, treatment: Treatment) {
-  const config = { treatment };
+/** Muda só o que foi informado, sem ligar nem desligar a IA. */
+export async function updateAi(userId: number, change: z.infer<typeof aiConfig>) {
+  const key = { userId_key: { userId, key: "ia" } };
+  const row = await prisma.integrationSetting.findUnique({ where: key });
+  const current = aiConfig.safeParse(row?.config ?? {});
+  const config = { ...(current.success ? current.data : {}), ...change };
   await prisma.integrationSetting.upsert({
-    where: { userId_key: { userId, key: "ia" } },
+    where: key,
     create: { userId, key: "ia", enabled: DEFAULT_ON("ia"), config },
     update: { config },
   });

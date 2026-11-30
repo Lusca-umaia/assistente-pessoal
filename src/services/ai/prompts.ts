@@ -1,5 +1,6 @@
-import { env } from "@/lib/env";
+import { formatDayLong } from "@/lib/date";
 import { generateJson } from "./llm";
+import type { Model } from "./model";
 import {
   dailySuggestionSchema,
   meetingAnalysisSchema,
@@ -42,6 +43,7 @@ Regras:
 - ${detailRule(p)}
 - Em "myTasks", inclua APENAS tarefas atribuídas ao usuário (pelo nome ou apelidos) ou que ele mesmo assumiu. Ignore tarefas de outras pessoas.
 - Em "pendingItems", inclua só o que afeta o usuário: o que ele aguarda de outros, dúvidas em aberto e bloqueios.
+- Em "dueDate", calcule a partir da data da reunião só quando o dia foi dito com clareza ("sexta", "dia 10"); na dúvida, use null.
 - Use apenas o que está na transcrição; não invente nomes, prazos ou decisões. Na dúvida, deixe a lista vazia.`;
 }
 
@@ -66,16 +68,18 @@ interface MeetingInfo {
   participants: string[];
 }
 
-export async function analyzeMeeting(profile: UserProfile, meeting: MeetingInfo, transcript: string) {
-  const header = `Reunião: ${meeting.title}\nData: ${meeting.date}\nParticipantes: ${meeting.participants.join(", ") || "não informado"}`;
+export async function analyzeMeeting(model: Model, profile: UserProfile, meeting: MeetingInfo, transcript: string) {
+  const header = `Reunião: ${meeting.title}\nData: ${formatDayLong(meeting.date)} (${meeting.date})\nParticipantes: ${meeting.participants.join(", ") || "não informado"}`;
   const system = { role: "system" as const, content: meetingSystem(profile) };
-  const parts = chunk(transcript, env.ai.maxChunkChars);
+  const parts = chunk(transcript, model.profile.chunkChars);
 
   const analyze = (content: string, label = "") =>
-    generateJson(meetingAnalysisSchema, [
-      system,
-      { role: "user", content: `${header}${label}\n\n<transcricao>\n${content}\n</transcricao>` },
-    ]);
+    generateJson(
+      model,
+      meetingAnalysisSchema,
+      [system, { role: "user", content: `${header}${label}\n\n<transcricao>\n${content}\n</transcricao>` }],
+      { kind: "analisar", background: true },
+    );
 
   if (parts.length === 1) return analyze(parts[0]);
 
@@ -85,13 +89,13 @@ export async function analyzeMeeting(profile: UserProfile, meeting: MeetingInfo,
     partials.push(await analyze(part, `\n(Parte ${i + 1} de ${parts.length})`));
   }
 
-  return generateJson(meetingAnalysisSchema, [
+  return generateJson(model, meetingAnalysisSchema, [
     system,
     {
       role: "user",
       content: `${header}\n\nA transcrição foi analisada em ${parts.length} partes. Consolide as análises abaixo em uma só, sem repetições:\n\n${JSON.stringify(partials, null, 2)}`,
     },
-  ]);
+  ], { kind: "analisar", background: true });
 }
 
 // --- Sugestão do dia ----------------------------------------------------------
@@ -106,8 +110,8 @@ export interface DailyInput {
   notes: string | null;
 }
 
-export function suggestDay(profile: UserProfile, input: DailyInput) {
-  return generateJson(dailySuggestionSchema, [
+export function suggestDay(model: Model, profile: UserProfile, input: DailyInput) {
+  return generateJson(model, dailySuggestionSchema, [
     {
       role: "system",
       content: `Você é o assistente pessoal de produtividade da pessoa descrita abaixo.
@@ -136,5 +140,5 @@ ${JSON.stringify(
   2,
 )}`,
     },
-  ]);
+  ], { kind: "analisar", background: true });
 }

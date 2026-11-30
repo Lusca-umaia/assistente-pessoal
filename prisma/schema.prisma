@@ -42,6 +42,9 @@ model User {
   notionSyncedAt      DateTime?
   notionSyncError     String?
 
+  // Chave do Gemini, colada na tela Integrações. Se vazia, usa a do .env.
+  geminiApiKey String?
+
   sessions    Session[]
   meetings    Meeting[]
   tasks       Task[]

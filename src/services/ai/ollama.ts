@@ -33,7 +33,7 @@ function executable() {
 
 /** O Ollama não precisa das chaves do app. */
 function childEnv() {
-  const hidden = /^(GOOGLE_|NOTION_|AI_|DATABASE_)/;
+  const hidden = /^(GOOGLE_|GEMINI_|NOTION_|AI_|DATABASE_)/;
   return Object.fromEntries(Object.entries(process.env).filter(([name]) => !hidden.test(name))) as NodeJS.ProcessEnv;
 }
 

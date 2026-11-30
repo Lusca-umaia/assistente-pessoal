@@ -12,6 +12,7 @@ import {
 } from "@/lib/date";
 import { env } from "@/lib/env";
 import { prisma } from "@/lib/prisma";
+import { getModel } from "@/services/ai/model";
 import { analyzeMeeting, suggestDay } from "@/services/ai/prompts";
 import type { UserProfile } from "@/services/ai/types";
 import { getGoogleClient } from "@/services/google/auth";
@@ -312,18 +313,20 @@ async function analyzeIfChanged(user: User, profile: UserProfile, meeting: Meeti
     orderBy: { id: "asc" },
   });
 
+  const model = await getModel(user.id, "reunioes");
   const hash = sha256(
-    [env.ai.model, JSON.stringify(profile), ...transcripts.map((t) => t.contentHash)].join("|"),
+    [model.name, JSON.stringify(profile), ...transcripts.map((t) => t.contentHash)].join("|"),
   );
   if (meeting.analysisHash === hash) return false;
 
-  await log(`Analisando "${meeting.title}" com ${env.ai.model}...`);
+  await log(`Analisando "${meeting.title}" com ${model.name}...`);
 
   const text = transcripts
     .map((t) => (transcripts.length > 1 ? `### ${t.title}\n${t.content}` : t.content))
     .join("\n\n");
 
   const result = await analyzeMeeting(
+    model,
     profile,
     { title: meeting.title, date: meeting.date, participants: participantNames(meeting.participants) },
     text,
@@ -344,7 +347,7 @@ async function analyzeIfChanged(user: User, profile: UserProfile, meeting: Meeti
         topics: result.topics,
         decisions: result.decisions,
         pendingItems: result.pendingItems,
-        analysisModel: env.ai.model,
+        analysisModel: model.name,
         analysisHash: hash,
         analyzedAt: new Date(),
       },
@@ -426,7 +429,8 @@ async function suggestIfChanged(
     notes: note?.content ?? null,
   };
 
-  const inputHash = sha256(env.ai.model + JSON.stringify(profile) + JSON.stringify(input));
+  const model = await getModel(user.id, "reunioes");
+  const inputHash = sha256(model.name + JSON.stringify(profile) + JSON.stringify(input));
   const key = { userId_date: { userId: user.id, date } };
   const current = await prisma.dailySuggestion.findUnique({ where: key });
 
@@ -436,8 +440,8 @@ async function suggestIfChanged(
   }
 
   await log("Gerando a sugestão do dia...");
-  const content = await suggestDay(profile, input);
-  const data = { content, model: env.ai.model, inputHash, createdAt: new Date() };
+  const content = await suggestDay(model, profile, input);
+  const data = { content, model: model.name, inputHash, createdAt: new Date() };
 
   await prisma.dailySuggestion.upsert({
     where: key,

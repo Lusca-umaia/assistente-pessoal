@@ -1,11 +1,11 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import type { User } from "@/generated/prisma/client";
-import { memo } from "@/lib/memo";
+import { memo, peek, put } from "@/lib/memo";
 import { inventedNumbers, plural } from "@/lib/speech-text";
 import { spokenUnread } from "@/lib/unread";
 import { generateJson } from "@/services/ai/llm";
-import { inBackground } from "@/services/ai/priority";
+import { getModel, type Model } from "@/services/ai/model";
 import { describeUser } from "@/services/ai/prompts";
 import { type EmailSummary, getEmailText } from "@/services/google/gmail";
 import { toUserProfile } from "@/services/sync/sync";
@@ -34,8 +34,6 @@ export interface EmailDigest {
 }
 
 const MAX_USEFUL = 5;
-const BODY_CHARS = 1000;
-/** Sem limite, um modelo pequeno às vezes não para de escrever. */
 const MAX_TOKENS = 160;
 const EMAIL_TTL_MS = 3 * 24 * 60 * 60_000;
 const DIGEST_TTL_MS = 30 * 60_000;
@@ -77,6 +75,9 @@ const triageSchema = z.object({
   resumo: z.string(),
   acao: z.string(),
 });
+
+/** Vários e-mails em um pedido (modelos grandes). */
+const batchSchema = z.object({ emails: z.array(triageSchema.extend({ numero: z.number().int() })) });
 
 const hash = (value: string) => createHash("sha256").update(value).digest("hex").slice(0, 12);
 
@@ -124,24 +125,15 @@ interface Triage {
   action: string | null;
 }
 
-async function triage(user: User, email: EmailSummary, timeZone: string): Promise<Triage> {
-  const body = (await getEmailText(user.id, email.id, BODY_CHARS).catch(() => "")) || email.snippet;
+/** O que a IA recebe de cada e-mail. */
+async function materialOf(user: User, email: EmailSummary, timeZone: string, bodyChars: number) {
+  const body = (await getEmailText(user.id, email.id, bodyChars).catch(() => "")) || email.snippet;
   const received = new Date(email.receivedAt).toLocaleString("pt-BR", { timeZone, dateStyle: "full", timeStyle: "short" });
-  const material = `De: ${email.from}\nAssunto: ${email.subject}\nRecebido: ${received}\n${email.bulk ? "Enviado em massa, com opção de cancelar a inscrição.\n" : ""}\n${body}`;
+  return `De: ${email.from}\nAssunto: ${email.subject}\nRecebido: ${received}\n${email.bulk ? "Enviado em massa, com opção de cancelar a inscrição.\n" : ""}\n${body}`;
+}
 
-  const result = await inBackground((signal) =>
-    generateJson(
-      triageSchema,
-      [
-        { role: "system", content: systemFor(describeUser(toUserProfile(user))) },
-        { role: "user", content: `<email>
-${material}
-</email>` },
-      ],
-      { maxTokens: MAX_TOKENS, signal },
-    ),
-  );
-
+/** Confere a resposta da IA: ela opina, a regra decide. */
+function judge(email: EmailSummary, material: string, result: z.infer<typeof triageSchema>): Triage {
   const action = result.acao.trim();
   const useful =
     result.util &&
@@ -159,22 +151,87 @@ ${material}
   };
 }
 
-/** Os e-mails úteis entre os não lidos mais recentes. Cada e-mail é lido uma vez só. */
-export async function getDigest(user: User, emails: EmailSummary[], timeZone: string): Promise<EmailDigest | null> {
-  // Mudou o perfil ou o prompt: lê tudo de novo.
-  const profile = hash(systemFor(describeUser(toUserProfile(user))));
-  const key = `triagem:${user.id}:${profile}:${hash(emails.map((e) => e.id).join())}`;
+async function triageOne(user: User, model: Model, email: EmailSummary, timeZone: string): Promise<Triage> {
+  const material = await materialOf(user, email, timeZone, model.profile.triage.bodyChars);
+  const result = await generateJson(
+    model,
+    triageSchema,
+    [
+      { role: "system", content: systemFor(describeUser(toUserProfile(user))) },
+      { role: "user", content: `<email>\n${material}\n</email>` },
+    ],
+    { kind: "extrair", maxTokens: MAX_TOKENS, background: true },
+  );
+  return judge(email, material, result);
+}
+
+/** Um pedido para vários e-mails: poupa a cota de um modelo na nuvem. */
+async function triageMany(user: User, model: Model, emails: EmailSummary[], timeZone: string): Promise<Map<string, Triage>> {
+  const materials = await Promise.all(emails.map((e) => materialOf(user, e, timeZone, model.profile.triage.bodyChars)));
+  const { emails: results } = await generateJson(
+    model,
+    batchSchema,
+    [
+      {
+        role: "system",
+        content: `${systemFor(describeUser(toUserProfile(user)))}
+
+Aqui chegam vários e-mails numerados. Avalie cada um por si, sem misturar dados de um com os de outro, e responda com {"emails":[...]}, um item por e-mail, cada um com o campo "numero" dele.`,
+      },
+      { role: "user", content: materials.map((m, i) => `<email numero="${i + 1}">\n${m}\n</email>`).join("\n\n") },
+    ],
+    // Um modelo pequeno misturaria os e-mails: se falhar, quem chama refaz um por um.
+    { kind: "extrair", fallback: false },
+  );
+  return new Map(
+    results.flatMap((result): [string, Triage][] => {
+      const email = emails[result.numero - 1];
+      return email ? [[email.id, judge(email, materials[result.numero - 1], result)]] : [];
+    }),
+  );
+}
+
+/** Lê os e-mails que ainda não passaram pela triagem. Cada um é lido uma vez só. */
+async function triageAll(user: User, model: Model, emails: EmailSummary[], timeZone: string, keyOf: (id: string) => string) {
+  const { batch } = model.profile.triage;
+  let single = model;
+  if (batch > 1) {
+    const waiting = emails.filter((e) => peek(keyOf(e.id)) === undefined);
+    try {
+      for (let i = 0; i < waiting.length; i += batch) {
+        for (const [id, result] of await triageMany(user, model, waiting.slice(i, i + batch), timeZone)) put(keyOf(id), EMAIL_TTL_MS, result);
+      }
+    } catch (error) {
+      console.warn(`[triagem] ${error instanceof Error ? error.message : error}`);
+      if (!model.fallback) return;
+      single = model.fallback;
+    }
+  }
+  // Um por vez: o modelo local atende um pedido de cada vez. O que o lote deixou de fora também entra aqui.
+  for (const email of emails.slice(0, single.profile.triage.emails)) {
+    await memo(keyOf(email.id), EMAIL_TTL_MS, () => triageOne(user, single, email, timeZone));
+  }
+}
+
+/** Os e-mails úteis entre os não lidos mais recentes. */
+export async function getDigest(user: User, inbox: EmailSummary[], timeZone: string): Promise<EmailDigest | null> {
+  const model = await getModel(user.id, "emails");
+  const emails = inbox.slice(0, model.profile.triage.emails);
+  // Mudou o perfil, o prompt ou o modelo: lê tudo de novo.
+  const version = hash(model.name + systemFor(describeUser(toUserProfile(user))));
+  const keyOf = (id: string) => `triagem:${user.id}:${version}:${id}`;
+  const key = `triagem:${user.id}:${version}:${hash(emails.map((e) => e.id).join())}`;
 
   return memo(key, DIGEST_TTL_MS, async () => {
+    await triageAll(user, model, emails, timeZone, keyOf);
+
     const useful: { weight: number; receivedAt: string; item: UsefulEmail }[] = [];
     let read = 0;
-    // Um por vez: o modelo local atende um pedido de cada vez.
-    for (const email of emails) {
-      const result = await memo(`triagem:${user.id}:${profile}:${email.id}`, EMAIL_TTL_MS, () => triage(user, email, timeZone));
+    for (const { id, from, subject, url, receivedAt } of emails) {
+      const result = peek<Triage>(keyOf(id));
       if (!result) continue;
       read++;
       if (!result.useful) continue;
-      const { id, from, subject, url, receivedAt } = email;
       useful.push({
         weight: result.weight,
         receivedAt,

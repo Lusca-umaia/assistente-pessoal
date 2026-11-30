@@ -26,8 +26,8 @@ export interface Inbox {
 
 const INBOX_QUERY = "in:inbox is:unread category:primary newer_than:3d";
 const MAX_EMAILS = 8;
-/** Quantos não lidos entram na triagem. */
-const MAX_INBOX = 20;
+/** Quantos não lidos são trazidos; cada modelo lê até onde dá conta. */
+const MAX_INBOX = 40;
 
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'", nbsp: " " };
 

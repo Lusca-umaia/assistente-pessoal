@@ -1,145 +1,85 @@
-import axios from "axios";
 import { z } from "zod";
-import { env } from "@/lib/env";
-import { ensureOllama } from "./ollama";
+import { geminiStream, geminiText } from "./gemini";
+import { localStream, localText } from "./local";
+import type { Model } from "./model";
+import { inBackground } from "./priority";
+import type { Kind } from "./tuning";
 import type { ChatMessage } from "./types";
 
 /**
- * Único ponto de contato com o modelo. Para usar outro servidor, mude
- * AI_PROVIDER/AI_BASE_URL/AI_MODEL no .env.local; para um provedor novo,
- * adicione um `case` em `buildRequest`.
+ * Único ponto de contato com os modelos. Quem chama escolhe o modelo com
+ * `getModel` e adapta o pedido ao perfil dele; aqui ficam as diferenças de
+ * cada provedor e a troca para o modelo reserva.
  */
-const headers: Record<string, string> = process.env.AI_API_KEY
-  ? { Authorization: `Bearer ${process.env.AI_API_KEY}` }
-  : {};
-
-const http = axios.create({ baseURL: env.ai.baseUrl, timeout: env.ai.timeoutMs, headers });
-
-/** Mantém o modelo carregado entre as falas do briefing. */
-const KEEP_ALIVE = "30m";
-
-interface ModelOptions {
+export interface Options {
+  /** O tipo de tarefa define temperatura, raciocínio e tamanho (tuning.ts). */
+  kind: Kind;
+  /** Só no modelo local, no lugar do padrão da tarefa. */
   temperature?: number;
   maxTokens?: number;
-  jsonSchema?: object;
-  stream?: boolean;
+  /** Pode esperar: no modelo local, dá a vez para a conversa. */
+  background?: boolean;
+  /** Usar o modelo reserva se este falhar (padrão: sim). */
+  fallback?: boolean;
   signal?: AbortSignal;
 }
 
-/** Caminho e corpo da chamada, conforme o provedor. */
-function buildRequest(messages: ChatMessage[], { temperature = 0.2, maxTokens, jsonSchema, stream = false }: ModelOptions) {
-  switch (env.ai.provider) {
-    case "ollama":
-      return {
-        path: "/api/chat",
-        body: {
-          model: env.ai.model,
-          messages,
-          stream,
-          think: false, // sem raciocínio estendido: mais rápido
-          keep_alive: KEEP_ALIVE,
-          ...(jsonSchema && { format: jsonSchema }),
-          options: { temperature, num_ctx: env.ai.contextSize, ...(maxTokens && { num_predict: maxTokens }) },
-        },
-      };
-
-    case "openai-compatible":
-      // LM Studio, llama.cpp, vLLM...
-      return {
-        path: "/v1/chat/completions",
-        body: {
-          model: env.ai.model,
-          messages,
-          stream,
-          temperature,
-          ...(maxTokens && { max_tokens: maxTokens }),
-          ...(jsonSchema && {
-            response_format: { type: "json_schema", json_schema: { name: "resposta", schema: jsonSchema } },
-          }),
-        },
-      };
-
-    default:
-      throw new Error(`AI_PROVIDER desconhecido: ${env.ai.provider}`);
+function run(model: Model, messages: ChatMessage[], options: Options, jsonSchema?: object): Promise<string> {
+  const { kind, temperature, maxTokens, background, signal } = options;
+  if (model.provider === "gemini") {
+    return geminiText({ apiKey: model.apiKey!, model: model.name, messages, kind, jsonSchema, signal });
   }
+  const request = { messages, kind, temperature, maxTokens, jsonSchema };
+  return background
+    ? inBackground((turn) => localText({ ...request, signal: signal ? AbortSignal.any([turn, signal]) : turn }))
+    : localText({ ...request, signal });
 }
 
-const offline = () => new Error(`IA indisponível em ${env.ai.baseUrl}. O Ollama está rodando?`);
-
-async function callModel(messages: ChatMessage[], options: ModelOptions = {}, canStart = true): Promise<string> {
-  const { path, body } = buildRequest(messages, options);
+async function withFallback<T>(model: Model, options: Options, job: (model: Model) => Promise<T>): Promise<T> {
   try {
-    const { data } = await http.post(path, body, { signal: options.signal });
-    return String(data?.message?.content ?? data?.choices?.[0]?.message?.content ?? "");
+    return await job(model);
   } catch (error) {
-    if (axios.isAxiosError(error)) {
-      if (error.code === "ECONNREFUSED") {
-        // Desligado: liga o Ollama e tenta de novo, uma vez.
-        if (canStart && (await ensureOllama())) return callModel(messages, options, false);
-        throw offline();
-      }
-      const detail = error.response?.data?.error;
-      throw new Error(`Erro na IA: ${typeof detail === "string" ? detail : (detail?.message ?? error.message)}`);
-    }
-    throw error;
+    if (!model.fallback || options.fallback === false || options.signal?.aborted) throw error;
+    console.warn(`[ia] ${model.name}: ${error instanceof Error ? error.message : error} Usando ${model.fallback.name}.`);
+    return job(model.fallback);
   }
 }
+
+const withoutThinking = (text: string) => text.replace(/<think>[\s\S]*?<\/think>/g, "").trim();
 
 /** Texto livre (falas do briefing). */
-export async function generateText(messages: ChatMessage[], options: Pick<ModelOptions, "temperature" | "maxTokens" | "signal"> = {}) {
-  return (await callModel(messages, options)).replace(/<think>[\s\S]*?<\/think>/g, "").trim();
+export function generateText(model: Model, messages: ChatMessage[], options: Options) {
+  return withFallback(model, options, async (m) => withoutThinking(await run(m, messages, options)));
 }
 
-/** Texto em partes, conforme o modelo escreve (chat). */
-export async function* streamText(
-  messages: ChatMessage[],
-  options: Pick<ModelOptions, "temperature" | "maxTokens"> & { signal?: AbortSignal } = {},
-): AsyncGenerator<string> {
-  const { path, body } = buildRequest(messages, { ...options, stream: true });
-
-  const request = () =>
-    fetch(new URL(path, env.ai.baseUrl), {
-      method: "POST",
-      headers: { "Content-Type": "application/json", ...headers },
-      body: JSON.stringify(body),
-      signal: options.signal,
-    });
-
-  let response: Response;
+/**
+ * Texto em partes, conforme o modelo escreve (chat). As mensagens são montadas
+ * para o modelo que responder: o reserva recebe um pedido do tamanho dele.
+ */
+export async function* streamText(model: Model, messagesFor: (model: Model) => ChatMessage[], options: Options): AsyncGenerator<string> {
+  const { kind, temperature, maxTokens, signal } = options;
+  const messages = messagesFor(model);
+  let started = false;
   try {
-    response = await request().catch(async (error) => {
-      const refused = error instanceof TypeError && !options.signal?.aborted;
-      if (refused && (await ensureOllama())) return request();
-      throw error;
-    });
-  } catch (error) {
-    if (options.signal?.aborted) return;
-    throw error instanceof TypeError ? offline() : error;
-  }
-  if (!response.ok || !response.body) throw new Error(`Erro na IA: ${response.status}`);
-
-  // Ollama: um JSON por linha. Compatíveis com OpenAI: linhas "data: {...}".
-  const decoder = new TextDecoder();
-  let pending = "";
-  for await (const bytes of response.body as unknown as AsyncIterable<Uint8Array>) {
-    pending += decoder.decode(bytes, { stream: true });
-    const lines = pending.split("\n");
-    pending = lines.pop() ?? "";
-    for (const line of lines) {
-      const json = line.replace(/^data:\s*/, "").trim();
-      if (!json.startsWith("{")) continue;
-      const part = JSON.parse(json);
-      const text = part.message?.content ?? part.choices?.[0]?.delta?.content;
-      if (text) yield String(text);
+    const stream =
+      model.provider === "gemini"
+        ? geminiStream({ apiKey: model.apiKey!, model: model.name, messages, kind, signal })
+        : localStream({ messages, kind, temperature, maxTokens, signal });
+    for await (const text of stream) {
+      started = true;
+      yield text;
     }
+  } catch (error) {
+    if (signal?.aborted) return;
+    // Depois que a resposta começou, trocar de modelo misturaria as duas.
+    if (started || !model.fallback || options.fallback === false) throw error;
+    console.warn(`[ia] ${model.name}: ${error instanceof Error ? error.message : error} Usando ${model.fallback.name}.`);
+    yield* streamText(model.fallback, messagesFor, options);
   }
 }
 
 function parseJson(raw: string): unknown {
-  const cleaned = raw
-    .replace(/<think>[\s\S]*?<\/think>/g, "")
-    .replace(/^```(?:json)?\s*|\s*```$/g, "")
-    .trim();
+  const cleaned = withoutThinking(raw).replace(/^```(?:json)?\s*|\s*```$/g, "").trim();
   try {
     return JSON.parse(cleaned);
   } catch {
@@ -152,28 +92,25 @@ function parseJson(raw: string): unknown {
  * mais uma vez mostrando o erro ao modelo. A IA só devolve dados: quem
  * decide o que salvar é a aplicação.
  */
-export async function generateJson<T>(
-  schema: z.ZodType<T>,
-  messages: ChatMessage[],
-  options: Pick<ModelOptions, "temperature" | "maxTokens" | "signal"> = {},
-): Promise<T> {
+export function generateJson<T>(model: Model, schema: z.ZodType<T>, messages: ChatMessage[], options: Options): Promise<T> {
   const jsonSchema = z.toJSONSchema(schema);
-  let attempt = messages;
 
-  for (let i = 0; i < 2; i++) {
-    const raw = await callModel(attempt, { ...options, jsonSchema });
-    const parsed = schema.safeParse(parseJson(raw));
-    if (parsed.success) return parsed.data;
+  return withFallback(model, options, async (m) => {
+    let attempt = messages;
+    for (let i = 0; i < 2; i++) {
+      const raw = await run(m, attempt, options, jsonSchema);
+      const parsed = schema.safeParse(parseJson(raw));
+      if (parsed.success) return parsed.data;
 
-    attempt = [
-      ...messages,
-      { role: "assistant", content: raw },
-      {
-        role: "user",
-        content: `O JSON veio fora do formato: ${z.prettifyError(parsed.error)}\nResponda de novo apenas com o JSON válido.`,
-      },
-    ];
-  }
-
-  throw new Error("O modelo não retornou um JSON válido após 2 tentativas.");
+      attempt = [
+        ...messages,
+        { role: "assistant", content: raw },
+        {
+          role: "user",
+          content: `O JSON veio fora do formato: ${z.prettifyError(parsed.error)}\nResponda de novo apenas com o JSON válido.`,
+        },
+      ];
+    }
+    throw new Error("O modelo não retornou um JSON válido após 2 tentativas.");
+  });
 }

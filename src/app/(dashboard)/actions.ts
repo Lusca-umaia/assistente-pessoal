@@ -6,7 +6,7 @@ import { memo } from "@/lib/memo";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/session";
 import type { UpcomingEvent } from "@/services/focus/closing";
-import { getSettings, isTreatment, setTreatment } from "@/services/integrations/settings";
+import { getSettings, isTreatment, updateAi } from "@/services/integrations/settings";
 import { listUpcoming, startSync, toSyncRunView } from "@/services/sync/sync";
 
 /** Dispara a atualização em segundo plano e devolve o estado atual. */
@@ -86,6 +86,6 @@ export async function reopenDayAction() {
 export async function setTreatmentAction(treatment: string) {
   const user = await requireUser();
   if (!isTreatment(treatment)) return;
-  await setTreatment(user.id, treatment);
+  await updateAi(user.id, { treatment });
   revalidatePath("/");
 }

@@ -23,11 +23,17 @@ export const env = {
     provider: process.env.AI_PROVIDER ?? "ollama", // "ollama" | "openai-compatible"
     baseUrl: process.env.AI_BASE_URL ?? "http://127.0.0.1:11434",
     model: process.env.AI_MODEL ?? "qwen3.5:4b",
-    contextSize: Number(process.env.AI_CONTEXT_SIZE ?? 16384),
-    maxChunkChars: Number(process.env.AI_MAX_CHUNK_CHARS ?? 30000),
+    /** Um modelo de 4B com 8192 cabe inteiro em 6 GB de vídeo; mais que isso, parte vai para a CPU. */
+    contextSize: Number(process.env.AI_CONTEXT_SIZE ?? 8192),
+    maxChunkChars: Number(process.env.AI_MAX_CHUNK_CHARS ?? 12000),
     timeoutMs: Number(process.env.AI_TIMEOUT_MS ?? 10 * 60 * 1000),
     /** Liga o Ollama deste computador quando ele estiver desligado. */
     autoStart: process.env.OLLAMA_AUTOSTART !== "0",
+  },
+
+  gemini: {
+    key: process.env.GEMINI_API_KEY || null,
+    baseUrl: process.env.GEMINI_BASE_URL ?? "https://generativelanguage.googleapis.com",
   },
 
   notion: {

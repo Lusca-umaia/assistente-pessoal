@@ -522,7 +522,7 @@ export function EmailPanel() {
           {digest === undefined && (
             <p className="flex items-center gap-2 text-sm text-gray-500" role="status">
               <span className="size-1.5 animate-pulse rounded-full bg-hud-cyan" aria-hidden />
-              Lendo os {items.length} mais recentes para separar os úteis
+              Lendo os mais recentes para separar os úteis
             </p>
           )}
           {digest && useful.length === 0 && <p className="text-sm text-gray-600">Dos {digest.read} mais recentes, nenhum pede a sua atenção.</p>}

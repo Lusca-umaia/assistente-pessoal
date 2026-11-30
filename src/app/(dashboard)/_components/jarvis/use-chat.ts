@@ -11,7 +11,12 @@ export interface ChatMessageView {
   content: string;
   sources: ChatSource[];
   error?: boolean;
+  /** Traz conteúdo de e-mail. */
+  private?: boolean;
 }
+
+/** Cada modelo usa até onde dá conta. */
+const MAX_TURNS = 24;
 
 /** Fila em que as frases entram conforme são escritas e saem conforme são faladas. */
 class SentenceQueue implements AsyncIterable<string> {
@@ -84,6 +89,7 @@ export function useChat({ voice, silent }: { voice: Voice; silent: boolean }) {
       const onEvent = (event: ChatEvent) => {
         if (event.type === "status") setStatus(event.text);
         else if (event.type === "sources") patch((m) => ({ ...m, sources: event.items }));
+        else if (event.type === "private") patch((m) => ({ ...m, private: true }));
         else if (event.type === "delta") {
           setStatus(null);
           patch((m) => ({ ...m, content: m.content + event.text }));
@@ -94,8 +100,8 @@ export function useChat({ voice, silent }: { voice: Voice; silent: boolean }) {
       try {
         const turns = history.current
           .filter((m) => m.content && !m.error)
-          .slice(-9)
-          .map(({ role, content }) => ({ role, content }));
+          .slice(-MAX_TURNS)
+          .map(({ role, content, private: isPrivate }) => ({ role, content, private: isPrivate }));
         const response = await fetch("/api/jarvis/chat", {
           method: "POST",
           headers: { "Content-Type": "application/json" },

@@ -5,7 +5,7 @@ import { answer, type ChatEvent } from "@/services/jarvis/chat";
 
 const bodySchema = z.object({
   messages: z
-    .array(z.object({ role: z.enum(["user", "assistant"]), content: z.string().trim().min(1).max(2000) }))
+    .array(z.object({ role: z.enum(["user", "assistant"]), content: z.string().trim().min(1).max(4000), private: z.boolean().optional() }))
     .min(1)
     .max(40),
 });
