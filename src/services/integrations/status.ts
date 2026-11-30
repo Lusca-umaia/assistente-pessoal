@@ -4,6 +4,7 @@ import { today } from "@/lib/date";
 import { env } from "@/lib/env";
 import { forget, getJson, memo, withTimeout } from "@/lib/memo";
 import { prisma } from "@/lib/prisma";
+import { unreadLabel } from "@/lib/unread";
 import { isOllamaUp } from "@/services/ai/ollama";
 import { explainGoogleError, getGoogleClient, type GoogleService, hasScope } from "@/services/google/auth";
 import { getInbox, inboxKey } from "@/services/google/gmail";
@@ -56,7 +57,7 @@ async function callGoogle(userId: number, service: GoogleService): Promise<Check
     if (service === "gmail") {
       const { inbox, error } = await getInbox(userId);
       if (!inbox) return failed(error ?? "O Gmail não respondeu. Tente de novo em instantes.");
-      return connected(inbox.unread === 1 ? "1 e-mail não lido" : `${inbox.unread} e-mails não lidos`);
+      return connected(`${unreadLabel(inbox.unread)} não lido${inbox.unread === 1 ? "" : "s"}`);
     }
     const auth = await getGoogleClient(userId);
     if (service === "agenda") {

@@ -1,6 +1,7 @@
 import { google, type gmail_v1 } from "googleapis";
 import { memo } from "@/lib/memo";
 import { prisma } from "@/lib/prisma";
+import { UNREAD_LIMIT } from "@/lib/unread";
 import { isEnabled } from "@/services/integrations/settings";
 import { explainGoogleError, getGoogleClient, hasScope } from "./auth";
 
@@ -16,7 +17,7 @@ export interface EmailSummary {
 }
 
 export interface Inbox {
-  /** Não lidos na aba Principal, nos últimos dias. */
+  /** Não lidos na aba Principal, nos últimos dias (contados até UNREAD_LIMIT). */
   unread: number;
   emails: EmailSummary[];
 }
@@ -87,10 +88,12 @@ async function connect(userId: number) {
 /** Busca mensagens com a sintaxe de pesquisa do Gmail. */
 export async function searchEmails(userId: number, query: string, max = MAX_EMAILS) {
   const { gmail, account } = await connect(userId);
-  const { data } = await gmail.users.messages.list({ userId: "me", q: query, maxResults: max });
+  // A estimativa de total do Gmail erra muito: aqui se conta de verdade, até o limite.
+  const { data } = await gmail.users.messages.list({ userId: "me", q: query, maxResults: Math.max(max, UNREAD_LIMIT) });
+  const found = data.messages ?? [];
 
   const messages = await Promise.all(
-    (data.messages ?? []).map((m) =>
+    found.slice(0, max).map((m) =>
       gmail.users.messages.get({ userId: "me", id: m.id!, format: "metadata", metadataHeaders: ["From", "Subject"] }),
     ),
   );
@@ -98,9 +101,7 @@ export async function searchEmails(userId: number, query: string, max = MAX_EMAI
     .map(({ data: m }) => toSummary(m, account))
     .sort((a, b) => b.receivedAt.localeCompare(a.receivedAt));
 
-  // Com menos resultados que o máximo, a contagem é exata; acima disso, o Gmail estima.
-  const total = emails.length < max ? emails.length : Math.max(data.resultSizeEstimate ?? 0, emails.length);
-  return { emails, total };
+  return { emails, total: found.length };
 }
 
 /** Conteúdo de uma mensagem em texto, para o chat responder sobre ela. */
