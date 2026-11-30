@@ -23,6 +23,7 @@ interface ModelOptions {
   maxTokens?: number;
   jsonSchema?: object;
   stream?: boolean;
+  signal?: AbortSignal;
 }
 
 /** Caminho e corpo da chamada, conforme o provedor. */
@@ -68,7 +69,7 @@ const offline = () => new Error(`IA indisponível em ${env.ai.baseUrl}. O Ollama
 async function callModel(messages: ChatMessage[], options: ModelOptions = {}, canStart = true): Promise<string> {
   const { path, body } = buildRequest(messages, options);
   try {
-    const { data } = await http.post(path, body);
+    const { data } = await http.post(path, body, { signal: options.signal });
     return String(data?.message?.content ?? data?.choices?.[0]?.message?.content ?? "");
   } catch (error) {
     if (axios.isAxiosError(error)) {
@@ -85,7 +86,7 @@ async function callModel(messages: ChatMessage[], options: ModelOptions = {}, ca
 }
 
 /** Texto livre (falas do briefing). */
-export async function generateText(messages: ChatMessage[], options: Pick<ModelOptions, "temperature" | "maxTokens"> = {}) {
+export async function generateText(messages: ChatMessage[], options: Pick<ModelOptions, "temperature" | "maxTokens" | "signal"> = {}) {
   return (await callModel(messages, options)).replace(/<think>[\s\S]*?<\/think>/g, "").trim();
 }
 
@@ -151,12 +152,16 @@ function parseJson(raw: string): unknown {
  * mais uma vez mostrando o erro ao modelo. A IA só devolve dados: quem
  * decide o que salvar é a aplicação.
  */
-export async function generateJson<T>(schema: z.ZodType<T>, messages: ChatMessage[]): Promise<T> {
+export async function generateJson<T>(
+  schema: z.ZodType<T>,
+  messages: ChatMessage[],
+  options: Pick<ModelOptions, "temperature" | "maxTokens" | "signal"> = {},
+): Promise<T> {
   const jsonSchema = z.toJSONSchema(schema);
   let attempt = messages;
 
   for (let i = 0; i < 2; i++) {
-    const raw = await callModel(attempt, { jsonSchema });
+    const raw = await callModel(attempt, { ...options, jsonSchema });
     const parsed = schema.safeParse(parseJson(raw));
     if (parsed.success) return parsed.data;
 
