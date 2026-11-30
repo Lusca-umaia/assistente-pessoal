@@ -40,8 +40,11 @@ anteriores se reposicionam. Visual em preto AMOLED.
 - **Voz:** dois motores, escolhidos nos ajustes da barra do Jarvis:
   - **Jarvis local** (padrão): [Piper](https://github.com/rhasspy/piper), TTS de código
     aberto que roda offline no seu computador, com um efeito de "IA" aplicado no navegador.
-    Instale com `npm run voice:install` (baixa o programa e a voz `pt_BR-faber-medium`,
-    ~85 MB, para `.voice/`) e reinicie o servidor. Troque a voz com `PIPER_VOICE`.
+    Baixe, ouça e escolha a voz em *Integrações*, *Voz local*, ou use `npm run voice:install`
+    (programa e voz em `.voice/`). Vozes do catálogo oficial do Piper: Faber, Cadu e Jeff
+    ([NabuCasa/voice-datasets](https://github.com/NabuCasa/voice-datasets), CC0) e Edresson
+    ([TTS-Portuguese-Corpus](https://github.com/Edresson/TTS-Portuguese-Corpus), CC BY 4.0).
+    `PIPER_VOICE` define a voz padrão.
   - **Navegador:** Web Speech API. No Microsoft Edge aparecem as vozes neurais
     "Online (Natural)", que o Jarvis escolhe sozinho quando existem.
 
