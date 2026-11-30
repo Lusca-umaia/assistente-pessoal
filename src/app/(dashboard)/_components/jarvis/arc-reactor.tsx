@@ -7,12 +7,21 @@ const ORIGIN = { transformBox: "view-box", transformOrigin: "100px 100px" } as c
  * Núcleo animado do Jarvis: anéis girando em sentidos opostos e um núcleo
  * que pulsa mais forte enquanto ele fala.
  */
-export function ArcReactor({ active = false, className }: { active?: boolean; className?: string }) {
+export function ArcReactor({
+  active = false,
+  className,
+  ref,
+}: {
+  active?: boolean;
+  className?: string;
+  /** Recebe a variável --level (0 a 1) com o volume da voz. */
+  ref?: React.Ref<HTMLDivElement>;
+}) {
   const ticks = Array.from({ length: 60 }, (_, i) => i);
   const segments = Array.from({ length: 12 }, (_, i) => i);
 
   return (
-    <div className={cn("relative aspect-square", className)} aria-hidden>
+    <div ref={ref} className={cn("relative aspect-square", className)} aria-hidden>
       {/* Halo */}
       <div
         className={cn(
@@ -76,15 +85,19 @@ export function ArcReactor({ active = false, className }: { active?: boolean; cl
           cx="100"
           cy="100"
           r="34"
-          className={cn("fill-hud-cyan/10 stroke-hud-cyan transition-all", active && "animate-pulse")}
+          className="fill-hud-cyan/10 stroke-hud-cyan"
           strokeWidth="1.5"
         />
         <circle
           cx="100"
           cy="100"
-          r={active ? 22 : 18}
-          className="fill-hud-cyan transition-all duration-300"
-          style={{ filter: "drop-shadow(0 0 10px var(--color-hud-cyan)) drop-shadow(0 0 24px var(--color-hud-cyan))" }}
+          r={18}
+          className="fill-hud-cyan"
+          style={{
+            ...ORIGIN,
+            transform: "scale(calc(1 + var(--level, 0) * 0.55))",
+            filter: "drop-shadow(0 0 10px var(--color-hud-cyan)) drop-shadow(0 0 24px var(--color-hud-cyan))",
+          }}
           fillOpacity={active ? 0.95 : 0.75}
         />
         <circle cx="100" cy="100" r="8" fill="#e8fbff" />
