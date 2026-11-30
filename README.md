@@ -43,6 +43,17 @@ anteriores se reposicionam. Visual em preto AMOLED.
 - **Gmail (opcional, somente leitura):** ative a Gmail API no mesmo projeto do Google Cloud
   e conecte em **Integrações**. Na tela de consentimento em modo de teste, seu e-mail
   precisa estar em *Usuários de teste*.
+- **E-mails úteis:** a IA lê os não lidos mais recentes da caixa principal (até 20), separa os
+  que pedem atenção e resume só esses (até 5), na tela, na apresentação e no chat
+  (`src/services/jarvis/emails.ts`). A primeira leitura leva cerca de um minuto; depois, só os
+  e-mails novos. Os outros ficam a um clique. Nada é alterado no Gmail, e os
+  resumos ficam só na memória do servidor.
+- **Personalidade:** o prompt de sistema do Jarvis está em `src/services/jarvis/persona.ts` e
+  vale para a apresentação e para o chat. Em *Ajustes de voz* você escolhe ser chamado pelo
+  nome, de "senhor" ou de "senhora".
+- **Prioridade da conversa:** o modelo local atende um pedido por vez. Quando você pergunta
+  algo, as falas e a triagem que rodam ao fundo param e recomeçam depois
+  (`src/services/ai/priority.ts`).
 - **Notícias:** RSS do g1, TecMundo, Agência Brasil, IGN Brasil e Adrenaline
   (`src/services/news/news.ts`). Título e imagem vêm da fonte; o resumo é da IA.
 - **Notion:** crie uma integração interna em https://www.notion.so/profile/integrations,
