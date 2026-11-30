@@ -3,8 +3,15 @@
  * (clima, cotações, notícias). Pedidos simultâneos compartilham a mesma busca.
  * Em caso de erro, devolve o último valor bom, se houver.
  */
-const store = new Map<string, { value: unknown; expires: number }>();
-const inflight = new Map<string, Promise<unknown>>();
+interface Cache {
+  store: Map<string, { value: unknown; expires: number }>;
+  inflight: Map<string, Promise<unknown>>;
+}
+
+// No globalThis porque o Next carrega este arquivo mais de uma vez (páginas e rotas),
+// e as duas precisam ver os mesmos valores.
+const globalForCache = globalThis as unknown as { memoCache?: Cache };
+const { store, inflight } = (globalForCache.memoCache ??= { store: new Map(), inflight: new Map() });
 const MAX_ENTRIES = 300;
 
 export async function memo<T>(key: string, ttlMs: number, load: () => Promise<T>): Promise<T | null> {
