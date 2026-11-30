@@ -33,7 +33,7 @@ export function HudPanel({
   children: React.ReactNode;
 }) {
   return (
-    <section className={cn("hud-panel flex h-full flex-col", className)}>
+    <section className={cn("hud-panel flex flex-col", className)}>
       <header className="flex items-center gap-3 border-b border-hud-cyan/10 px-4 py-2.5">
         <span className="size-1.5 rotate-45 bg-hud-cyan shadow-[0_0_8px_var(--color-hud-cyan)]" aria-hidden />
         <h2 className="hud-label">{label}</h2>

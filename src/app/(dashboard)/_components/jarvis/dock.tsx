@@ -176,6 +176,12 @@ export function Dock({ voice, show, chat, listener, onAsk, onStopChat }: DockPro
   const [settings, setSettings] = useState(false);
   const [open, setOpen] = useState(true);
   const running = show.phase === "running";
+  // A conversa sai da frente quando a apresentação continua.
+  const [wasRunning, setWasRunning] = useState(running);
+  if (running !== wasRunning) {
+    setWasRunning(running);
+    if (running) setOpen(false);
+  }
   const chatting = chat.status !== null || (voice.speaking && !running);
   const showConversation = open && chat.messages.length > 0 && !running;
 

@@ -209,17 +209,17 @@ export function Sidebar({ user }: { user: UserInfo }) {
       </nav>
 
       {/* Celular */}
-      <header className="jarvis-chrome sticky top-0 z-30 flex h-14 items-center gap-4 border-b border-border bg-black/90 px-4 backdrop-blur lg:hidden">
+      <header className="jarvis-chrome sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-border bg-black/90 px-4 backdrop-blur lg:hidden">
         <Link href="/" aria-label="Tela inicial">
           <LogoMark />
         </Link>
-        <nav className="flex flex-1 gap-1">
+        <nav className="flex min-w-0 flex-1 gap-0.5">
           {ITEMS.map(({ href, label }) => (
             <Link
               key={href}
               href={href}
               className={cn(
-                "rounded-lg px-3 py-1.5 text-sm font-medium",
+                "rounded-lg px-2 py-1.5 text-sm font-medium",
                 isActive(pathname, href) ? "bg-xor-navy/10 text-xor-navy" : "text-gray-600",
               )}
             >

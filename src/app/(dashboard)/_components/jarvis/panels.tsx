@@ -89,16 +89,16 @@ export function WeatherPanel() {
             </dl>
           </div>
 
-          {/* Semana, quando a seção está em destaque */}
-          <ol className="hidden grid-cols-7 gap-3 border-t border-hud-cyan/10 pt-4 @2xl:grid">
+          {/* Semana, quando há largura para ela */}
+          <ol className="hidden grid-cols-7 gap-1 border-t border-hud-cyan/10 pt-4 @xs:grid @2xl:gap-3">
             {data.week.map((d) => (
               <li key={d.date} className="flex flex-col items-center gap-1 text-xs text-gray-500 tabular-nums">
                 <span className={cn("first-letter:uppercase", d.isToday && "text-hud-cyan")}>{d.weekday}</span>
                 {d.weather && (
                   <>
                     <WeatherIcon code={d.weather.code} className="size-6 text-hud-gold" />
-                    <span className="text-sm text-gray-800">
-                      {d.weather.max}° <span className="text-gray-500">{d.weather.min}°</span>
+                    <span className="text-sm text-gray-800 @max-md:text-xs">
+                      {d.weather.max}° <span className="text-gray-500 @max-md:hidden">{d.weather.min}°</span>
                     </span>
                     <span>{d.weather.rainChance}%</span>
                   </>

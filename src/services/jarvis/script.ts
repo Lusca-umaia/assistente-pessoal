@@ -34,7 +34,7 @@ const GOALS: Record<Exclude<SectionId, "noticias">, string> = {
   semana: "Dê uma visão da semana: os dias mais cheios e os prazos.",
   email: "Resuma os e-mails não lidos, dizendo quais parecem pedir atenção.",
   motivacao:
-    "Encerre o briefing com uma mensagem motivacional original, concreta e sóbria, ligada à vida da pessoa. Não cite autores nem frases prontas, não repita horários, números nem a lista do dia.",
+    "Encerre o briefing com uma mensagem motivacional original, concreta e sóbria, ligada ao trabalho, aos estudos ou aos projetos da pessoa. Em 2 ou 3 frases, sem citar autores, sem frases prontas e sem repetir horários, números ou a lista do dia.",
 };
 
 const NUMBER_WORDS = ["zero", "um", "dois", "três", "quatro", "cinco", "seis", "sete", "oito", "nove", "dez"];
@@ -54,7 +54,7 @@ const hash = (value: unknown) => createHash("sha256").update(JSON.stringify(valu
 async function writeSection(user: User, section: Exclude<SectionId, "noticias">, facts: string[], data: DashboardData) {
   const material =
     section === "motivacao"
-      ? [...factsFor("nucleo", data), ...factsFor("tarefas", data)].join("\n")
+      ? [...factsFor("nucleo", data), ...(data.notion.configured ? factsFor("tarefas", data) : [])].join("\n")
       : facts.join("\n");
 
   const messages = [

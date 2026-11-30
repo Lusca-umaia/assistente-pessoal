@@ -261,7 +261,7 @@ export function JarvisView() {
               key={id}
               data-flip={id}
               className={cn(
-                "jarvis-enter min-w-0 transition-opacity duration-700",
+                "jarvis-enter min-w-0 *:h-full transition-opacity duration-700",
                 activeSection === id ? "order-first col-span-full mx-auto w-full max-w-5xl" : SPAN[id],
                 activeSection && activeSection !== id && "opacity-40 hover:opacity-100",
               )}
@@ -273,22 +273,22 @@ export function JarvisView() {
         {/* O que não é narrado entra no fim */}
         {phase === "done" && presented !== null && (
           <>
-            <div data-flip="analise" className={cn("jarvis-enter min-w-0 md:col-span-2", data.email.connected ? "xl:col-span-7" : "xl:col-span-12")}>
+            <div data-flip="analise" className={cn("jarvis-enter min-w-0 *:h-full md:col-span-2", data.email.connected ? "xl:col-span-7" : "xl:col-span-12")}>
               <SuggestionPanel />
             </div>
-            <div data-flip="areas" className="jarvis-enter min-w-0 xl:col-span-4">
+            <div data-flip="areas" className="jarvis-enter min-w-0 *:h-full xl:col-span-4">
               <AreasPanel />
             </div>
             {data.tasks.backlogCount > 0 && (
-              <div data-flip="backlog" className="jarvis-enter min-w-0 xl:col-span-4">
+              <div data-flip="backlog" className="jarvis-enter min-w-0 *:h-full xl:col-span-4">
                 <BacklogPanel />
               </div>
             )}
-            <div data-flip="notas" className={cn("jarvis-enter min-w-0", data.tasks.backlogCount > 0 ? "xl:col-span-4" : "xl:col-span-8")}>
+            <div data-flip="notas" className={cn("jarvis-enter min-w-0 *:h-full", data.tasks.backlogCount > 0 ? "xl:col-span-4" : "xl:col-span-8")}>
               <NotesPanel />
             </div>
             {data.previousMeetings.length > 0 && (
-              <div data-flip="anteriores" className="jarvis-enter min-w-0 md:col-span-2 xl:col-span-12">
+              <div data-flip="anteriores" className="jarvis-enter min-w-0 *:h-full md:col-span-2 xl:col-span-12">
                 <PreviousMeetingsPanel />
               </div>
             )}
