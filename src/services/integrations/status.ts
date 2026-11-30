@@ -5,6 +5,8 @@ import { env } from "@/lib/env";
 import { forget, getJson, memo, withTimeout } from "@/lib/memo";
 import { prisma } from "@/lib/prisma";
 import { unreadLabel } from "@/lib/unread";
+import { checkGemini } from "@/services/ai/gemini";
+import { getGeminiKey } from "@/services/ai/model";
 import { isOllamaUp } from "@/services/ai/ollama";
 import { explainGoogleError, getGoogleClient, type GoogleService, hasScope } from "@/services/google/auth";
 import { getInbox, inboxKey } from "@/services/google/gmail";
@@ -14,7 +16,7 @@ import { voiceName } from "@/services/voice/catalog";
 import { resolveVoice } from "@/services/voice/piper";
 import { getQuotes } from "@/services/world/markets";
 import { getWeather } from "@/services/world/weather";
-import { getSettings, type IntegrationKey, type IntegrationSettings } from "./settings";
+import { type AiSettings, getSettings, type IntegrationKey, type IntegrationSettings } from "./settings";
 
 /**
  * - connected: ligada e respondendo
@@ -49,6 +51,7 @@ export function forgetChecks(userId: number) {
   for (const service of ["agenda", "drive", "gmail"] as const) forget(checkKey(userId, service));
   forget(inboxKey(userId));
   forget(`agenda:${userId}`);
+  forget(geminiCheckKey(userId));
 }
 
 /** Uma chamada leve, só para saber se o serviço responde. */
@@ -93,6 +96,23 @@ async function checkNotion(userId: number): Promise<Check> {
   if (saved.notionSyncError) return failed(saved.notionSyncError);
   const tasks = count === 1 ? "1 tarefa" : `${count} tarefas`;
   return connected(saved.notionDatabaseTitle ? `${saved.notionDatabaseTitle}, ${tasks}` : tasks);
+}
+
+export const geminiCheckKey = (userId: number) => `check:gemini:${userId}`;
+
+/** A chave e o modelo continuam valendo? */
+async function checkGeminiStatus(userId: number, { geminiModel, allowPrivate }: AiSettings): Promise<Check> {
+  const saved = await getGeminiKey(userId);
+  if (!saved || !geminiModel) return failed("Falta a chave do Gemini. Cole de novo em Ajustar.");
+  const check = memo(geminiCheckKey(userId), CHECK_TTL_MS, async () => {
+    try {
+      const label = await checkGemini(saved.key, geminiModel);
+      return connected(`${label}${allowPrivate ? "" : ", e-mails e reuniões neste computador"}`);
+    } catch (error) {
+      return failed(error instanceof Error ? error.message : "O Gemini não respondeu.");
+    }
+  });
+  return (await withTimeout(check, CHECK_MS, null)) ?? connected("Sem resposta agora");
 }
 
 async function checkAi(): Promise<Check> {
@@ -150,7 +170,7 @@ function check(user: User, key: IntegrationKey, settings: IntegrationSettings): 
     case "notion":
       return checkNotion(user.id);
     case "ia":
-      return checkAi();
+      return settings.ai.provider === "gemini" ? checkGeminiStatus(user.id, settings.ai) : checkAi();
     case "voz":
       return checkVoice(settings.voice);
     default:
@@ -162,5 +182,5 @@ function check(user: User, key: IntegrationKey, settings: IntegrationSettings): 
 export async function listIntegrations(user: User, keys: readonly IntegrationKey[]) {
   const settings = await getSettings(user.id);
   const views = await Promise.all(keys.map(async (key): Promise<IntegrationView> => ({ key, ...(await check(user, key, settings)) })));
-  return { views, city: settings.city ?? env.world.city };
+  return { views, city: settings.city ?? env.world.city, ai: settings.ai };
 }

@@ -25,6 +25,7 @@ import { cn } from "@/lib/utils";
 import type { IntegrationKey } from "@/services/integrations/settings";
 import type { IntegrationState, IntegrationView } from "@/services/integrations/status";
 import { HudButton } from "../_components/jarvis/hud";
+import { AiSettingsPanel, type AiStatus } from "./ai-settings";
 import { NotionSettings, type NotionStatus } from "./notion-connect";
 import { VoiceSettings } from "./voice-settings";
 
@@ -39,7 +40,7 @@ const INFO: Record<IntegrationKey, Info> = {
   drive: { name: "Google Drive", icon: FileTextIcon, description: "Transcrições das suas reuniões, para resumos e tarefas." },
   gmail: { name: "Gmail", icon: MailIcon, description: "E-mails não lidos no briefing. Somente leitura." },
   notion: { name: "Notion", icon: ListChecksIcon, description: "Sua base de tarefas. Concluir aqui conclui lá." },
-  ia: { name: "IA", icon: CpuIcon, description: "Escreve as falas, responde no chat e analisa as reuniões." },
+  ia: { name: "IA", icon: CpuIcon, description: "Escreve as falas, responde no chat e analisa as reuniões. Neste computador ou com o Gemini." },
   voz: { name: "Voz local", icon: Volume2Icon, description: "Fala do Jarvis gerada aqui. Sem ela, usa a voz do navegador." },
   clima: { name: "Clima", icon: CloudSunIcon, description: "Tempo agora e previsão da semana, do Open-Meteo." },
   cotacoes: { name: "Cotações", icon: TrendingUpIcon, description: "Dólar, euro e bitcoin, da AwesomeAPI." },
@@ -50,7 +51,7 @@ const INFO: Record<IntegrationKey, Info> = {
 const GROUPS: { title: string; keys: IntegrationKey[] }[] = [
   { title: "Conta Google", keys: ["agenda", "drive", "gmail"] },
   { title: "Tarefas", keys: ["notion"] },
-  { title: "Neste computador", keys: ["ia", "voz"] },
+  { title: "Inteligência e voz", keys: ["ia", "voz"] },
   { title: "Informações da web", keys: ["clima", "cotacoes", "noticias", "busca"] },
 ];
 
@@ -104,7 +105,7 @@ function CityForm({ city, onDone }: { city: string; onDone: () => void }) {
   );
 }
 
-function IntegrationRow({ view, city, notion }: { view: IntegrationView; city: string; notion: NotionStatus }) {
+function IntegrationRow({ view, city, notion, ai }: { view: IntegrationView; city: string; notion: NotionStatus; ai: AiStatus }) {
   const { key, state } = view;
   const { name, icon: Icon, description } = INFO[key];
   const tone = STATE[state];
@@ -113,8 +114,8 @@ function IntegrationRow({ view, city, notion }: { view: IntegrationView; city: s
   const [pending, startTransition] = useTransition();
 
   const on = state === "connected" || state === "error";
-  const hasSettings = key === "notion" ? on || open : (key === "clima" || key === "voz") && on;
-  const canOpen = key === "notion" || key === "clima" || key === "voz";
+  const hasSettings = key === "notion" ? on || open : (key === "clima" || key === "voz" || key === "ia") && on;
+  const canOpen = key === "notion" || key === "clima" || key === "voz" || key === "ia";
 
   const run = (action: () => Promise<ConnectResult>, message: string) =>
     startTransition(async () => {
@@ -208,10 +209,12 @@ function IntegrationRow({ view, city, notion }: { view: IntegrationView; city: s
           Apaga o token salvo e as tarefas copiadas para cá. Nada é apagado no Notion.
         </p>
       )}
-      {open && canOpen && (on || key !== "clima") && (
+      {open && canOpen && (on || (key !== "clima" && key !== "ia")) && (
         <div className="jarvis-fade mt-4 rounded-sm border border-hud-cyan/15 p-4 sm:ml-15 sm:p-5">
           {key === "notion" ? (
             <NotionSettings status={notion} onClose={() => setOpen(false)} />
+          ) : key === "ia" ? (
+            <AiSettingsPanel status={ai} onClose={() => setOpen(false)} />
           ) : key === "voz" ? (
             <VoiceSettings />
           ) : (
@@ -228,12 +231,13 @@ interface Props {
   account: string;
   city: string;
   notion: NotionStatus;
+  ai: AiStatus;
   /** Erro devolvido pela tela de autorização do Google. */
   flowError: string | null;
 }
 
 /** Todas as integrações, com conectar e desconectar em cada uma. */
-export function IntegrationList({ views, account, city, notion, flowError }: Props) {
+export function IntegrationList({ views, account, city, notion, ai, flowError }: Props) {
   const total = views.length;
   const active = views.filter((v) => v.state === "connected").length;
   const problems = views.filter((v) => v.state === "error").length;
@@ -264,7 +268,7 @@ export function IntegrationList({ views, account, city, notion, flowError }: Pro
           <ul className="mt-2 divide-y divide-hud-cyan/10 border-y border-hud-cyan/15">
             {keys.map((key) => {
               const view = views.find((v) => v.key === key);
-              return view && <IntegrationRow key={key} view={view} city={city} notion={notion} />;
+              return view && <IntegrationRow key={key} view={view} city={city} notion={notion} ai={ai} />;
             })}
           </ul>
           {title === "Conta Google" && (

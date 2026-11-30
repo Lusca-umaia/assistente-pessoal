@@ -5,7 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/session";
 import { ensureOllama } from "@/services/ai/ollama";
 import { hasScope, isGoogleService } from "@/services/google/auth";
-import { type IntegrationKey, isIntegrationKey, setCity, setEnabled } from "@/services/integrations/settings";
+import { getSettings, type IntegrationKey, isIntegrationKey, setCity, setEnabled } from "@/services/integrations/settings";
 import { forgetChecks } from "@/services/integrations/status";
 import { getNotionConfig } from "@/services/notion/client";
 import { syncNotionTasks } from "@/services/notion/sync";
@@ -41,7 +41,7 @@ export async function connectIntegrationAction(key: IntegrationKey, renew = fals
     if (!(await getNotionConfig(user.id))) return { ok: false, next: "form" };
     await syncNotionTasks(user.id, { force: true });
   }
-  if (key === "ia") await ensureOllama();
+  if (key === "ia" && (await getSettings(user.id)).ai.provider === "local") await ensureOllama();
 
   return done(user.id);
 }
