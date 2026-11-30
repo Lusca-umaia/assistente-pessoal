@@ -57,19 +57,33 @@ export const toSyncRunView = (run: SyncRun | null): SyncRunView | null =>
 
 // --- Execução ----------------------------------------------------------------
 
+/** Quando este servidor começou a rodar. */
+const PROCESS_START = new Date(Date.now() - process.uptime() * 1000);
+
+/**
+ * Encerra execuções que ficaram presas: as que começaram antes deste servidor
+ * (ele reiniciou no meio) e as longas demais. As do script rodam em outro processo.
+ */
+export async function releaseStuckRuns(userId: number) {
+  await prisma.syncRun.updateMany({
+    where: {
+      userId,
+      status: "running",
+      OR: [
+        { startedAt: { lt: new Date(Date.now() - STALE_RUN_MINUTES * 60_000) } },
+        { startedAt: { lt: PROCESS_START }, trigger: { not: "script" } },
+      ],
+    },
+    data: { status: "error", error: "Interrompida: o servidor reiniciou no meio.", finishedAt: new Date() },
+  });
+}
+
 /**
  * Inicia a atualização em segundo plano.
  * Retorna o id da execução, ou null se já houver uma em andamento.
  */
 export async function startSync(userId: number, trigger: SyncTrigger) {
-  await prisma.syncRun.updateMany({
-    where: {
-      userId,
-      status: "running",
-      startedAt: { lt: new Date(Date.now() - STALE_RUN_MINUTES * 60_000) },
-    },
-    data: { status: "error", error: "Interrompida", finishedAt: new Date() },
-  });
+  await releaseStuckRuns(userId);
 
   const running = await prisma.syncRun.findFirst({ where: { userId, status: "running" } });
   if (running) return null;
