@@ -128,7 +128,7 @@ function spanOf(id: SectionId, shown: SectionId[]) {
 /** Central do Jarvis: a apresentação monta a tela, seção por seção. */
 export function JarvisView() {
   const { data, allowAutoSync } = useDashboard();
-  const voice = useVoice({ piperAvailable: data.voice.piper });
+  const voice = useVoice({ piperAvailable: data.voice.piper, model: data.voice.model });
   const [stage, capture] = useFlip<HTMLDivElement>();
 
   // null no servidor: até saber se já houve apresentação nesta aba, a tela fica vazia.

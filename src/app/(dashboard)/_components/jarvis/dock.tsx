@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import {
   ArrowUpIcon,
   ExternalLinkIcon,
@@ -12,7 +13,9 @@ import {
   SquareIcon,
   XIcon,
 } from "lucide-react";
+import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { useDashboard } from "../../context";
 import { useVoiceLevel } from "./core-panel";
 import type { Chat } from "./use-chat";
 import type { Listener } from "./use-listen";
@@ -98,6 +101,38 @@ function Conversation({ chat, onClose }: { chat: Chat; onClose: () => void }) {
 const selectClass =
   "h-9 min-w-0 truncate rounded-sm border border-hud-cyan/20 bg-black px-2 text-sm text-gray-700 outline-none focus:border-hud-cyan/60";
 
+/** Escolha entre as vozes locais já baixadas. */
+function LocalVoiceSelect() {
+  const { data } = useDashboard();
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
+
+  const choose = (voice: string) =>
+    startTransition(async () => {
+      const response = await fetch("/api/voices", { method: "POST", body: JSON.stringify({ voice, action: "use" }) });
+      if (response.ok) router.refresh();
+      else toast.error(await response.text());
+    });
+
+  return (
+    <label className="flex items-center gap-3">
+      <span className="w-16">Timbre</span>
+      <select
+        value={data.voice.model ?? ""}
+        disabled={pending}
+        onChange={(e) => choose(e.target.value)}
+        className={cn(selectClass, "flex-1")}
+      >
+        {data.voice.installed.map((v) => (
+          <option key={v.id} value={v.id}>
+            {v.name}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
 /** Voz, efeito e modo mãos livres. */
 function Settings({ voice, listener }: { voice: Voice; listener: Listener }) {
   return (
@@ -113,10 +148,13 @@ function Settings({ voice, listener }: { voice: Voice; listener: Listener }) {
           </select>
         </label>
         {voice.engine === "piper" ? (
-          <label className="flex cursor-pointer items-center gap-2 pl-[4.75rem]">
-            <input type="checkbox" checked={voice.fx} onChange={(e) => voice.setFx(e.target.checked ? "1" : "0")} className="size-4 accent-hud-cyan" />
-            Efeito de IA
-          </label>
+          <>
+            <LocalVoiceSelect />
+            <label className="flex cursor-pointer items-center gap-2 pl-[4.75rem]">
+              <input type="checkbox" checked={voice.fx} onChange={(e) => voice.setFx(e.target.checked ? "1" : "0")} className="size-4 accent-hud-cyan" />
+              Efeito de IA
+            </label>
+          </>
         ) : (
           <label className="flex items-center gap-3">
             <span className="w-16">Timbre</span>
@@ -131,7 +169,7 @@ function Settings({ voice, listener }: { voice: Voice; listener: Listener }) {
         )}
         <p className="text-xs text-gray-500">
           {voice.engine === "piper"
-            ? "Gerada no seu computador, sem internet."
+            ? "Gerada no seu computador, sem internet. Ouça e baixe outras em Integrações."
             : !voice.piperAvailable
               ? "A voz local está desligada ou não instalada. Veja em Integrações."
               : voice.hasNaturalVoices

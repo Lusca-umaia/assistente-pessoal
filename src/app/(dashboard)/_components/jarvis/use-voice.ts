@@ -52,7 +52,7 @@ async function* iterate(lines: Iterable<string> | AsyncIterable<string>) {
  * - "browser": Web Speech API (no Edge, vozes neurais "Natural").
  * Se a voz local falhar, continua com a do navegador.
  */
-export function useVoice({ piperAvailable }: { piperAvailable: boolean }) {
+export function useVoice({ piperAvailable, model }: { piperAvailable: boolean; model: string | null }) {
   const voices = useSyncExternalStore(subscribeVoices, getPortugueseVoices, () => EMPTY);
   const [voiceURI, setVoiceURI] = useStored("jarvis:voz", "");
   const [storedEngine, setEngine] = useStored("jarvis:motor", "piper");
@@ -105,7 +105,8 @@ export function useVoice({ piperAvailable }: { piperAvailable: boolean }) {
   /** Áudio de uma frase na voz local; guarda para não sintetizar duas vezes. */
   const load = useCallback(
     (text: string) => {
-      const cached = prepared.current.get(text);
+      const key = `${model}|${text}`; // trocou de voz: sintetiza de novo
+      const cached = prepared.current.get(key);
       if (cached) return cached;
 
       const ctx = unlock().ctx;
@@ -113,12 +114,12 @@ export function useVoice({ piperAvailable }: { piperAvailable: boolean }) {
         if (!r.ok) throw new Error(await r.text());
         return ctx.decodeAudioData(await r.arrayBuffer());
       });
-      job.catch(() => prepared.current.delete(text));
+      job.catch(() => prepared.current.delete(key));
       if (prepared.current.size > 60) prepared.current.delete(prepared.current.keys().next().value!);
-      prepared.current.set(text, job);
+      prepared.current.set(key, job);
       return job;
     },
-    [unlock],
+    [model, unlock],
   );
 
   /** Adianta a síntese das próximas frases, para a fala começar sem espera. */

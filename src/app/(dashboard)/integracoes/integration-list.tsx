@@ -26,6 +26,7 @@ import type { IntegrationKey } from "@/services/integrations/settings";
 import type { IntegrationState, IntegrationView } from "@/services/integrations/status";
 import { HudButton } from "../_components/jarvis/hud";
 import { NotionSettings, type NotionStatus } from "./notion-connect";
+import { VoiceSettings } from "./voice-settings";
 
 interface Info {
   name: string;
@@ -112,7 +113,8 @@ function IntegrationRow({ view, city, notion }: { view: IntegrationView; city: s
   const [pending, startTransition] = useTransition();
 
   const on = state === "connected" || state === "error";
-  const hasSettings = key === "notion" ? on || open : key === "clima" && on;
+  const hasSettings = key === "notion" ? on || open : (key === "clima" || key === "voz") && on;
+  const canOpen = key === "notion" || key === "clima" || key === "voz";
 
   const run = (action: () => Promise<ConnectResult>, message: string) =>
     startTransition(async () => {
@@ -192,6 +194,11 @@ function IntegrationRow({ view, city, notion }: { view: IntegrationView; city: s
               </HudButton>
             )
           )}
+          {state === "missing" && (
+            <HudButton variant="primary" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
+              <PlugIcon /> Instalar
+            </HudButton>
+          )}
           {confirming && <HudButton onClick={() => setConfirming(false)}>Cancelar</HudButton>}
         </div>
       </div>
@@ -201,10 +208,12 @@ function IntegrationRow({ view, city, notion }: { view: IntegrationView; city: s
           Apaga o token salvo e as tarefas copiadas para cá. Nada é apagado no Notion.
         </p>
       )}
-      {open && (key === "notion" || key === "clima") && (
+      {open && canOpen && (on || key !== "clima") && (
         <div className="jarvis-fade mt-4 rounded-sm border border-hud-cyan/15 p-4 sm:ml-15 sm:p-5">
           {key === "notion" ? (
             <NotionSettings status={notion} onClose={() => setOpen(false)} />
+          ) : key === "voz" ? (
+            <VoiceSettings />
           ) : (
             <CityForm city={city} onDone={() => setOpen(false)} />
           )}

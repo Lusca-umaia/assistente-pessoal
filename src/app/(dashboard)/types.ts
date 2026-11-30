@@ -87,7 +87,7 @@ export interface DashboardData {
   notion: { configured: boolean; disabled: boolean; syncedAt: string | null; error: string | null; count: number };
   ai: { enabled: boolean };
   /** Voz local (Piper) instalada no servidor e ligada. */
-  voice: { piper: boolean; model: string };
+  voice: { piper: boolean; model: string | null; installed: { id: string; name: string }[] };
   note: string;
   latestRun: SyncRunView | null;
   shouldAutoSync: boolean;
