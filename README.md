@@ -57,6 +57,12 @@ anteriores se reposicionam. Visual em preto AMOLED.
   muda entre os dois está em `src/services/ai/profile.ts` (tamanho do contexto, triagem em
   lote, apresentação em um pedido só, estilo do prompt) e `src/services/ai/tuning.ts`
   (temperatura, raciocínio e limites por tipo de tarefa).
+- **Roteiro da apresentação:** uma fala só, em que cada parte entrega a próxima, do mais perto
+  para o mais longe (seu dia, a caixa de entrada, o mundo) e de volta ao que define o dia. Um
+  modelo grande escreve dois blocos contínuos a partir dos destaques e ligações de
+  `src/services/jarvis/story.ts`; um pequeno só resume as notícias, e a costura é por regra
+  (`weave.ts`), com frases que mudam com os dados e com a data. Fala com número que não está
+  nos dados, por extenso ou que anuncia a seção é trocada pela versão por regra.
 - **Prioridade da conversa:** o modelo local atende um pedido por vez. Quando você pergunta
   algo, as falas e a triagem que rodam ao fundo param e recomeçam depois
   (`src/services/ai/priority.ts`).
