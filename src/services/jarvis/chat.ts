@@ -9,7 +9,7 @@ import { isEnabled } from "@/services/integrations/settings";
 import { TOPIC_LABELS } from "@/services/news/topics";
 import { asksForDigest, digestLines, getDigest } from "./emails";
 import { factsFor } from "./facts";
-import { persona } from "./persona";
+import { addressOf, persona } from "./persona";
 import { type Finding, getArticleText, searchNews, searchWikipedia } from "./search";
 import { type StepId, stepsFor, topicOf } from "./steps";
 
@@ -246,7 +246,7 @@ async function* think(
   const now = new Date().toLocaleString("pt-BR", { timeZone: data.timeZone, dateStyle: "full", timeStyle: "short" });
   const grounded = r.fonte !== "conversa";
   const day = dayContext(data);
-  const system = `${persona(user, data.ai.treatment)}
+  const system = `${persona(user, addressOf(user, data.ai.treatment, Math.random() < 0.5))}
 
 Agora: ${now}.
 Responda como Jarvis, em 1 a 4 frases, com no máximo 80 palavras.

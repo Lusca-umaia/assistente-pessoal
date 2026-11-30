@@ -37,7 +37,7 @@ async function writeSection(user: User, section: Exclude<SectionId, "noticias">,
       : facts.join("\n");
 
   const messages = [
-    { role: "system" as const, content: persona(user, data.ai.treatment) },
+    { role: "system" as const, content: persona(user, data.address) },
     {
       role: "user" as const,
       content: `${GOALS[section]}
@@ -80,7 +80,7 @@ async function writeNews(user: User, step: StepId, data: DashboardData) {
   const material = items.map((n) => `<noticia fonte="${n.source}">\n${n.title}\n${n.excerpt}\n</noticia>`).join("\n");
 
   const messages = [
-    { role: "system" as const, content: persona(user, data.ai.treatment) },
+    { role: "system" as const, content: persona(user, data.address) },
     {
       role: "user" as const,
       content: `Apresente as ${items.length} notícias de ${topic} do noticiário de hoje. Comece a fala anunciando o tema e passe por todas.

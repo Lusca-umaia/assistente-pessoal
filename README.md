@@ -50,7 +50,7 @@ anteriores se reposicionam. Visual em preto AMOLED.
   resumos ficam só na memória do servidor.
 - **Personalidade:** o prompt de sistema do Jarvis está em `src/services/jarvis/persona.ts` e
   vale para a apresentação e para o chat. Em *Ajustes de voz* você escolhe ser chamado pelo
-  nome, de "senhor" ou de "senhora".
+  nome, de "senhor", de "senhora" ou alternando.
 - **Prioridade da conversa:** o modelo local atende um pedido por vez. Quando você pergunta
   algo, as falas e a triagem que rodam ao fundo param e recomeçam depois
   (`src/services/ai/priority.ts`).

@@ -212,7 +212,8 @@ export async function loadDashboard(user: User): Promise<DashboardData> {
       count: notionTasks.length,
     },
     ai: { enabled: enabled.ia, treatment },
-    address: addressOf(user, treatment),
+    // Um por dia na apresentação: se mudasse a cada carga, as falas seriam reescritas.
+    address: addressOf(user, treatment, day(today).date() % 2 === 0),
     voice: {
       piper: enabled.voz && resolveVoice(voice) !== null,
       model: resolveVoice(voice),

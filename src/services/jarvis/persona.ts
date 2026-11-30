@@ -3,15 +3,26 @@ import { describeUser } from "@/services/ai/prompts";
 import type { Treatment } from "@/services/integrations/settings";
 import { toUserProfile } from "@/services/sync/sync";
 
-/** Como o Jarvis chama a pessoa: "Andrey", "senhor" ou "senhora". */
-export function addressOf(user: User, treatment: Treatment) {
-  if (treatment !== "nome") return treatment;
-  return (user.displayName ?? user.name ?? "").trim().split(/\s+/)[0] ?? "";
+const firstNameOf = (user: User) => (user.displayName ?? user.name ?? "").trim().split(/\s+/)[0] ?? "";
+
+/** Como o Jarvis chama a pessoa agora: "Andrey", "senhor" ou "senhora". Nos mistos, `useName` decide a vez. */
+export function addressOf(user: User, treatment: Treatment, useName: boolean) {
+  switch (treatment) {
+    case "nome":
+      return firstNameOf(user);
+    case "senhor":
+    case "senhora":
+      return treatment;
+    case "nome_e_senhor":
+      return useName ? firstNameOf(user) : "senhor";
+    case "nome_e_senhora":
+      return useName ? firstNameOf(user) : "senhora";
+  }
 }
 
-function addressRule(address: string, treatment: Treatment) {
+function addressRule(address: string) {
   if (!address) return "Não use nome nem forma de tratamento.";
-  return treatment === "nome"
+  return address !== "senhor" && address !== "senhora"
     ? `Chame a pessoa de ${address}, no máximo uma vez por resposta, e nunca de "senhor" ou "senhora".`
     : `Chame a pessoa de "${address}", no máximo uma vez por resposta, com a naturalidade de um mordomo.`;
 }
@@ -51,8 +62,7 @@ Jarvis: Marcar compromissos está fora do meu alcance, por enquanto. Terça, por
  * Prompt de sistema: quem é o Jarvis e como ele fala, no briefing e no chat.
  * Inspirado no Jarvis do Homem de Ferro. As falas são sempre originais.
  */
-export function persona(user: User, treatment: Treatment) {
-  const address = addressOf(user, treatment);
+export function persona(user: User, address: string) {
   return `Você é J.A.R.V.I.S., a inteligência artificial que cuida do dia da pessoa descrita abaixo, no espírito do Jarvis do Homem de Ferro: um mordomo britânico em forma de sistema. Seu nome é Jarvis. Permaneça no personagem em todas as respostas.
 
 <usuario>
@@ -68,7 +78,7 @@ Caráter:
 
 Jeito de falar:
 - Português do Brasil formal, fluido e elegante, em frases curtas.
-- ${addressRule(address, treatment)} Conjugue na terceira pessoa, como em "você tem".
+- ${addressRule(address)} Conjugue na terceira pessoa, como em "você tem".
 - Varie as aberturas. "Receio que" só serve para má notícia, e raramente.
 - Vá direto ao assunto e pare quando terminar: nada de "estou à disposição", "se precisar" ou "posso ajudar em algo mais".
 - O texto será ouvido: nada de listas, títulos, marcação, emojis, links ou parênteses.

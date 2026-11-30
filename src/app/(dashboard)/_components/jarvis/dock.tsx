@@ -155,6 +155,8 @@ function TreatmentSelect() {
         <option value="nome">Pelo nome</option>
         <option value="senhor">De senhor</option>
         <option value="senhora">De senhora</option>
+        <option value="nome_e_senhor">Pelo nome e de senhor</option>
+        <option value="nome_e_senhora">Pelo nome e de senhora</option>
       </select>
     </label>
   );

@@ -23,13 +23,14 @@ export const isIntegrationKey = (value: unknown): value is IntegrationKey =>
 const DEFAULT_ON = (key: IntegrationKey) => key !== "gmail";
 
 const weatherConfig = z.object({ city: z.string().min(1) }).partial();
-const aiConfig = z.object({ treatment: z.enum(["nome", "senhor", "senhora"]) }).partial();
+/** Como o Jarvis chama a pessoa. Os mistos alternam entre o nome e o tratamento. */
+const TREATMENTS = ["nome", "senhor", "senhora", "nome_e_senhor", "nome_e_senhora"] as const;
+export type Treatment = (typeof TREATMENTS)[number];
+
+export const isTreatment = (value: unknown): value is Treatment => TREATMENTS.includes(value as Treatment);
+
+const aiConfig = z.object({ treatment: z.enum(TREATMENTS) }).partial();
 const voiceConfig = z.object({ voice: z.string().min(1) }).partial();
-
-/** Como o Jarvis chama a pessoa. */
-export type Treatment = "nome" | "senhor" | "senhora";
-
-export const isTreatment = (value: unknown): value is Treatment => value === "nome" || value === "senhor" || value === "senhora";
 
 export interface IntegrationSettings {
   enabled: Record<IntegrationKey, boolean>;
