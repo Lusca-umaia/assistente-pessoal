@@ -1,7 +1,6 @@
 import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
 import { existsSync, mkdirSync } from "node:fs";
 import { readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { env } from "@/lib/env";
@@ -37,13 +36,12 @@ interface Pending {
 class PiperProcess {
   private child: ChildProcessWithoutNullStreams | null = null;
   private pending: Pending[] = [];
-  private outDir = join(tmpdir(), "jarvis-voice");
+  private outDir = join(resolve(env.voice.dir), "tmp");
   /** Encadeia as requisições: uma frase por vez no processo. */
   private queue: Promise<unknown> = Promise.resolve();
 
   private start() {
     const { exe, model } = paths();
-    mkdirSync(this.outDir, { recursive: true });
 
     const child = spawn(
       exe,
@@ -74,6 +72,8 @@ class PiperProcess {
   }
 
   private run(text: string) {
+    // Sem a pasta, o Piper informa um arquivo que não existe (ela pode ter sido limpa).
+    mkdirSync(this.outDir, { recursive: true });
     const child = this.child ?? this.start();
     return new Promise<string>((resolvePath, reject) => {
       const timer = setTimeout(() => {
@@ -105,10 +105,20 @@ class PiperProcess {
   }
 }
 
-// Um único processo, reaproveitado entre recarregamentos do `next dev`.
-const globalForPiper = globalThis as unknown as { piper?: PiperProcess };
-export const piper = globalForPiper.piper ?? new PiperProcess();
-if (!globalForPiper.piper) {
-  globalForPiper.piper = piper;
-  process.once("exit", () => piper.stop());
+// Um único processo, reaproveitado entre recarregamentos do `next dev`
+// (ao mudar a classe, aumente a versão para encerrar o processo antigo).
+const VERSION = 2;
+const globalForPiper = globalThis as unknown as { piper?: PiperProcess; piperVersion?: number };
+
+function shared() {
+  if (globalForPiper.piper && globalForPiper.piperVersion === VERSION) return globalForPiper.piper;
+  globalForPiper.piper?.stop();
+
+  const created = new PiperProcess();
+  globalForPiper.piper = created;
+  globalForPiper.piperVersion = VERSION;
+  process.once("exit", () => created.stop());
+  return created;
 }
+
+export const piper = shared();
