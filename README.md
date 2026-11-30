@@ -19,6 +19,12 @@ anteriores se reposicionam. Visual em preto AMOLED.
   escrita pela IA só com os dados da seção; se ela inventar um número ou estiver fora do
   ar, entra um texto montado com os próprios dados. Seta para a direita pula a seção,
   Esc encerra e mostra tudo.
+- **Mesa de trabalho:** depois da apresentação, as seções se recolhem em chips no topo (clima,
+  mercado, e-mails, notícias e semana) e ficam o **Foco agora**, as tarefas de hoje e o dia em
+  linha do tempo, com as tarefas sugeridas nos horários livres. A escolha do foco é por regra
+  (`src/services/focus/plan.ts`): prazo, atraso, prioridade, andamento, esforço e o tamanho da
+  janela livre. *Trocar* mostra outra tarefa; *Adiar* muda o dia para amanhã no Notion. Semana,
+  frentes, tarefas sem data, observações e análise da IA ficam em *Planejar*.
 - **Chat:** clique no microfone (ou barra de espaço), escreva, ou ligue o modo mãos livres
   e diga "Jarvis, ...". Perguntar no meio da apresentação pausa a fala, e ela continua de
   onde parou. O Jarvis responde com os dados do seu dia, a matéria da notícia, o Google
@@ -88,6 +94,7 @@ src/
   actions/                     Server Actions usadas em várias páginas
   lib/                         prisma, sessão, datas (dayjs), env, utilitários
   services/google/             Calendar, Drive, Gmail e OAuth
+  services/focus/              foco agora e encaixe das tarefas no dia
   services/integrations/       o que está ligado e a situação de cada conexão
   services/jarvis/             roteiro falado, chat e buscas
   services/news/               notícias por tema (RSS)
