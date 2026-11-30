@@ -245,8 +245,8 @@ export async function fetchNotionTasks({ token, databaseId }: NotionConfig) {
 
 // --- Escrita -----------------------------------------------------------------
 
-/** Marca a tarefa como feita (ou reabre) direto no Notion. */
-export async function setNotionTaskDone({ token, databaseId }: NotionConfig, pageId: string, done: boolean) {
+/** Marca a tarefa como feita (ou reabre, de preferência com o status que tinha) direto no Notion. */
+export async function setNotionTaskDone({ token, databaseId }: NotionConfig, pageId: string, done: boolean, previous?: string) {
   const schema = await notionFetch<DatabaseSchema>(token, `/databases/${databaseId}`);
   const m = detectMapping(schema);
   if (!m.status) throw new Error("A base do Notion não tem uma propriedade de status ou checkbox.");
@@ -257,14 +257,15 @@ export async function setNotionTaskDone({ token, databaseId }: NotionConfig, pag
     value = { checkbox: done };
     name = done ? "Feito" : "A fazer";
   } else {
-    const option = done ? m.statusOptions.done : m.statusOptions.todo;
+    const restored = previous && m.groupOf[previous] && m.groupOf[previous] !== "done" ? previous : null;
+    const option = done ? m.statusOptions.done : (restored ?? m.statusOptions.todo);
     if (!option) throw new Error(`Não achei uma opção de status para "${done ? "concluído" : "a fazer"}".`);
     value = { [m.status.type]: { name: option } };
     name = option;
   }
 
   await notionFetch(token, `/pages/${pageId}`, { method: "PATCH", body: { properties: { [m.status.name]: value } } });
-  return { status: name, statusGroup: (done ? "done" : "todo") as StatusGroup };
+  return { status: name, statusGroup: done ? ("done" as const) : (m.groupOf[name] ?? "todo") };
 }
 
 /** Muda o dia em que a tarefa será feita ("Quando"). Null limpa a data. */

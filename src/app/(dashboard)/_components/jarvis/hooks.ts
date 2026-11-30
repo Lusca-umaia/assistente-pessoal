@@ -35,6 +35,15 @@ export function useNow() {
   );
 }
 
+/** Minuto atual; só muda uma vez por minuto. */
+export function useMinute() {
+  return useSyncExternalStore(
+    subscribeClock,
+    () => (now ? Math.floor(now.getTime() / 60_000) : null),
+    () => null,
+  );
+}
+
 // --- Preferências no navegador ------------------------------------------------
 
 const STORAGE_EVENT = "jarvis-storage";

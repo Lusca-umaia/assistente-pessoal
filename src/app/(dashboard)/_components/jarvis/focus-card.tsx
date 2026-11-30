@@ -3,20 +3,11 @@
 import { useTransition } from "react";
 import Link from "next/link";
 import { ArrowUpRightIcon, CheckIcon, ClockIcon, Loader2Icon, ShuffleIcon, VideoIcon } from "lucide-react";
-import { toast } from "sonner";
-import { postponeTaskAction, restoreTaskDateAction, setNotionTaskDoneAction } from "@/actions/notion";
-import { setTaskDone } from "@/actions/tasks";
 import { clockLabel, type DayPlan, durationLabel, reasonSentence } from "@/services/focus/plan";
 import { useDashboard } from "../../context";
 import type { PersonalTask } from "../../types";
 import { AreaChip, HudButton } from "./hud";
-
-const setDone = (task: PersonalTask, done: boolean) =>
-  task.source === "notion" ? setNotionTaskDoneAction(task.id, done) : setTaskDone(task.id, done);
-
-function failed(error: unknown) {
-  toast.error(error instanceof Error ? error.message : "Não foi possível atualizar a tarefa. Tente de novo.");
-}
+import type { TaskActions } from "./use-task-actions";
 
 const titleClass = "font-display text-2xl font-semibold text-balance text-gray-900 sm:text-3xl";
 
@@ -24,10 +15,11 @@ interface Props {
   plan: DayPlan;
   /** Passa para a próxima da fila, sem mexer na tarefa. */
   onSkip: (key: string) => void;
+  actions: TaskActions;
 }
 
 /** Uma coisa de cada vez: o que fazer agora e por quê. */
-export function FocusCard({ plan, onSkip }: Props) {
+export function FocusCard({ plan, onSkip, actions }: Props) {
   const { data } = useDashboard();
   const [pending, startTransition] = useTransition();
   const { focus, meeting, next, now, windowEnd, late } = plan;
@@ -35,29 +27,11 @@ export function FocusCard({ plan, onSkip }: Props) {
 
   const complete = (t: PersonalTask) =>
     startTransition(async () => {
-      try {
-        await setDone(t, true);
-        toast.success(`Concluída: ${t.title}`, {
-          action: { label: "Desfazer", onClick: () => void setDone(t, false).catch(failed) },
-        });
-      } catch (error) {
-        failed(error);
-      }
+      await actions.complete(t);
     });
-
   const postpone = (t: PersonalTask) =>
     startTransition(async () => {
-      const result = await postponeTaskAction(t.id);
-      if (!result.ok) return failed(new Error(result.error));
-      const dueSoon = t.dueDate !== null && t.dueDate <= data.today;
-      toast.success(`${t.title} ficou para amanhã.`, {
-        description: dueSoon ? "O prazo dela não mudou." : undefined,
-        action: {
-          label: "Desfazer",
-          onClick: () =>
-            void restoreTaskDateAction(t.id, result.data.previous).then((r) => !r.ok && failed(new Error(r.error))),
-        },
-      });
+      await actions.postpone(t, data.week[1].date, "amanhã");
     });
 
   // --- Em reunião --------------------------------------------------------------------

@@ -22,8 +22,13 @@ export function TaskRow({ task, today, overdue = false }: { task: PersonalTask; 
       const next = !done;
       setGroup(next ? "done" : "todo");
       try {
-        if (task.source === "notion") await setNotionTaskDoneAction(task.id, next);
-        else await setTaskDone(task.id, next);
+        if (task.source === "notion") {
+          const result = await setNotionTaskDoneAction(task.id, next);
+          if (!result.ok) {
+            toast.error(result.error);
+            return;
+          }
+        } else await setTaskDone(task.id, next);
         if (next) toast.success(`Concluída: ${task.title}`);
       } catch (error) {
         toast.error(error instanceof Error ? error.message : "Não foi possível atualizar a tarefa.");

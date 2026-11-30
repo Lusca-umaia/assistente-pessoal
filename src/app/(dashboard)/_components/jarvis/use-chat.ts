@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { SentenceBuffer } from "@/lib/speech-text";
+import { SentenceBuffer, splitSentences } from "@/lib/speech-text";
 import type { ChatEvent, ChatSource } from "@/services/jarvis/chat";
 import type { Voice } from "./use-voice";
 
@@ -129,6 +129,23 @@ export function useChat({ voice, silent }: { voice: Voice; silent: boolean }) {
     [silent, stop, update, voice],
   );
 
+  /** Resposta pronta (de um comando): mostra e fala, sem passar pela IA. */
+  const answer = useCallback(
+    async (question: string, text: string) => {
+      stop();
+      const controller = new AbortController();
+      abort.current = controller;
+      update((list) => [
+        ...list,
+        { id: ++counter.current, role: "user", content: question, sources: [] },
+        { id: ++counter.current, role: "assistant", content: text, sources: [] },
+      ]);
+      const completed = silent || (await voice.say(splitSentences(text)));
+      return completed && !controller.signal.aborted;
+    },
+    [silent, stop, update, voice],
+  );
+
   const clear = useCallback(() => {
     stop();
     update(() => []);
@@ -136,7 +153,7 @@ export function useChat({ voice, silent }: { voice: Voice; silent: boolean }) {
 
   useEffect(() => () => abort.current?.abort(), []);
 
-  return { messages, status, ask, stop, clear };
+  return { messages, status, ask, answer, stop, clear };
 }
 
 export type Chat = ReturnType<typeof useChat>;

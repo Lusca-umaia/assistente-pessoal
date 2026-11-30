@@ -179,6 +179,10 @@ function Settings({ voice, listener }: { voice: Voice; listener: Listener }) {
       </div>
 
       <div className="space-y-2">
+        <p className="text-xs text-gray-500">
+          Comandos: “conclui essa”, “adia para sexta”, “troca de tarefa”, “desfaz”, “mostra as notícias”, “abre o planejar”,
+          “sincroniza”. Diga “ajuda” para ouvir a lista.
+        </p>
         <label className={cn("flex items-center gap-2", listener.supported ? "cursor-pointer" : "opacity-50")}>
           <input
             type="checkbox"
@@ -271,7 +275,7 @@ export function Dock({ voice, show, chat, listener, onAsk, onStopChat }: DockPro
           <input
             value={question}
             onChange={(e) => setQuestion(e.target.value)}
-            placeholder={listener.handsFree ? "Diga “Jarvis” ou escreva aqui" : "Pergunte qualquer coisa ao Jarvis"}
+            placeholder={listener.handsFree ? "Diga “Jarvis” ou escreva aqui" : "Pergunte ou peça algo ao Jarvis"}
             aria-label="Pergunta para o Jarvis"
             maxLength={1000}
             className="h-11 min-w-0 flex-1 bg-transparent px-3 text-[15px] text-gray-900 outline-none placeholder:text-gray-500"

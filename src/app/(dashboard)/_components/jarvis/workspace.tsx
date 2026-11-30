@@ -1,11 +1,11 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect } from "react";
 import Link from "next/link";
 import { CalendarRangeIcon, MailIcon, NewspaperIcon, RefreshCwIcon, TrendingUpIcon, TriangleAlertIcon, XIcon } from "lucide-react";
 import { unreadLabel } from "@/lib/unread";
 import { cn } from "@/lib/utils";
-import { buildDayPlan } from "@/services/focus/plan";
+import type { DrawerId } from "@/services/jarvis/commands";
 import { NEWS_TOPICS } from "@/services/news/topics";
 import { useDashboard } from "../../context";
 import { ArcReactor } from "./arc-reactor";
@@ -14,9 +14,8 @@ import { DayPanel } from "./day-panel";
 import { FocusCard } from "./focus-card";
 import { useNow } from "./hooks";
 import { EmailPanel, MarketsPanel, MissionsPanel, NewsPanel, WeatherIcon, WeatherPanel, WeekPanel } from "./panels";
+import type { Desk } from "./use-desk";
 import type { Voice } from "./use-voice";
-
-type DrawerId = "clima" | "mercado" | "email" | "noticias" | "semana";
 
 interface Chip {
   id: DrawerId;
@@ -141,32 +140,16 @@ function TopBar({ voice, open, onToggle }: { voice: Voice; open: DrawerId | null
 }
 
 /** Mesa de trabalho: o que fazer agora, as tarefas de hoje e o resto do dia. */
-export function Workspace({ voice, summaries }: { voice: Voice; summaries: Record<string, string> }) {
+export function Workspace({ voice, desk, summaries }: { voice: Voice; desk: Desk; summaries: Record<string, string> }) {
   const { data } = useDashboard();
-  const now = useNow();
-  const [open, setOpen] = useState<DrawerId | null>(null);
-  const [skipped, setSkipped] = useState<string[]>([]);
-
-  // Recalcula a cada minuto e a cada mudança nas tarefas.
-  const minute = now ? Math.floor(now.getTime() / 60_000) : null;
-  const plan = useMemo(
-    () => (minute === null ? null : buildDayPlan(data, new Date(minute * 60_000), skipped)),
-    [data, minute, skipped],
-  );
+  const { plan, skip, drawer: open, setDrawer: setOpen, actions } = desk;
 
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(null);
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open]);
-
-  const skip = (key: string) =>
-    setSkipped((list) => {
-      const next = [...list.filter((k) => k !== key), key];
-      // Deu a volta em todas: começa de novo pela ordem original.
-      return plan && next.length >= plan.candidates.length ? [] : next;
-    });
+  }, [open, setOpen]);
 
   const drawer: Record<DrawerId, React.ReactNode> = {
     clima: <WeatherPanel />,
@@ -180,7 +163,7 @@ export function Workspace({ voice, summaries }: { voice: Voice; summaries: Recor
 
   return (
     <div className="col-span-full flex min-w-0 flex-col gap-5">
-      <TopBar voice={voice} open={open} onToggle={(id) => setOpen((current) => (current === id ? null : id))} />
+      <TopBar voice={voice} open={open} onToggle={(id) => setOpen(open === id ? null : id)} />
 
       {open && (
         <div id="gaveta" key={open} className="jarvis-enter relative">
@@ -200,7 +183,7 @@ export function Workspace({ voice, summaries }: { voice: Voice; summaries: Recor
       {plan && (
         <>
           <div data-flip="foco" className="jarvis-enter">
-            <FocusCard plan={plan} onSkip={skip} />
+            <FocusCard plan={plan} onSkip={skip} actions={actions} />
           </div>
           <div className="grid gap-5 lg:grid-cols-2">
             <div data-flip="tarefas" className="min-w-0">

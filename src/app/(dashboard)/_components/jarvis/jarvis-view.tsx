@@ -19,6 +19,8 @@ import {
   WeekPanel,
 } from "./panels";
 import { useChat } from "./use-chat";
+import { useCommands } from "./use-commands";
+import { useDesk } from "./use-desk";
 import { useFlip } from "./use-flip";
 import { useListen } from "./use-listen";
 import { useShow } from "./use-show";
@@ -76,7 +78,9 @@ export function JarvisView() {
   const show = useShow({ data, voice, capture, finished: presented === true });
   const { phase, pause, resume, finish, skip } = show;
   const chat = useChat({ voice, silent: false });
-  const { ask, stop: stopChat } = chat;
+  const { ask, answer, stop: stopChat } = chat;
+  const desk = useDesk();
+  const { parse, runCommand } = useCommands({ desk, show });
 
   // --- Conversa: pausa a apresentação, responde e continua de onde parou -------
   const interrupted = useRef(false);
@@ -98,14 +102,26 @@ export function JarvisView() {
   const handleAsk = useCallback(
     async (question: string) => {
       voice.unlock();
-      hold();
+      const intent = parse(question);
+      // "Continua" depende de a apresentação estar pausada: não mexe nela antes.
+      if (intent?.kind !== "command" || intent.command.type !== "resume") hold();
       voice.sound("sent");
       const id = turn.current;
-      const completed = await ask(question);
+
+      const outcome = intent ? await runCommand(intent) : { kind: "chat" as const };
+      if (turn.current !== id) return; // falou outra coisa enquanto executava
+      if (outcome.kind === "silent") {
+        interrupted.current = false;
+        return;
+      }
+      if (outcome.kind === "reply" && outcome.stay) interrupted.current = false;
+
+      const completed = await (outcome.kind === "reply" ? answer(question, outcome.text) : ask(question));
+      if (outcome.kind === "reply") outcome.after?.();
       // Um respiro antes de retomar; se vier outra pergunta nesse meio-tempo, espera por ela.
       if (completed) setTimeout(() => turn.current === id && continueShow(), 900);
     },
-    [ask, continueShow, hold, voice],
+    [answer, ask, continueShow, hold, parse, runCommand, voice],
   );
 
   const listener = useListen({
@@ -204,7 +220,7 @@ export function JarvisView() {
         )}
 
         {/* Depois da apresentação, as seções se recolhem na mesa de trabalho */}
-        {presented !== null && phase === "done" && <Workspace voice={voice} summaries={show.summaries} />}
+        {presented !== null && phase === "done" && <Workspace voice={voice} desk={desk} summaries={show.summaries} />}
 
         {presented !== null &&
           phase !== "done" &&
