@@ -11,6 +11,7 @@ import {
   CloudSnowIcon,
   CloudSunIcon,
   DropletsIcon,
+  FlagIcon,
   MoonIcon,
   SunIcon,
   TrendingDownIcon,
@@ -22,7 +23,8 @@ import { MeetingCard } from "@/components/meeting-card";
 import { SuggestionContent } from "@/components/suggestion-content";
 import { cn } from "@/lib/utils";
 import { useDashboard } from "../../context";
-import type { PersonalTask, WeatherDay } from "../../types";
+import type { EmailSummary, NewsCard, NewsTopic, PersonalTask, WeatherDay } from "../../types";
+import { TOPIC_LABELS } from "@/services/news/topics";
 import { areaColor, AreaChip, HudButton, HudPanel } from "./hud";
 import { TaskRow } from "./task-row";
 
@@ -52,12 +54,12 @@ export function WeatherIcon({ code, isDay = true, className }: { code: number; i
   return <Icon className={className} aria-hidden />;
 }
 
-export function WeatherPanel({ delay }: { delay?: number }) {
+export function WeatherPanel() {
   const { data } = useDashboard();
   const w = data.weather;
 
   return (
-    <HudPanel label="Clima" code={w ? w.city.toUpperCase() : "OFFLINE"} delay={delay}>
+    <HudPanel label="Clima" code={w ? w.city.toUpperCase() : "OFFLINE"} className="@container">
       {!w ? (
         <p className="text-sm text-gray-500">Sem dados de clima agora. Confira WEATHER_CITY no .env.local.</p>
       ) : (
@@ -86,6 +88,24 @@ export function WeatherPanel({ delay }: { delay?: number }) {
               </div>
             </dl>
           </div>
+
+          {/* Semana, quando a seção está em destaque */}
+          <ol className="hidden grid-cols-7 gap-3 border-t border-hud-cyan/10 pt-4 @2xl:grid">
+            {data.week.map((d) => (
+              <li key={d.date} className="flex flex-col items-center gap-1 text-xs text-gray-500 tabular-nums">
+                <span className={cn("first-letter:uppercase", d.isToday && "text-hud-cyan")}>{d.weekday}</span>
+                {d.weather && (
+                  <>
+                    <WeatherIcon code={d.weather.code} className="size-6 text-hud-gold" />
+                    <span className="text-sm text-gray-800">
+                      {d.weather.max}° <span className="text-gray-500">{d.weather.min}°</span>
+                    </span>
+                    <span>{d.weather.rainChance}%</span>
+                  </>
+                )}
+              </li>
+            ))}
+          </ol>
         </div>
       )}
     </HudPanel>
@@ -97,16 +117,16 @@ export function WeatherPanel({ delay }: { delay?: number }) {
 const brl = (value: number, digits = 2) =>
   value.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: digits, minimumFractionDigits: digits });
 
-export function MarketsPanel({ delay }: { delay?: number }) {
+export function MarketsPanel() {
   const { data } = useDashboard();
   const quotes = data.quotes;
 
   return (
-    <HudPanel label="Mercado" code="BRL" delay={delay}>
+    <HudPanel label="Mercado" code="BRL" className="@container">
       {!quotes?.length ? (
         <p className="text-sm text-gray-500">Cotações indisponíveis no momento.</p>
       ) : (
-        <ul className="grid grid-cols-3 gap-3">
+        <ul className="grid grid-cols-1 gap-4 @xs:grid-cols-3 @xs:gap-3">
           {quotes.map((q) => {
             const up = (q.changePct ?? 0) >= 0;
             return (
@@ -189,7 +209,7 @@ function NotionSetup() {
   );
 }
 
-export function MissionsPanel({ delay }: { delay?: number }) {
+export function MissionsPanel() {
   const { data, syncNotion, isSyncingNotion } = useDashboard();
   const { today, overdue, doing } = data.tasks;
   const openToday = today.filter((t) => t.statusGroup !== "done").length;
@@ -200,7 +220,7 @@ export function MissionsPanel({ delay }: { delay?: number }) {
     <HudPanel
       label="Missões de hoje"
       code={`${String(openToday).padStart(2, "0")}/${String(total).padStart(2, "0")}`}
-      delay={delay}
+     
       action={
         data.notion.configured && (
           <HudButton className="h-7 px-2.5 text-[10px]" onClick={() => syncNotion()} disabled={isSyncingNotion}>
@@ -285,7 +305,7 @@ function WeekCell({ tasks, deadlines, weather, weekday, dayOfMonth, isToday }: {
         {open.length > 4 && <li className="text-[11px] text-gray-500">+{open.length - 4}</li>}
         {dueOnly.map((t) => (
           <li key={`due-${t.key}`} className="flex items-center gap-1.5 text-[11px] leading-4 text-hud-gold">
-            <span className="shrink-0">⚑</span>
+            <FlagIcon className="size-3 shrink-0" aria-hidden />
             <span className="truncate" title={`Prazo: ${t.title}`}>
               {t.title}
             </span>
@@ -297,12 +317,12 @@ function WeekCell({ tasks, deadlines, weather, weekday, dayOfMonth, isToday }: {
   );
 }
 
-export function WeekPanel({ delay }: { delay?: number }) {
+export function WeekPanel() {
   const { data } = useDashboard();
   const total = data.week.reduce((n, d) => n + d.tasks.filter((t) => t.statusGroup !== "done").length, 0);
 
   return (
-    <HudPanel label="Semana" code={`${total} PLANEJADAS`} delay={delay}>
+    <HudPanel label="Semana" code={`${total} PLANEJADAS`}>
       <ol className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-7">
         {data.week.map((d) => (
           <WeekCell key={d.date} {...d} />
@@ -314,12 +334,12 @@ export function WeekPanel({ delay }: { delay?: number }) {
 
 // --- Agenda ------------------------------------------------------------------------
 
-export function AgendaPanel({ delay }: { delay?: number }) {
+export function AgendaPanel() {
   const { data } = useDashboard();
   const conflicts = new Set(data.conflictIds);
 
   return (
-    <HudPanel label="Agenda" code={`${data.agenda.length} EVENTOS`} delay={delay}>
+    <HudPanel label="Agenda" code={`${data.agenda.length} EVENTOS`}>
       {data.agenda.length === 0 ? (
         <p className="text-sm text-gray-500">Nenhum compromisso hoje.</p>
       ) : (
@@ -352,12 +372,12 @@ export function AgendaPanel({ delay }: { delay?: number }) {
 
 // --- Áreas e backlog ----------------------------------------------------------------
 
-export function AreasPanel({ delay }: { delay?: number }) {
+export function AreasPanel() {
   const { data } = useDashboard();
   const max = Math.max(1, ...data.areas.map((a) => a.open));
 
   return (
-    <HudPanel label="Frentes" code="EM ABERTO" delay={delay}>
+    <HudPanel label="Frentes" code="EM ABERTO">
       {data.areas.length === 0 ? (
         <p className="text-sm text-gray-500">Sem tarefas em aberto.</p>
       ) : (
@@ -388,13 +408,13 @@ export function AreasPanel({ delay }: { delay?: number }) {
   );
 }
 
-export function BacklogPanel({ delay }: { delay?: number }) {
+export function BacklogPanel() {
   const { data } = useDashboard();
   const { backlog, backlogCount } = data.tasks;
   if (backlogCount === 0) return null;
 
   return (
-    <HudPanel label="Sem data" code={`${backlogCount} NA FILA`} delay={delay}>
+    <HudPanel label="Sem data" code={`${backlogCount} NA FILA`}>
       <ul className="space-y-2">
         {backlog.map((t) => (
           <li key={t.key} className="flex items-center gap-2 text-sm">
@@ -412,14 +432,158 @@ export function BacklogPanel({ delay }: { delay?: number }) {
   );
 }
 
+// --- E-mail ---------------------------------------------------------------------
+
+function EmailRow({ email, timeZone, today }: { email: EmailSummary; timeZone: string; today: string }) {
+  const received = new Date(email.receivedAt);
+  const day = received.toLocaleDateString("sv-SE", { timeZone });
+  const when =
+    day === today
+      ? received.toLocaleTimeString("pt-BR", { timeZone, hour: "2-digit", minute: "2-digit" })
+      : received.toLocaleDateString("pt-BR", { timeZone, day: "2-digit", month: "2-digit" });
+
+  return (
+    <li>
+      <a
+        href={email.url}
+        target="_blank"
+        rel="noreferrer"
+        className="group block py-2.5 outline-none focus-visible:ring-2 focus-visible:ring-hud-cyan/60"
+      >
+        <div className="flex items-baseline gap-3">
+          <span className="min-w-0 flex-1 truncate text-sm font-semibold text-gray-900 group-hover:text-hud-cyan">
+            {email.important && (
+              <span className="mr-2 inline-block size-1.5 rounded-full bg-hud-gold align-middle" aria-label="Importante" />
+            )}
+            {email.from}
+          </span>
+          <time dateTime={email.receivedAt} className="shrink-0 text-xs text-gray-500 tabular-nums">
+            {when}
+          </time>
+        </div>
+        <p className="truncate text-sm text-gray-700">{email.subject}</p>
+        {email.snippet && <p className="truncate text-xs text-gray-500">{email.snippet}</p>}
+      </a>
+    </li>
+  );
+}
+
+export function EmailPanel() {
+  const { data } = useDashboard();
+  const { items, unread, error } = data.email;
+
+  return (
+    <HudPanel label="E-mail" code={`${unread} NÃO LIDOS`}>
+      {error ? (
+        <p className="text-sm text-hud-red">
+          {error}{" "}
+          <Link href="/integracoes" className="underline underline-offset-2">
+            Revisar em Integrações
+          </Link>
+        </p>
+      ) : items.length === 0 ? (
+        <p className="text-sm text-gray-500">Nada novo na caixa principal.</p>
+      ) : (
+        <ul className="-my-2.5 divide-y divide-hud-cyan/[0.07]">
+          {items.map((e) => (
+            <EmailRow key={e.id} email={e} timeZone={data.timeZone} today={data.today} />
+          ))}
+        </ul>
+      )}
+    </HudPanel>
+  );
+}
+
+// --- Notícias ----------------------------------------------------------------------
+
+function NewsCardItem({ news, summary }: { news: NewsCard; summary: string }) {
+  return (
+    <a
+      href={news.link}
+      target="_blank"
+      rel="noreferrer"
+      className="group grid grid-cols-[7.5rem_minmax(0,1fr)] gap-3 outline-none focus-visible:ring-2 focus-visible:ring-hud-cyan/60"
+    >
+      <span className="relative block aspect-[4/3] self-start overflow-hidden rounded-sm bg-gray-100">
+        {news.image && (
+          // eslint-disable-next-line @next/next/no-img-element -- imagens de vários sites de notícia
+          <img
+            src={news.image}
+            alt=""
+            loading="eager"
+            decoding="async"
+            referrerPolicy="no-referrer"
+            className="size-full object-cover opacity-85 transition duration-500 group-hover:scale-105 group-hover:opacity-100"
+          />
+        )}
+      </span>
+      <span className="min-w-0">
+        <span className="line-clamp-3 text-sm leading-5 font-semibold text-gray-900 group-hover:text-hud-cyan">{news.title}</span>
+        <span className="mt-1 line-clamp-3 block text-xs leading-[1.15rem] text-gray-600">{summary}</span>
+        <span className="mt-1 block text-[11px] text-gray-500">{news.source}</span>
+      </span>
+    </a>
+  );
+}
+
+/** Noticiário por tema; cada tema entra quando o Jarvis chega nele. */
+export function NewsPanel({
+  topics,
+  active,
+  summaries,
+}: {
+  topics: NewsTopic[];
+  active: NewsTopic | null;
+  summaries: Record<string, string>;
+}) {
+  const { data } = useDashboard();
+
+  return (
+    <HudPanel label="Notícias" code={`${topics.length} TEMAS`} className="@container">
+      <div className={cn("grid gap-x-8 gap-y-6", topics.length > 1 && "@3xl:grid-cols-2")}>
+        {topics.map((topic) => (
+          <section
+            key={topic}
+            className={cn("jarvis-enter transition-opacity duration-500", active && active !== topic && "opacity-45")}
+          >
+            <h3 className={cn("mb-3 font-display text-base font-semibold", active === topic ? "text-hud-cyan" : "text-gray-700")}>
+              {TOPIC_LABELS[topic]}
+            </h3>
+            <div className="grid gap-4">
+              {data.news
+                .filter((n) => n.topic === topic)
+                .map((n) => (
+                  <NewsCardItem key={n.id} news={n} summary={summaries[n.id] ?? shortText(n.excerpt)} />
+                ))}
+            </div>
+          </section>
+        ))}
+      </div>
+    </HudPanel>
+  );
+}
+
+const shortText = (text: string, max = 130) => (text.length <= max ? text : `${text.slice(0, max).replace(/\s+\S*$/, "")}…`);
+
+/** Mensagem que encerra o briefing. */
+export function MotivationPanel({ lines }: { lines: string[] }) {
+  return (
+    <div className="hud-panel px-6 py-8 text-center">
+      <p className="mx-auto max-w-3xl font-display text-xl leading-8 font-medium text-balance text-gray-900 sm:text-2xl sm:leading-9">
+        {lines.length ? lines.join(" ") : "Um passo de cada vez."}
+      </p>
+    </div>
+  );
+}
+
 // --- IA, observações e histórico -----------------------------------------------------
 
-export function SuggestionPanel({ delay }: { delay?: number }) {
+export function SuggestionPanel() {
   const { data, isSyncing } = useDashboard();
   const s = data.suggestion;
 
   return (
-    <HudPanel label="Análise da IA" code={s ? s.model.toUpperCase() : "AGUARDANDO"} delay={delay}>
+    <HudPanel label="Análise da IA" code={s ? s.model.toUpperCase() : "AGUARDANDO"}>
       {s ? (
         <SuggestionContent suggestion={s.content} />
       ) : (
@@ -433,11 +597,11 @@ export function SuggestionPanel({ delay }: { delay?: number }) {
   );
 }
 
-export function NotesPanel({ delay }: { delay?: number }) {
+export function NotesPanel() {
   const { note, setNote, noteSaved, saveNote, isSavingNote, isSyncing } = useDashboard();
 
   return (
-    <HudPanel label="Observações" code="DIÁRIO" delay={delay}>
+    <HudPanel label="Observações" code="DIÁRIO">
       <textarea
         rows={4}
         value={note}
@@ -459,7 +623,7 @@ export function NotesPanel({ delay }: { delay?: number }) {
   );
 }
 
-export function PreviousMeetingsPanel({ delay }: { delay?: number }) {
+export function PreviousMeetingsPanel() {
   const { data } = useDashboard();
   if (data.previousMeetings.length === 0) return null;
 
@@ -467,7 +631,7 @@ export function PreviousMeetingsPanel({ delay }: { delay?: number }) {
     <HudPanel
       label="Reuniões anteriores"
       code={data.previousDayLabel.toUpperCase()}
-      delay={delay}
+     
       action={
         <Link href="/reunioes" className="text-[11px] tracking-wider text-gray-500 uppercase hover:text-hud-cyan">
           histórico →

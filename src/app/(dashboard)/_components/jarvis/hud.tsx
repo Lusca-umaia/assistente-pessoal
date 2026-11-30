@@ -23,7 +23,6 @@ export function HudPanel({
   action,
   className,
   bodyClassName,
-  delay = 0,
   children,
 }: {
   label: string;
@@ -31,11 +30,10 @@ export function HudPanel({
   action?: React.ReactNode;
   className?: string;
   bodyClassName?: string;
-  delay?: number;
   children: React.ReactNode;
 }) {
   return (
-    <section className={cn("hud-panel flex flex-col", className)} style={{ animationDelay: `${delay}ms` }}>
+    <section className={cn("hud-panel flex h-full flex-col", className)}>
       <header className="flex items-center gap-3 border-b border-hud-cyan/10 px-4 py-2.5">
         <span className="size-1.5 rotate-45 bg-hud-cyan shadow-[0_0_8px_var(--color-hud-cyan)]" aria-hidden />
         <h2 className="hud-label">{label}</h2>
