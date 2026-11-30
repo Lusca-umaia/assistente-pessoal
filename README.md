@@ -1,13 +1,29 @@
 # J.A.R.V.I.S. — central pessoal
 
 Ponto diário com todas as suas tarefas (trabalho, faculdade, projetos, pessoal),
-sincronizadas de uma base do **Notion**, junto com a agenda do Google Calendar,
-as reuniões analisadas por IA local (Ollama), o clima e as cotações. Ao abrir,
-o Jarvis fala o que você precisa fazer; na primeira abertura do dia, faz o
-briefing completo (horário, clima, dólar, dia e semana). Visual em preto AMOLED.
+sincronizadas de uma base do **Notion**, junto com a agenda do Google Calendar, os
+e-mails do **Gmail**, as reuniões analisadas por IA local (Ollama), as notícias, o
+clima e as cotações. Ao iniciar, a tela está vazia: o Jarvis apresenta uma seção por
+vez, com a fala escrita pela IA, e cada seção surge com animação e som enquanto as
+anteriores se reposicionam. Visual em preto AMOLED.
 
 ## Jarvis
 
+- **Apresentação:** saudação, clima, mercado, tarefas, agenda, semana, e-mails, notícias
+  (tecnologia, política, economia e games) e uma mensagem final. A fala de cada seção é
+  escrita pela IA só com os dados da seção; se ela inventar um número ou estiver fora do
+  ar, entra um texto montado com os próprios dados. Seta para a direita pula a seção,
+  Esc encerra e mostra tudo.
+- **Chat:** clique no microfone (ou barra de espaço), escreva, ou ligue o modo mãos livres
+  e diga "Jarvis, ...". Perguntar no meio da apresentação pausa a fala, e ela continua de
+  onde parou. O Jarvis responde com os dados do seu dia, a matéria da notícia, o Google
+  Notícias, a Wikipédia e os seus e-mails, e mostra as fontes. O reconhecimento de fala é
+  do navegador (Chrome e Edge) e processa o áudio na nuvem deles.
+- **Gmail (opcional, somente leitura):** ative a Gmail API no mesmo projeto do Google Cloud
+  e conecte em **Integrações**. Na tela de consentimento em modo de teste, seu e-mail
+  precisa estar em *Usuários de teste*.
+- **Notícias:** RSS do g1, TecMundo, Agência Brasil, IGN Brasil e Adrenaline
+  (`src/services/news/news.ts`). Título e imagem vêm da fonte; o resumo é da IA.
 - **Notion:** crie uma integração interna em https://www.notion.so/profile/integrations,
   compartilhe a base de tarefas com ela (••• → Conexões) e conecte pela tela
   **Integrações** do app: cole o token, escolha a base e clique em *Conectar*. O token
@@ -16,7 +32,7 @@ briefing completo (horário, clima, dólar, dia e semana). Visual em preto AMOLE
   (título, Status, Quando, Prazo, Área, Prioridade, Esforço); se a sua base usar outros
   nomes, defina `NOTION_PROP_*`. Marcar uma tarefa como feita na central também a
   conclui no Notion.
-- **Voz:** dois motores, escolhidos no painel *Briefing*:
+- **Voz:** dois motores, escolhidos nos ajustes da barra do Jarvis:
   - **Jarvis local** (padrão): [Piper](https://github.com/rhasspy/piper), TTS de código
     aberto que roda offline no seu computador, com um efeito de "IA" aplicado no navegador.
     Instale com `npm run voice:install` (baixa o programa e a voz `pt_BR-faber-medium`,
@@ -25,7 +41,7 @@ briefing completo (horário, clima, dólar, dia e semana). Visual em preto AMOLE
     "Online (Natural)", que o Jarvis escolhe sozinho quando existem.
 
   Se a voz local falhar, ele continua com a do navegador. O navegador só deixa a página
-  falar depois de um clique, por isso a central abre com o botão *Inicializar*.
+  falar depois de um clique, por isso a central abre com o botão *Iniciar Jarvis*.
 - **Clima e cotações:** Open-Meteo e AwesomeAPI, sem chave. Ajuste `WEATHER_CITY`
   (ou `WEATHER_LAT`/`WEATHER_LON`).
 
@@ -62,7 +78,10 @@ src/
   components/ui/               componentes do shadcn/ui
   actions/                     Server Actions usadas em várias páginas
   lib/                         prisma, sessão, datas (dayjs), env, utilitários
-  services/google/             Calendar, Drive e OAuth
+  services/google/             Calendar, Drive, Gmail e OAuth
+  services/jarvis/             roteiro falado, chat e buscas
+  services/news/               notícias por tema (RSS)
+  services/dashboard/          dados da central (página, roteiro e chat)
   services/ai/                 chamada ao modelo, prompts e schemas da resposta
   services/sync/               atualização diária (agenda → transcrições → IA → banco)
 prisma/schema.prisma           modelo do banco
