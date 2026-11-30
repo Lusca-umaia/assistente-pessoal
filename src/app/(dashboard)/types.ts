@@ -1,10 +1,12 @@
 import type { MeetingView } from "@/lib/meetings";
 import type { DailySuggestion } from "@/services/ai/types";
+import type { EmailSummary } from "@/services/google/gmail";
+import type { NewsTopic } from "@/services/news/news";
 import type { SyncRunView } from "@/services/sync/types";
 import type { Quote } from "@/services/world/markets";
 import type { Weather, WeatherDay } from "@/services/world/weather";
 
-export type { Quote, Weather, WeatherDay };
+export type { EmailSummary, NewsTopic, Quote, Weather, WeatherDay };
 
 /** Tarefa pessoal: do Notion ou identificada numa reunião. */
 export interface PersonalTask {
@@ -42,6 +44,19 @@ export interface AreaSummary {
   today: number;
 }
 
+/** Notícia como aparece na central. */
+export interface NewsCard {
+  id: string;
+  topic: NewsTopic;
+  title: string;
+  link: string;
+  source: string;
+  image: string | null;
+  publishedAt: string | null;
+  /** Começo do texto original; o resumo curto é escrito pela IA. */
+  excerpt: string;
+}
+
 /** Tudo o que a central (página inicial) exibe, montado no servidor. */
 export interface DashboardData {
   firstName: string;
@@ -65,6 +80,8 @@ export interface DashboardData {
   areas: AreaSummary[];
   weather: Weather | null;
   quotes: Quote[] | null;
+  email: { connected: boolean; unread: number; items: EmailSummary[]; error: string | null };
+  news: NewsCard[];
   notion: { configured: boolean; syncedAt: string | null; error: string | null; count: number };
   /** Voz local (Piper) instalada no servidor. */
   voice: { piper: boolean; model: string };

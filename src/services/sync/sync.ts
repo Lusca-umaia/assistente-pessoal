@@ -106,23 +106,12 @@ export async function runSync(userId: number, runId: number) {
 
 type Log = (line: string) => Promise<void>;
 
-async function syncDay(userId: number, log: Log): Promise<SyncStats> {
-  const user = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
-  const profile = toUserProfile(user);
+/** Traz a agenda do último dia útil até hoje (rápido: só o Calendar, sem IA). */
+export async function refreshAgenda(userId: number) {
   const auth = await getGoogleClient(userId);
   const today = getToday();
   const from = previousBusinessDay(today);
-  const stats: SyncStats = { meetings: 0, transcripts: 0, analyzed: 0, unchanged: 0, failed: 0, suggestion: "unchanged" };
 
-  // 0. Tarefas do Notion (entram na sugestão do dia).
-  if (await getNotionConfig(userId)) {
-    await log("Sincronizando a Central de Tarefas do Notion...");
-    const notion = await syncNotionTasks(userId, { force: true });
-    await log(notion.ok ? `${notion.count} tarefas do Notion.` : `Notion: ${notion.error}`);
-  }
-
-  // 1. Agenda: do último dia útil até o fim de hoje.
-  await log(`Consultando o Google Calendar de ${from} a ${today}...`);
   const events = (
     await listEvents(
       auth,
@@ -147,6 +136,26 @@ async function syncDay(userId: number, log: Log): Promise<SyncStats> {
     where: { userId, date: { gte: from, lte: today }, googleEventId: { notIn: events.map((e) => e.id) } },
   });
 
+  return { auth, meetings };
+}
+
+async function syncDay(userId: number, log: Log): Promise<SyncStats> {
+  const user = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
+  const profile = toUserProfile(user);
+  const today = getToday();
+  const from = previousBusinessDay(today);
+  const stats: SyncStats = { meetings: 0, transcripts: 0, analyzed: 0, unchanged: 0, failed: 0, suggestion: "unchanged" };
+
+  // 0. Tarefas do Notion (entram na sugestão do dia).
+  if (await getNotionConfig(userId)) {
+    await log("Sincronizando a Central de Tarefas do Notion...");
+    const notion = await syncNotionTasks(userId, { force: true });
+    await log(notion.ok ? `${notion.count} tarefas do Notion.` : `Notion: ${notion.error}`);
+  }
+
+  // 1. Agenda: do último dia útil até o fim de hoje.
+  await log(`Consultando o Google Calendar de ${from} a ${today}...`);
+  const { auth, meetings } = await refreshAgenda(userId);
   stats.meetings = meetings.length;
   await log(`${meetings.length} eventos na agenda.`);
 
