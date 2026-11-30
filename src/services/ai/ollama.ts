@@ -12,7 +12,8 @@ const RETRY_AFTER_MS = 60_000;
 
 const isLocal = () => ["127.0.0.1", "localhost", "[::1]"].includes(new URL(env.ai.baseUrl).hostname);
 
-async function isUp() {
+/** O Ollama está respondendo? */
+export async function isOllamaUp() {
   try {
     const response = await fetch(new URL("/api/version", env.ai.baseUrl), { signal: AbortSignal.timeout(1500), cache: "no-store" });
     return response.ok;
@@ -54,7 +55,7 @@ async function start() {
   const deadline = Date.now() + START_TIMEOUT_MS;
   while (Date.now() < deadline && !failed) {
     await new Promise((resolve) => setTimeout(resolve, POLL_MS));
-    if (await isUp()) {
+    if (await isOllamaUp()) {
       console.log("[ollama] pronto.");
       return true;
     }
@@ -73,9 +74,9 @@ const state = ((globalThis as unknown as { ollamaStart?: { job: Promise<boolean>
 export async function ensureOllama(): Promise<boolean> {
   if (!env.ai.autoStart || env.ai.provider !== "ollama" || !isLocal()) return false;
   if (state.job) return state.job;
-  if (Date.now() - state.failedAt < RETRY_AFTER_MS) return isUp();
+  if (Date.now() - state.failedAt < RETRY_AFTER_MS) return isOllamaUp();
 
-  state.job = (async () => (await isUp()) || start())();
+  state.job = (async () => (await isOllamaUp()) || start())();
   try {
     const ok = await state.job;
     state.failedAt = ok ? 0 : Date.now();

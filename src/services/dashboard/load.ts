@@ -8,6 +8,7 @@ import { meetingInclude, toMeetingView } from "@/lib/meetings";
 import { prisma } from "@/lib/prisma";
 import type { DailySuggestion } from "@/services/ai/types";
 import { getInbox, isGmailConnected } from "@/services/google/gmail";
+import { getSettings } from "@/services/integrations/settings";
 import { getNews } from "@/services/news/news";
 import { getNotionConfig } from "@/services/notion/client";
 import { syncNotionTasks } from "@/services/notion/sync";
@@ -60,6 +61,8 @@ const fromMeeting = (t: Task & { meeting: { title: string } | null }): PersonalT
   url: null,
 });
 
+export const agendaKey = (userId: number) => `agenda:${userId}`;
+
 const NO_INBOX = { inbox: null, error: null };
 
 async function loadEmails(userId: number): Promise<DashboardData["email"]> {
@@ -87,13 +90,16 @@ export async function loadDashboard(user: User): Promise<DashboardData> {
   const today = getToday();
   const previousDay = previousBusinessDay(today);
 
+  const { enabled, city } = await getSettings(user.id);
+  const calendar = enabled.agenda && user.googleRefreshToken !== null;
+
   // Notion e agenda: atualiza o que estiver velho, sem segurar a página por muito tempo.
   await Promise.all([
     withTimeout(syncNotionTasks(user.id), WAIT_MS, null),
-    withTimeout(memo(`agenda:${user.id}`, AGENDA_TTL_MS, () => refreshAgenda(user.id)), WAIT_MS, null),
+    calendar && withTimeout(memo(agendaKey(user.id), AGENDA_TTL_MS, () => refreshAgenda(user.id)), WAIT_MS, null),
   ]);
 
-  const [agenda, previous, meetingTasks, notionTasks, suggestion, note, latestRun, lastSuccess, freshUser, notionConfig, weather, quotes, email, news] =
+  const [storedAgenda, storedPrevious, meetingTasks, notionTasks, suggestion, note, latestRun, lastSuccess, freshUser, notionConfig, weather, quotes, email, news] =
     await Promise.all([
       prisma.meeting.findMany({
         where: { userId: user.id, date: today },
@@ -118,11 +124,15 @@ export async function loadDashboard(user: User): Promise<DashboardData> {
       prisma.syncRun.findFirst({ where: { userId: user.id, status: "success" }, orderBy: { id: "desc" } }),
       prisma.user.findUniqueOrThrow({ where: { id: user.id }, select: { notionSyncedAt: true, notionSyncError: true } }),
       getNotionConfig(user.id),
-      withTimeout(getWeather(), 6000, null),
-      getQuotes(),
+      enabled.clima ? withTimeout(getWeather(city), 6000, null) : null,
+      enabled.cotacoes ? getQuotes() : null,
       loadEmails(user.id),
-      loadNews(),
+      enabled.noticias ? loadNews() : [],
     ]);
+
+  // Agenda desligada: o histórico continua guardado, mas não aparece na central.
+  const agenda = calendar ? storedAgenda : [];
+  const previous = calendar ? storedPrevious : [];
 
   // --- Tarefas ---------------------------------------------------------------
   const all = [...notionTasks.map(fromNotion), ...meetingTasks.map(fromMeeting)];
@@ -167,6 +177,7 @@ export async function loadDashboard(user: User): Promise<DashboardData> {
     today,
     todayLabel: formatDayLong(today),
     previousDayLabel: formatDayLong(previousDay),
+    calendar: { connected: calendar },
     agenda: agenda.map(toMeetingView),
     agendaTimes: agenda.map((m) => ({ id: m.id, startAt: m.startAt.toISOString(), endAt: m.endAt.toISOString() })),
     conflictIds: findConflicts(agenda).flatMap((c) => [c.a.id, c.b.id]),
@@ -185,11 +196,13 @@ export async function loadDashboard(user: User): Promise<DashboardData> {
     news,
     notion: {
       configured: notionConfig !== null,
+      disabled: !enabled.notion,
       syncedAt: freshUser.notionSyncedAt?.toISOString() ?? null,
       error: freshUser.notionSyncError,
       count: notionTasks.length,
     },
-    voice: { piper: isPiperInstalled(), model: env.voice.model },
+    ai: { enabled: enabled.ia },
+    voice: { piper: enabled.voz && isPiperInstalled(), model: env.voice.model },
     note: note?.content ?? "",
     latestRun: toSyncRunView(latestRun),
     // Atualiza sozinho na primeira visita do dia.

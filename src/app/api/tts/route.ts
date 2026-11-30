@@ -1,9 +1,12 @@
 import { getCurrentUser } from "@/lib/session";
+import { isEnabled } from "@/services/integrations/settings";
 import { isPiperInstalled, piper } from "@/services/voice/piper";
 
 /** Converte uma frase em áudio (.wav) com a voz local do Jarvis. */
 export async function POST(request: Request) {
-  if (!(await getCurrentUser())) return new Response("Não autenticado.", { status: 401 });
+  const user = await getCurrentUser();
+  if (!user) return new Response("Não autenticado.", { status: 401 });
+  if (!(await isEnabled(user.id, "voz"))) return new Response("Voz local desconectada.", { status: 503 });
   if (!isPiperInstalled()) {
     return new Response("Voz local não instalada. Rode: npm run voice:install", { status: 503 });
   }

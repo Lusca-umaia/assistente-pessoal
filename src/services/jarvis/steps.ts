@@ -26,6 +26,8 @@ export const sectionOf = (step: StepId): SectionId => (step.startsWith("noticias
 export const topicOf = (step: StepId): NewsTopic | null =>
   step.startsWith("noticias:") ? (step.slice("noticias:".length) as NewsTopic) : null;
 
+const hasTasks = ({ tasks }: DashboardData) => tasks.today.length + tasks.overdue.length + tasks.doing.length > 0;
+
 /** Passos que têm o que mostrar hoje (sem Gmail conectado, por exemplo, não há passo de e-mail). */
 export function stepsFor(data: DashboardData): StepId[] {
   return ALL_STEPS.filter((step) => {
@@ -34,6 +36,8 @@ export function stepsFor(data: DashboardData): StepId[] {
     if (step === "clima") return data.weather !== null;
     if (step === "mercado") return Boolean(data.quotes?.length);
     if (step === "email") return data.email.connected;
+    if (step === "agenda") return data.calendar.connected;
+    if (step === "tarefas") return !data.notion.disabled || hasTasks(data);
     return true;
   });
 }

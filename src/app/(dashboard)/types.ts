@@ -64,6 +64,7 @@ export interface DashboardData {
   today: string; // YYYY-MM-DD
   todayLabel: string; // "quarta-feira, 25 de novembro"
   previousDayLabel: string;
+  calendar: { connected: boolean };
   agenda: MeetingView[];
   agendaTimes: { id: number; startAt: string; endAt: string }[];
   conflictIds: number[];
@@ -82,8 +83,10 @@ export interface DashboardData {
   quotes: Quote[] | null;
   email: { connected: boolean; unread: number; items: EmailSummary[]; error: string | null };
   news: NewsCard[];
-  notion: { configured: boolean; syncedAt: string | null; error: string | null; count: number };
-  /** Voz local (Piper) instalada no servidor. */
+  /** `disabled`: desligado pelo botão na tela Integrações (e não só por conectar). */
+  notion: { configured: boolean; disabled: boolean; syncedAt: string | null; error: string | null; count: number };
+  ai: { enabled: boolean };
+  /** Voz local (Piper) instalada no servidor e ligada. */
   voice: { piper: boolean; model: string };
   note: string;
   latestRun: SyncRunView | null;

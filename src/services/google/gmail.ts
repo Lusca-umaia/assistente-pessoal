@@ -1,7 +1,8 @@
 import { google, type gmail_v1 } from "googleapis";
 import { memo } from "@/lib/memo";
 import { prisma } from "@/lib/prisma";
-import { getGoogleClient, hasGmailScope } from "./auth";
+import { isEnabled } from "@/services/integrations/settings";
+import { explainGoogleError, getGoogleClient, hasScope } from "./auth";
 
 /** E-mail resumido para a central (somente leitura). */
 export interface EmailSummary {
@@ -70,8 +71,9 @@ const toSummary = (m: gmail_v1.Schema$Message, account: string): EmailSummary =>
 
 /** O Gmail está autorizado no Google e ligado na tela Integrações? */
 export async function isGmailConnected(userId: number) {
-  const user = await prisma.user.findUnique({ where: { id: userId }, select: { gmailEnabled: true, googleScopes: true } });
-  return Boolean(user?.gmailEnabled && hasGmailScope(user.googleScopes));
+  if (!(await isEnabled(userId, "gmail"))) return false;
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { googleScopes: true } });
+  return hasScope(user?.googleScopes, "gmail");
 }
 
 async function connect(userId: number) {
@@ -116,7 +118,7 @@ export async function getInbox(userId: number): Promise<{ inbox: Inbox | null; e
       const { emails, total } = await searchEmails(userId, INBOX_QUERY);
       return { unread: total, emails };
     } catch (e) {
-      error = explainGmailError(e);
+      error = explainGoogleError(e, "gmail");
       throw new Error(error);
     }
   });
@@ -124,13 +126,3 @@ export async function getInbox(userId: number): Promise<{ inbox: Inbox | null; e
 }
 
 export const inboxKey = (userId: number) => `gmail:${userId}`;
-
-/** Erros comuns do Gmail em linguagem de quem usa. */
-export function explainGmailError(error: unknown) {
-  const message = error instanceof Error ? error.message : String(error);
-  if (/has not been used|is disabled|accessNotConfigured/i.test(message))
-    return "A Gmail API está desativada no Google Cloud. Ative em APIs e serviços, Biblioteca, Gmail API.";
-  if (/insufficient/i.test(message)) return "A leitura do Gmail não foi autorizada. Conecte de novo em Integrações.";
-  if (/invalid_grant/i.test(message)) return "O acesso ao Google expirou. Saia e entre de novo.";
-  return message;
-}

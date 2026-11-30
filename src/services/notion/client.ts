@@ -1,5 +1,6 @@
 import { env } from "@/lib/env";
 import { prisma } from "@/lib/prisma";
+import { isEnabled } from "@/services/integrations/settings";
 
 const API = "https://api.notion.com/v1";
 const VERSION = "2022-06-28";
@@ -53,6 +54,8 @@ export interface NotionConfig {
 }
 
 export async function getNotionConfig(userId: number): Promise<NotionConfig | null> {
+  if (!(await isEnabled(userId, "notion"))) return null;
+
   const user = await prisma.user.findUnique({
     where: { id: userId },
     select: { notionToken: true, notionDatabaseId: true },

@@ -136,11 +136,13 @@ export async function scriptFor(user: User, step: StepId, data: DashboardData): 
   const section = sectionOf(step);
   const key = `script:${user.id}:${step}:${hash([facts, section === "noticias" ? newsFor(data, step).map((n) => n.link) : null])}`;
 
-  const written = await memo(key, TTL_MS, () =>
-    section === "noticias"
-      ? writeNews(user, step, data).catch(() => writeNews(user, step, data)) // uma segunda chance
-      : writeSection(user, section, facts, data).then((lines) => ({ lines, summaries: {} })),
-  );
+  const written = data.ai.enabled
+    ? await memo(key, TTL_MS, () =>
+        section === "noticias"
+          ? writeNews(user, step, data).catch(() => writeNews(user, step, data)) // uma segunda chance
+          : writeSection(user, section, facts, data).then((lines) => ({ lines, summaries: {} })),
+      )
+    : null;
   if (written) return { ...written, source: "ia" };
 
   const summaries = Object.fromEntries(newsFor(data, step).map((n) => [n.id, shortExcerpt(n.excerpt)]));

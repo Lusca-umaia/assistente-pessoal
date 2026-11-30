@@ -22,7 +22,6 @@ model User {
   googleRefreshToken String?
   googleTokenExpiry  DateTime?
   googleScopes       String? // permissões concedidas, separadas por espaço
-  gmailEnabled       Boolean   @default(false) // ligado na tela Integrações
 
   // Pré-cadastro: usado pela IA para personalizar resumos e tarefas
   onboardedAt   DateTime?
@@ -47,6 +46,7 @@ model User {
   meetings    Meeting[]
   tasks       Task[]
   notionTasks NotionTask[]
+  integrations IntegrationSetting[]
   notes       DailyNote[]
   suggestions DailySuggestion[]
   syncRuns    SyncRun[]
@@ -144,6 +144,18 @@ model NotionTask {
 
   @@unique([userId, notionPageId])
   @@index([userId, statusGroup])
+}
+
+/// Integrações ligadas ou desligadas na tela Integrações (sem linha = padrão).
+model IntegrationSetting {
+  userId    Int
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  key       String // src/services/integrations/settings.ts
+  enabled   Boolean
+  config    Json?
+  updatedAt DateTime @updatedAt
+
+  @@id([userId, key])
 }
 
 model DailyNote {

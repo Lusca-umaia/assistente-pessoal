@@ -4,6 +4,7 @@ import type { User } from "@/generated/prisma/client";
 import { generateJson, streamText } from "@/services/ai/llm";
 import type { ChatMessage } from "@/services/ai/types";
 import { getEmailText, searchEmails } from "@/services/google/gmail";
+import { isEnabled } from "@/services/integrations/settings";
 import { TOPIC_LABELS } from "@/services/news/topics";
 import { factsFor } from "./facts";
 import { persona } from "./script";
@@ -129,6 +130,11 @@ const withSources = (findings: Finding[]): Gathered => ({
 async function gather(user: User, data: DashboardData, r: Route, question: string): Promise<Gathered> {
   const query = r.consulta.trim() || question;
   const story = data.news[r.noticia - 1];
+  const webSearch = ["noticia_da_tela", "buscar_noticias", "enciclopedia"].includes(r.fonte);
+
+  if (webSearch && !story && !(await isEnabled(user.id, "busca"))) {
+    return { context: "A busca na web está desconectada. A conexão é feita na tela Integrações.", sources: [] };
+  }
 
   if (r.fonte === "noticia_da_tela" && story) {
     const article = await getArticleText(story.link).catch(() => "");
@@ -187,6 +193,11 @@ export async function* answer(
 ): AsyncGenerator<ChatEvent> {
   const turns = history.slice(-MAX_TURNS);
   const question = turns.at(-1)?.content ?? "";
+
+  if (!data.ai.enabled) {
+    yield { type: "error", text: "A IA está desconectada. Conecte de novo em Integrações para conversar comigo." };
+    return;
+  }
 
   yield { type: "status", text: "Entendendo a pergunta" };
   const r = await route(data, turns);

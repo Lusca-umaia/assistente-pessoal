@@ -78,22 +78,24 @@ interface Forecast {
   };
 }
 
-async function locate() {
-  const { latitude, longitude, city } = env.world;
-  if (latitude != null && longitude != null) return { name: city, latitude, longitude };
+/** Cidade escolhida na tela Integrações ou, na falta dela, a do .env. */
+export async function locate(chosen: string | null) {
+  const { latitude, longitude } = env.world;
+  const city = chosen ?? env.world.city;
+  if (!chosen && latitude != null && longitude != null) return { name: city, latitude, longitude };
 
   const geo = await getJson<Geo>(
     `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(city)}&count=1&language=pt&format=json`,
   );
   const place = geo.results?.[0];
-  if (!place) throw new Error(`Cidade "${city}" não encontrada. Ajuste WEATHER_CITY ou WEATHER_LAT/WEATHER_LON.`);
+  if (!place) throw new Error(`Cidade "${city}" não encontrada.`);
   return place;
 }
 
 /** Clima atual e previsão da semana (Open-Meteo, sem chave). Cache de 15 min. */
-export function getWeather() {
-  return memo("weather", 15 * 60_000, async (): Promise<Weather> => {
-    const place = await locate();
+export function getWeather(city: string | null = null) {
+  return memo(`weather:${city ?? ""}`, 15 * 60_000, async (): Promise<Weather> => {
+    const place = await locate(city);
     const params = new URLSearchParams({
       latitude: String(place.latitude),
       longitude: String(place.longitude),

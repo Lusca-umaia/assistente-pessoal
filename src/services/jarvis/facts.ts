@@ -60,14 +60,14 @@ function core(data: DashboardData, now: Date) {
   const day = [
     data.notion.configured && `${plural(today, "tarefa", "tarefas")} para hoje`,
     data.tasks.overdue.length > 0 && `${plural(data.tasks.overdue.length, "tarefa atrasada", "tarefas atrasadas")}`,
-    `${plural(upcoming(data, now).length, "compromisso", "compromissos")} pela frente`,
+    data.calendar.connected && `${plural(upcoming(data, now).length, "compromisso", "compromissos")} pela frente`,
     data.email.connected && plural(data.email.unread, "e-mail não lido", "e-mails não lidos"),
   ].filter((s): s is string => Boolean(s));
 
   return [
     `${greetingFor(time.hour)}${data.firstName ? `, ${data.firstName}` : ""}.`,
     `Agora ${time.hour === 1 ? "é" : "são"} ${spokenTime(time)} de ${data.todayLabel}.`,
-    `O dia tem ${joinList(day)}.`,
+    ...(day.length ? [`O dia tem ${joinList(day)}.`] : []),
   ];
 }
 

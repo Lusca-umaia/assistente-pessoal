@@ -15,6 +15,7 @@ import { prisma } from "@/lib/prisma";
 import { analyzeMeeting, suggestDay } from "@/services/ai/prompts";
 import type { UserProfile } from "@/services/ai/types";
 import { getGoogleClient } from "@/services/google/auth";
+import { getSettings } from "@/services/integrations/settings";
 import { getNotionConfig } from "@/services/notion/client";
 import { syncNotionTasks } from "@/services/notion/sync";
 import { listEvents } from "@/services/google/calendar";
@@ -142,6 +143,7 @@ export async function refreshAgenda(userId: number) {
 async function syncDay(userId: number, log: Log): Promise<SyncStats> {
   const user = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
   const profile = toUserProfile(user);
+  const { enabled } = await getSettings(userId);
   const today = getToday();
   const from = previousBusinessDay(today);
   const stats: SyncStats = { meetings: 0, transcripts: 0, analyzed: 0, unchanged: 0, failed: 0, suggestion: "unchanged" };
@@ -154,19 +156,25 @@ async function syncDay(userId: number, log: Log): Promise<SyncStats> {
   }
 
   // 1. Agenda: do último dia útil até o fim de hoje.
-  await log(`Consultando o Google Calendar de ${from} a ${today}...`);
-  const { auth, meetings } = await refreshAgenda(userId);
-  stats.meetings = meetings.length;
-  await log(`${meetings.length} eventos na agenda.`);
+  let agenda: Awaited<ReturnType<typeof refreshAgenda>> | null = null;
+  if (enabled.agenda) {
+    await log(`Consultando o Google Calendar de ${from} a ${today}...`);
+    agenda = await refreshAgenda(userId);
+    stats.meetings = agenda.meetings.length;
+    await log(`${agenda.meetings.length} eventos na agenda.`);
+  } else await log("Google Agenda desconectada.");
 
   // 2-5. Transcrições e análise das reuniões que já terminaram.
-  const finished = meetings.filter(({ meeting }) => !meeting.allDay && meeting.endAt <= new Date());
+  if (!enabled.drive) await log("Google Drive desconectado: sem transcrições.");
+  const finished =
+    agenda && enabled.drive ? agenda.meetings.filter(({ meeting }) => !meeting.allDay && meeting.endAt <= new Date()) : [];
 
   for (const { meeting, event } of finished) {
     try {
-      const found = await syncTranscripts(auth, meeting, event);
+      const found = await syncTranscripts(agenda!.auth, meeting, event);
       if (found === 0) continue;
       stats.transcripts += found;
+      if (!enabled.ia) continue;
 
       const analyzed = await analyzeIfChanged(user, profile, meeting, log);
       if (analyzed) stats.analyzed++;
@@ -182,8 +190,12 @@ async function syncDay(userId: number, log: Log): Promise<SyncStats> {
   );
 
   // 6. Sugestão do dia.
+  if (!enabled.ia) {
+    await log("IA desconectada: sem análise nem sugestão.");
+    return stats;
+  }
   try {
-    stats.suggestion = await suggestIfChanged(user, profile, today, from, log);
+    stats.suggestion = await suggestIfChanged(user, profile, today, from, enabled.agenda, log);
   } catch (error) {
     stats.suggestion = "failed";
     await log(`Falha na sugestão do dia: ${error instanceof Error ? error.message : error}`);
@@ -328,10 +340,17 @@ async function analyzeIfChanged(user: User, profile: UserProfile, meeting: Meeti
 }
 
 /** Gera a sugestão do dia quando os dados de entrada mudaram. */
-async function suggestIfChanged(user: User, profile: UserProfile, date: string, previousDate: string, log: Log) {
+async function suggestIfChanged(
+  user: User,
+  profile: UserProfile,
+  date: string,
+  previousDate: string,
+  withAgenda: boolean,
+  log: Log,
+) {
   const weekEnd = day(date).add(7, "day").format("YYYY-MM-DD");
   const [agenda, previous, openTasks, note, notionTasks] = await Promise.all([
-    prisma.meeting.findMany({ where: { userId: user.id, date }, orderBy: { startAt: "asc" } }),
+    withAgenda ? prisma.meeting.findMany({ where: { userId: user.id, date }, orderBy: { startAt: "asc" } }) : [],
     prisma.meeting.findMany({
       where: { userId: user.id, date: { gte: previousDate, lte: date }, summary: { not: null } },
       orderBy: { startAt: "asc" },
