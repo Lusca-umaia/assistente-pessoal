@@ -9,6 +9,11 @@ anteriores se reposicionam. Visual em preto AMOLED.
 
 ## Jarvis
 
+- **Integrações:** a tela *Integrações* reúne tudo o que o Jarvis usa (Google Agenda, Google
+  Drive, Gmail, Notion, IA, voz local, clima, cotações, notícias e busca na web), com a
+  situação de cada uma e os botões *Conectar* e *Desconectar*. O que está desligado sai da
+  central, do briefing e do chat. O estado fica em `IntegrationSetting`; sem registro, vale o
+  padrão (tudo ligado, menos o Gmail).
 - **Apresentação:** saudação, clima, mercado, tarefas, agenda, semana, e-mails, notícias
   (tecnologia, política, economia e games) e uma mensagem final. A fala de cada seção é
   escrita pela IA só com os dados da seção; se ela inventar um número ou estiver fora do
@@ -42,8 +47,8 @@ anteriores se reposicionam. Visual em preto AMOLED.
 
   Se a voz local falhar, ele continua com a do navegador. O navegador só deixa a página
   falar depois de um clique, por isso a central abre com o botão *Iniciar Jarvis*.
-- **Clima e cotações:** Open-Meteo e AwesomeAPI, sem chave. Ajuste `WEATHER_CITY`
-  (ou `WEATHER_LAT`/`WEATHER_LON`).
+- **Clima e cotações:** Open-Meteo e AwesomeAPI, sem chave. Troque a cidade em
+  *Integrações*, ou defina o padrão com `WEATHER_CITY` (ou `WEATHER_LAT`/`WEATHER_LON`).
 
 ## Tecnologias
 
@@ -80,6 +85,7 @@ src/
   actions/                     Server Actions usadas em várias páginas
   lib/                         prisma, sessão, datas (dayjs), env, utilitários
   services/google/             Calendar, Drive, Gmail e OAuth
+  services/integrations/       o que está ligado e a situação de cada conexão
   services/jarvis/             roteiro falado, chat e buscas
   services/news/               notícias por tema (RSS)
   services/dashboard/          dados da central (página, roteiro e chat)
