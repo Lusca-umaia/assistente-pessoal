@@ -1,8 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
-import Link from "next/link";
-import { Loader2Icon, RefreshCwIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { type SectionId, sectionOf, topicOf } from "@/services/jarvis/steps";
 import { useDashboard } from "../../context";
@@ -10,19 +8,13 @@ import { BootOverlay } from "./boot-overlay";
 import { CorePanel } from "./core-panel";
 import { Dock } from "./dock";
 import { readStored, writeStored } from "./hooks";
-import { HudButton } from "./hud";
 import {
   AgendaPanel,
-  AreasPanel,
-  BacklogPanel,
   EmailPanel,
   MarketsPanel,
   MissionsPanel,
   MotivationPanel,
   NewsPanel,
-  NotesPanel,
-  PreviousMeetingsPanel,
-  SuggestionPanel,
   WeatherPanel,
   WeekPanel,
 } from "./panels";
@@ -31,6 +23,7 @@ import { useFlip } from "./use-flip";
 import { useListen } from "./use-listen";
 import { useShow } from "./use-show";
 import { useVoice } from "./use-voice";
+import { Workspace } from "./workspace";
 
 const BOOTED_KEY = "jarvis:apresentado"; // sessionStorage: a apresentação já aconteceu nesta aba
 
@@ -39,68 +32,9 @@ function subscribeSession(onChange: () => void) {
   return () => window.removeEventListener("jarvis-storage", onChange);
 }
 
-/** Luz de status da barra superior. */
-function Dot({ tone }: { tone: "green" | "off" | "red" | "cyan" }) {
-  return (
-    <span
-      className={cn(
-        "size-1.5 shrink-0 rounded-full",
-        tone === "green" && "bg-hud-green",
-        tone === "off" && "bg-gray-400",
-        tone === "red" && "bg-hud-red",
-        tone === "cyan" && "animate-pulse bg-hud-cyan",
-      )}
-    />
-  );
-}
-
-/** Situação das fontes; aparece quando a apresentação termina. */
-function StatusBar() {
-  const { data, isSyncing, isSyncingNotion, startSync, run } = useDashboard();
-  const busy = isSyncing || isSyncingNotion;
-
-  const notion = !data.notion.configured
-    ? { tone: "off" as const, text: "Notion desconectado" }
-    : data.notion.error
-      ? { tone: "red" as const, text: "Notion com erro" }
-      : { tone: "green" as const, text: "Notion" };
-  const gmail = !data.email.connected
-    ? { tone: "off" as const, text: "Gmail desconectado" }
-    : data.email.error
-      ? { tone: "red" as const, text: "Gmail com erro" }
-      : { tone: "green" as const, text: "Gmail" };
-  const google = isSyncing
-    ? { tone: "cyan" as const, text: run?.log.split("\n").at(-1)?.replace(/^\[[^\]]+\] /, "") ?? "Atualizando…" }
-    : run?.status === "error"
-      ? { tone: "red" as const, text: `Agenda com erro: ${run.error}` }
-      : data.calendar.connected
-        ? { tone: "green" as const, text: "Agenda" }
-        : { tone: "off" as const, text: "Agenda desconectada" };
-
-  return (
-    <div className="jarvis-fade mb-6 flex flex-wrap items-center gap-x-6 gap-y-3 border-b border-hud-cyan/10 pb-4">
-      <span className="hud-glow font-display text-lg font-semibold tracking-[0.35em] text-hud-cyan">J.A.R.V.I.S.</span>
-      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-5 gap-y-1 text-xs text-gray-600">
-        {[notion, gmail].map((s) => (
-          <Link key={s.text} href="/integracoes" className="flex items-center gap-2 hover:text-hud-cyan">
-            <Dot tone={s.tone} /> {s.text}
-          </Link>
-        ))}
-        <Link href="/integracoes" className="flex min-w-0 items-center gap-2 hover:text-hud-cyan">
-          <Dot tone={google.tone} /> <span className="max-w-80 truncate">{google.text}</span>
-        </Link>
-      </div>
-      <HudButton onClick={() => startSync("manual")} disabled={busy}>
-        {busy ? <Loader2Icon className="animate-spin" /> : <RefreshCwIcon />}
-        {busy ? "Sincronizando" : "Sincronizar"}
-      </HudButton>
-    </div>
-  );
-}
-
 const FULL = "md:col-span-2 xl:col-span-12";
 
-/** Espaço de cada seção no layout final (12 colunas no desktop); o que está desligado não deixa buraco. */
+/** Espaço de cada seção já apresentada (12 colunas no desktop); o que está desligado não deixa buraco. */
 function spanOf(id: SectionId, shown: SectionId[]) {
   const has = (other: SectionId) => shown.includes(other);
   switch (id) {
@@ -125,7 +59,7 @@ function spanOf(id: SectionId, shown: SectionId[]) {
   }
 }
 
-/** Central do Jarvis: a apresentação monta a tela, seção por seção. */
+/** Central do Jarvis: a apresentação, seção por seção, e depois a mesa de trabalho. */
 export function JarvisView() {
   const { data, allowAutoSync } = useDashboard();
   const voice = useVoice({ piperAvailable: data.voice.piper, model: data.voice.model });
@@ -255,8 +189,6 @@ export function JarvisView() {
       {presented === null && <div className="fixed inset-0 z-50 bg-black" />}
       {presented === false && !bootGone && <BootOverlay onStart={start} />}
 
-      {phase === "done" && presented !== null && <StatusBar />}
-
       <div
         ref={stage}
         className={cn(
@@ -271,7 +203,11 @@ export function JarvisView() {
           </div>
         )}
 
+        {/* Depois da apresentação, as seções se recolhem na mesa de trabalho */}
+        {presented !== null && phase === "done" && <Workspace voice={voice} summaries={show.summaries} />}
+
         {presented !== null &&
+          phase !== "done" &&
           sections.map((id) => (
             <div
               key={id}
@@ -286,32 +222,6 @@ export function JarvisView() {
             </div>
           ))}
 
-        {/* O que não é narrado entra no fim */}
-        {phase === "done" && presented !== null && (
-          <>
-            {data.ai.enabled && (
-              <div data-flip="analise" className={cn("jarvis-enter min-w-0 *:h-full md:col-span-2", data.email.connected ? "xl:col-span-7" : "xl:col-span-12")}>
-                <SuggestionPanel />
-              </div>
-            )}
-            <div data-flip="areas" className="jarvis-enter min-w-0 *:h-full xl:col-span-4">
-              <AreasPanel />
-            </div>
-            {data.tasks.backlogCount > 0 && (
-              <div data-flip="backlog" className="jarvis-enter min-w-0 *:h-full xl:col-span-4">
-                <BacklogPanel />
-              </div>
-            )}
-            <div data-flip="notas" className={cn("jarvis-enter min-w-0 *:h-full", data.tasks.backlogCount > 0 ? "xl:col-span-4" : "xl:col-span-8")}>
-              <NotesPanel />
-            </div>
-            {data.previousMeetings.length > 0 && (
-              <div data-flip="anteriores" className="jarvis-enter min-w-0 *:h-full md:col-span-2 xl:col-span-12">
-                <PreviousMeetingsPanel />
-              </div>
-            )}
-          </>
-        )}
       </div>
 
       {sections.length > 0 && presented !== null && (

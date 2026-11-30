@@ -1,7 +1,7 @@
 import type { AreaSummary, DashboardData, NewsCard, PersonalTask, WeekDay } from "@/app/(dashboard)/types";
 import type { NotionTask, Task, User } from "@/generated/prisma/client";
 import { findConflicts } from "@/lib/agenda";
-import { day, formatDayLong, previousBusinessDay, toDateKey, today as getToday } from "@/lib/date";
+import { day, formatDayLong, toDateKey, today as getToday } from "@/lib/date";
 import { env } from "@/lib/env";
 import { memo, withTimeout } from "@/lib/memo";
 import { meetingInclude, toMeetingView } from "@/lib/meetings";
@@ -12,7 +12,7 @@ import { getSettings } from "@/services/integrations/settings";
 import { getNews } from "@/services/news/news";
 import { getNotionConfig } from "@/services/notion/client";
 import { syncNotionTasks } from "@/services/notion/sync";
-import { refreshAgenda, toSyncRunView } from "@/services/sync/sync";
+import { refreshAgenda, releaseStuckRuns, toSyncRunView } from "@/services/sync/sync";
 import { voiceName } from "@/services/voice/catalog";
 import { installedVoices, resolveVoice } from "@/services/voice/piper";
 import { getQuotes } from "@/services/world/markets";
@@ -89,28 +89,23 @@ async function loadNews(): Promise<NewsCard[]> {
 /** Monta tudo o que a central mostra. Usado pela página, pelo roteiro falado e pelo chat. */
 export async function loadDashboard(user: User): Promise<DashboardData> {
   const today = getToday();
-  const previousDay = previousBusinessDay(today);
 
   const { enabled, city, voice } = await getSettings(user.id);
   const calendar = enabled.agenda && user.googleRefreshToken !== null;
 
   // Notion e agenda: atualiza o que estiver velho, sem segurar a página por muito tempo.
   await Promise.all([
+    releaseStuckRuns(user.id),
     withTimeout(syncNotionTasks(user.id), WAIT_MS, null),
     calendar && withTimeout(memo(agendaKey(user.id), AGENDA_TTL_MS, () => refreshAgenda(user.id)), WAIT_MS, null),
   ]);
 
-  const [storedAgenda, storedPrevious, meetingTasks, notionTasks, suggestion, note, latestRun, lastSuccess, freshUser, notionConfig, weather, quotes, email, news] =
+  const [storedAgenda, meetingTasks, notionTasks, suggestion, note, latestRun, lastSuccess, freshUser, notionConfig, weather, quotes, email, news] =
     await Promise.all([
       prisma.meeting.findMany({
         where: { userId: user.id, date: today },
         include: meetingInclude,
         orderBy: [{ allDay: "desc" }, { startAt: "asc" }],
-      }),
-      prisma.meeting.findMany({
-        where: { userId: user.id, date: previousDay, allDay: false },
-        include: meetingInclude,
-        orderBy: { startAt: "asc" },
       }),
       prisma.task.findMany({
         where: { userId: user.id, done: false },
@@ -133,7 +128,6 @@ export async function loadDashboard(user: User): Promise<DashboardData> {
 
   // Agenda desligada: o histórico continua guardado, mas não aparece na central.
   const agenda = calendar ? storedAgenda : [];
-  const previous = calendar ? storedPrevious : [];
 
   // --- Tarefas ---------------------------------------------------------------
   const all = [...notionTasks.map(fromNotion), ...meetingTasks.map(fromMeeting)];
@@ -177,12 +171,10 @@ export async function loadDashboard(user: User): Promise<DashboardData> {
     timeZone: env.timeZone,
     today,
     todayLabel: formatDayLong(today),
-    previousDayLabel: formatDayLong(previousDay),
     calendar: { connected: calendar },
     agenda: agenda.map(toMeetingView),
     agendaTimes: agenda.map((m) => ({ id: m.id, startAt: m.startAt.toISOString(), endAt: m.endAt.toISOString() })),
     conflictIds: findConflicts(agenda).flatMap((c) => [c.a.id, c.b.id]),
-    previousMeetings: previous.map(toMeetingView),
     suggestion: suggestion && {
       content: suggestion.content as unknown as DailySuggestion,
       model: suggestion.model,

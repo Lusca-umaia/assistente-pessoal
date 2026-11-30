@@ -4,6 +4,7 @@ import { useEffect, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  CalendarRangeIcon,
   EllipsisIcon,
   HistoryIcon,
   HouseIcon,
@@ -27,6 +28,7 @@ import { LogoMark } from "./logo";
 
 const ITEMS = [
   { href: "/", label: "Central", icon: HouseIcon },
+  { href: "/planejar", label: "Planejar", icon: CalendarRangeIcon },
   { href: "/reunioes", label: "Histórico", icon: HistoryIcon },
   { href: "/integracoes", label: "Integrações", icon: PlugIcon },
 ];
@@ -213,13 +215,13 @@ export function Sidebar({ user }: { user: UserInfo }) {
         <Link href="/" aria-label="Tela inicial">
           <LogoMark />
         </Link>
-        <nav className="flex min-w-0 flex-1 gap-0.5">
+        <nav className="flex min-w-0 flex-1 gap-0.5 overflow-x-auto [scrollbar-width:none]">
           {ITEMS.map(({ href, label }) => (
             <Link
               key={href}
               href={href}
               className={cn(
-                "rounded-lg px-2 py-1.5 text-sm font-medium",
+                "shrink-0 rounded-lg px-2 py-1.5 text-[13px] font-medium",
                 isActive(pathname, href) ? "bg-xor-navy/10 text-xor-navy" : "text-gray-600",
               )}
             >

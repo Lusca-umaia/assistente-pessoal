@@ -1,0 +1,217 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { CalendarRangeIcon, MailIcon, NewspaperIcon, RefreshCwIcon, TrendingUpIcon, TriangleAlertIcon, XIcon } from "lucide-react";
+import { unreadLabel } from "@/lib/unread";
+import { cn } from "@/lib/utils";
+import { buildDayPlan } from "@/services/focus/plan";
+import { NEWS_TOPICS } from "@/services/news/topics";
+import { useDashboard } from "../../context";
+import { ArcReactor } from "./arc-reactor";
+import { useVoiceLevel } from "./core-panel";
+import { DayPanel } from "./day-panel";
+import { FocusCard } from "./focus-card";
+import { useNow } from "./hooks";
+import { EmailPanel, MarketsPanel, MissionsPanel, NewsPanel, WeatherIcon, WeatherPanel, WeekPanel } from "./panels";
+import type { Voice } from "./use-voice";
+
+type DrawerId = "clima" | "mercado" | "email" | "noticias" | "semana";
+
+interface Chip {
+  id: DrawerId;
+  label: string;
+  /** Descrição completa, para leitores de tela e dica. */
+  title: string;
+  icon: React.ReactNode;
+}
+
+const iconButton =
+  "flex size-9 items-center justify-center rounded-sm text-gray-600 outline-none transition hover:text-hud-cyan focus-visible:ring-2 focus-visible:ring-hud-cyan/60 disabled:opacity-40 [&_svg]:size-4.5";
+
+/** Problemas nas fontes: só aparecem quando existem. */
+function useAlerts() {
+  const { data } = useDashboard();
+  return [
+    data.notion.error && { key: "notion", text: "Notion com erro", detail: data.notion.error },
+    data.email.error && { key: "gmail", text: "Gmail com erro", detail: data.email.error },
+  ].filter((a): a is { key: string; text: string; detail: string } => Boolean(a));
+}
+
+/** Faixa do topo: relógio e o que foi apresentado, recolhido em chips. */
+function TopBar({ voice, open, onToggle }: { voice: Voice; open: DrawerId | null; onToggle: (id: DrawerId) => void }) {
+  const { data, isSyncing, isSyncingNotion, startSync, run } = useDashboard();
+  const now = useNow();
+  const reactor = useVoiceLevel<HTMLDivElement>(voice);
+  const alerts = useAlerts();
+  const busy = isSyncing || isSyncingNotion;
+
+  const time = now
+    ? new Intl.DateTimeFormat("pt-BR", { timeZone: data.timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(now)
+    : "--:--";
+  const usd = data.quotes?.find((q) => q.code === "USD");
+  const planned = data.week.slice(1).reduce((n, d) => n + d.tasks.filter((t) => t.statusGroup !== "done").length, 0);
+
+  const chips: Chip[] = [];
+  if (data.weather) {
+    const { temperature, description, code, isDay } = data.weather;
+    chips.push({
+      id: "clima",
+      label: `${temperature}°`,
+      title: `Clima: ${temperature} graus, ${description}`,
+      icon: <WeatherIcon code={code} isDay={isDay} />,
+    });
+  }
+  if (usd) {
+    chips.push({
+      id: "mercado",
+      label: usd.value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" }),
+      title: "Mercado: dólar, euro e bitcoin",
+      icon: <TrendingUpIcon />,
+    });
+  }
+  if (data.email.connected) {
+    chips.push({ id: "email", label: unreadLabel(data.email.unread), title: "E-mails não lidos", icon: <MailIcon /> });
+  }
+  if (data.news.length > 0) chips.push({ id: "noticias", label: "Notícias", title: "Notícias de hoje", icon: <NewspaperIcon /> });
+  chips.push({ id: "semana", label: planned > 0 ? `Semana, ${planned}` : "Semana", title: "Próximos dias", icon: <CalendarRangeIcon /> });
+
+  return (
+    <header className="flex flex-wrap items-center gap-x-5 gap-y-3">
+      <div data-flip="nucleo" className="flex items-center gap-3">
+        <ArcReactor ref={reactor} active={voice.speaking} className="w-11 shrink-0" />
+        <div>
+          <p className="font-display text-2xl leading-none font-semibold text-gray-900 tabular-nums" aria-label={`Agora: ${time}`}>
+            {time}
+          </p>
+          <p className="mt-1 text-xs text-gray-500 first-letter:uppercase">{data.todayLabel}</p>
+        </div>
+      </div>
+
+      <nav aria-label="Informações do dia" className="flex min-w-0 items-center gap-2 max-md:order-last max-md:w-full max-md:overflow-x-auto max-md:pb-1 md:flex-1 md:flex-wrap">
+        {chips.map((chip) => (
+          <button
+            key={chip.id}
+            type="button"
+            data-flip={chip.id}
+            aria-expanded={open === chip.id}
+            aria-controls="gaveta"
+            title={chip.title}
+            onClick={() => onToggle(chip.id)}
+            className={cn(
+              "flex h-9 shrink-0 items-center gap-2 rounded-sm border bg-black px-3 text-sm whitespace-nowrap tabular-nums transition-colors outline-none focus-visible:ring-2 focus-visible:ring-hud-cyan/60 [&_svg]:size-4",
+              open === chip.id ? "border-hud-cyan/60 text-hud-cyan" : "border-hud-cyan/15 text-gray-700 hover:border-hud-cyan/40 hover:text-hud-cyan",
+            )}
+          >
+            {chip.icon}
+            {chip.label}
+          </button>
+        ))}
+      </nav>
+
+      <div className="ml-auto flex items-center gap-1">
+        {alerts.map((a) => (
+          <Link key={a.key} href="/integracoes" title={a.detail} className="flex h-9 items-center gap-2 px-2 text-sm text-hud-red hover:underline">
+            <TriangleAlertIcon className="size-4" aria-hidden /> {a.text}
+          </Link>
+        ))}
+        {run?.status === "error" && !busy && (
+          <button
+            type="button"
+            onClick={() => startSync("manual")}
+            title={run.error ?? undefined}
+            className="flex h-9 items-center gap-2 px-2 text-sm text-hud-red hover:underline"
+          >
+            <TriangleAlertIcon className="size-4" aria-hidden /> Atualização falhou, tentar de novo
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={() => startSync("manual")}
+          disabled={busy}
+          className={iconButton}
+          aria-label={busy ? "Sincronizando" : "Sincronizar"}
+          title={busy ? (run?.log.split("\n").at(-1)?.replace(/^\[[^\]]+\] /, "") ?? "Sincronizando") : "Sincronizar"}
+        >
+          <RefreshCwIcon className={cn(busy && "animate-spin")} />
+        </button>
+      </div>
+    </header>
+  );
+}
+
+/** Mesa de trabalho: o que fazer agora, as tarefas de hoje e o resto do dia. */
+export function Workspace({ voice, summaries }: { voice: Voice; summaries: Record<string, string> }) {
+  const { data } = useDashboard();
+  const now = useNow();
+  const [open, setOpen] = useState<DrawerId | null>(null);
+  const [skipped, setSkipped] = useState<string[]>([]);
+
+  // Recalcula a cada minuto e a cada mudança nas tarefas.
+  const minute = now ? Math.floor(now.getTime() / 60_000) : null;
+  const plan = useMemo(
+    () => (minute === null ? null : buildDayPlan(data, new Date(minute * 60_000), skipped)),
+    [data, minute, skipped],
+  );
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(null);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
+
+  const skip = (key: string) =>
+    setSkipped((list) => {
+      const next = [...list.filter((k) => k !== key), key];
+      // Deu a volta em todas: começa de novo pela ordem original.
+      return plan && next.length >= plan.candidates.length ? [] : next;
+    });
+
+  const drawer: Record<DrawerId, React.ReactNode> = {
+    clima: <WeatherPanel />,
+    mercado: <MarketsPanel />,
+    email: <EmailPanel />,
+    noticias: (
+      <NewsPanel topics={NEWS_TOPICS.filter((t) => data.news.some((n) => n.topic === t))} active={null} summaries={summaries} />
+    ),
+    semana: <WeekPanel />,
+  };
+
+  return (
+    <div className="col-span-full flex min-w-0 flex-col gap-5">
+      <TopBar voice={voice} open={open} onToggle={(id) => setOpen((current) => (current === id ? null : id))} />
+
+      {open && (
+        <div id="gaveta" key={open} className="jarvis-enter relative">
+          <button
+            type="button"
+            onClick={() => setOpen(null)}
+            className={cn(iconButton, "absolute top-0.5 right-1 z-10")}
+            aria-label="Fechar"
+            title="Fechar (Esc)"
+          >
+            <XIcon />
+          </button>
+          <div className="max-h-[60vh] overflow-y-auto">{drawer[open]}</div>
+        </div>
+      )}
+
+      {plan && (
+        <>
+          <div data-flip="foco" className="jarvis-enter">
+            <FocusCard plan={plan} onSkip={skip} />
+          </div>
+          <div className="grid gap-5 lg:grid-cols-2">
+            <div data-flip="tarefas" className="min-w-0">
+              <MissionsPanel showSetup={plan.focus !== null || plan.meeting !== null} />
+            </div>
+            <div data-flip="agenda" className="min-w-0">
+              <DayPanel plan={plan} />
+            </div>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

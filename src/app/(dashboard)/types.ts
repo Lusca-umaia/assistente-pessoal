@@ -63,12 +63,10 @@ export interface DashboardData {
   timeZone: string;
   today: string; // YYYY-MM-DD
   todayLabel: string; // "quarta-feira, 25 de novembro"
-  previousDayLabel: string;
   calendar: { connected: boolean };
   agenda: MeetingView[];
   agendaTimes: { id: number; startAt: string; endAt: string }[];
   conflictIds: number[];
-  previousMeetings: MeetingView[];
   suggestion: { content: DailySuggestion; model: string; createdAt: string } | null;
   tasks: {
     today: PersonalTask[];

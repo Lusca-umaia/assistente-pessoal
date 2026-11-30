@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { unreadCount } from "@/lib/unread";
 import { greetingFor } from "@/services/jarvis/facts";
 import { useDashboard } from "../../context";
 import { ArcReactor } from "./arc-reactor";
@@ -66,7 +67,7 @@ export function CorePanel({ voice }: { voice: Voice }) {
             <Stat value={data.tasks.overdue.length} label="atrasadas" tone={data.tasks.overdue.length ? "red" : "cyan"} />
             {data.calendar.connected && <Stat value={data.agenda.length} label="eventos" />}
             {data.email.connected ? (
-              <Stat value={data.email.unread} label="e-mails" />
+              <Stat value={unreadCount(data.email.unread)} label="e-mails" />
             ) : (
               <Stat value={deadlines} label="prazos" tone="gold" />
             )}

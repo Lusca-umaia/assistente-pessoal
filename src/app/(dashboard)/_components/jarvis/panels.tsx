@@ -19,8 +19,8 @@ import {
   VideoIcon,
   WindIcon,
 } from "lucide-react";
-import { MeetingCard } from "@/components/meeting-card";
 import { SuggestionContent } from "@/components/suggestion-content";
+import { unreadCount } from "@/lib/unread";
 import { cn } from "@/lib/utils";
 import { useDashboard } from "../../context";
 import type { EmailSummary, NewsCard, NewsTopic, PersonalTask, WeatherDay } from "../../types";
@@ -209,7 +209,8 @@ function NotionSetup() {
   );
 }
 
-export function MissionsPanel() {
+/** `showSetup`: mostra o convite para conectar o Notion (na mesa, o foco já convida quando está vazio). */
+export function MissionsPanel({ showSetup = true }: { showSetup?: boolean }) {
   const { data, syncNotion, isSyncingNotion } = useDashboard();
   const { today, overdue, doing } = data.tasks;
   const openToday = today.filter((t) => t.statusGroup !== "done").length;
@@ -218,7 +219,7 @@ export function MissionsPanel() {
 
   return (
     <HudPanel
-      label="Missões de hoje"
+      label="Tarefas de hoje"
       code={`${String(openToday).padStart(2, "0")}/${String(total).padStart(2, "0")}`}
      
       action={
@@ -229,7 +230,7 @@ export function MissionsPanel() {
         )
       }
     >
-      <NotionSetup />
+      {(showSetup || data.notion.configured) && <NotionSetup />}
 
       {total > 0 && (
         <div className="mb-4">
@@ -252,7 +253,7 @@ export function MissionsPanel() {
         <TaskGroup title="Em andamento" tasks={doing} />
         {overdue.length + today.length + doing.length === 0 && (
           <p className="py-6 text-center text-sm text-gray-500">
-            Nada planejado para hoje. Aproveite para adiantar algo da semana.
+            Nada planejado para hoje.
           </p>
         )}
       </div>
@@ -473,7 +474,7 @@ export function EmailPanel() {
   const { items, unread, error } = data.email;
 
   return (
-    <HudPanel label="E-mail" code={`${unread} NÃO LIDOS`}>
+    <HudPanel label="E-mail" code={`${unreadCount(unread)} NÃO LIDOS`}>
       {error ? (
         <p className="text-sm text-hud-red">
           {error}{" "}
@@ -618,30 +619,6 @@ export function NotesPanel() {
         <HudButton variant="primary" disabled={isSavingNote || isSyncing} onClick={() => saveNote({ andSync: true })}>
           Salvar e reanalisar
         </HudButton>
-      </div>
-    </HudPanel>
-  );
-}
-
-export function PreviousMeetingsPanel() {
-  const { data } = useDashboard();
-  if (data.previousMeetings.length === 0) return null;
-
-  return (
-    <HudPanel
-      label="Reuniões anteriores"
-      code={data.previousDayLabel.toUpperCase()}
-     
-      action={
-        <Link href="/reunioes" className="text-[11px] tracking-wider text-gray-500 uppercase hover:text-hud-cyan">
-          histórico →
-        </Link>
-      }
-    >
-      <div className="divide-y divide-hud-cyan/[0.07]">
-        {data.previousMeetings.map((m) => (
-          <MeetingCard key={m.id} meeting={m} />
-        ))}
       </div>
     </HudPanel>
   );

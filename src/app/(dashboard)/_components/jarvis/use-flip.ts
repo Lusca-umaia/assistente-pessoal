@@ -42,8 +42,9 @@ export function useFlip<T extends HTMLElement>() {
 
       const animation = el.animate(
         [
-          { transformOrigin: "top left", transform: `translate(${dx}px, ${dy}px) scale(${scale})` },
-          { transformOrigin: "top left", transform: "none" },
+          // De painel para chip, a escala é grande: entra mais transparente.
+          { transformOrigin: "top left", transform: `translate(${dx}px, ${dy}px) scale(${scale})`, opacity: scale > 2 ? 0.15 : 1 },
+          { transformOrigin: "top left", transform: "none", opacity: 1 },
         ],
         { duration: DURATION, easing: EASING },
       );
