@@ -1,7 +1,7 @@
 import type { MeetingView } from "@/lib/meetings";
 import type { DailySuggestion } from "@/services/ai/types";
 import type { EmailSummary } from "@/services/google/gmail";
-import type { NewsTopic } from "@/services/news/news";
+import type { NewsTopic } from "@/services/news/topics";
 import type { SyncRunView } from "@/services/sync/types";
 import type { Quote } from "@/services/world/markets";
 import type { Weather, WeatherDay } from "@/services/world/weather";

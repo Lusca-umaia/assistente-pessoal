@@ -8,7 +8,7 @@ import {
 } from "./types";
 
 /** Descreve o usuário para a IA, a partir do pré-cadastro. */
-function describeUser(p: UserProfile) {
+export function describeUser(p: UserProfile) {
   return [
     `Nome: ${p.displayName ?? "não informado"}`,
     p.nicknames && `Também é chamado de: ${p.nicknames}`,

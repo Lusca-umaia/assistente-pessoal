@@ -102,7 +102,7 @@ export function getWeather() {
       timezone: env.timeZone,
       forecast_days: "7",
     });
-    const f = await getJson<Forecast>(`https://api.open-meteo.com/v1/forecast?${params}`);
+    const f = await getJson<Forecast>(`https://api.open-meteo.com/v1/forecast?${params}`, 10_000);
 
     const week = f.daily.time.map((date, i) => ({
       date,
