@@ -1,21 +1,26 @@
 import { getCurrentUser } from "@/lib/session";
-import { isEnabled } from "@/services/integrations/settings";
-import { isPiperInstalled, piper } from "@/services/voice/piper";
+import { getSettings } from "@/services/integrations/settings";
+import { installedVoices, resolveVoice, synthesize } from "@/services/voice/piper";
 
-/** Converte uma frase em áudio (.wav) com a voz local do Jarvis. */
+/**
+ * Converte uma frase em áudio (.wav) com a voz local do Jarvis.
+ * Sem `voice`, usa a escolhida pelo usuário; com `voice`, é uma amostra.
+ */
 export async function POST(request: Request) {
   const user = await getCurrentUser();
   if (!user) return new Response("Não autenticado.", { status: 401 });
-  if (!(await isEnabled(user.id, "voz"))) return new Response("Voz local desconectada.", { status: 503 });
-  if (!isPiperInstalled()) {
-    return new Response("Voz local não instalada. Rode: npm run voice:install", { status: 503 });
-  }
 
-  const { text } = (await request.json().catch(() => ({}))) as { text?: unknown };
+  const settings = await getSettings(user.id);
+  if (!settings.enabled.voz) return new Response("Voz local desconectada.", { status: 503 });
+
+  const { text, voice: sample } = (await request.json().catch(() => ({}))) as { text?: unknown; voice?: unknown };
   if (typeof text !== "string" || !text.trim()) return new Response("Texto vazio.", { status: 400 });
 
+  const voice = sample === undefined ? resolveVoice(settings.voice) : installedVoices().find((v) => v === sample);
+  if (!voice) return new Response("Voz local não instalada. Baixe uma em Integrações.", { status: 503 });
+
   try {
-    const wav = await piper.synthesize(text);
+    const wav = await synthesize(voice, text);
     return new Response(new Uint8Array(wav), {
       headers: { "Content-Type": "audio/wav", "Cache-Control": "no-store" },
     });

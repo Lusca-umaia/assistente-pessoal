@@ -13,7 +13,8 @@ import { getNews } from "@/services/news/news";
 import { getNotionConfig } from "@/services/notion/client";
 import { syncNotionTasks } from "@/services/notion/sync";
 import { refreshAgenda, toSyncRunView } from "@/services/sync/sync";
-import { isPiperInstalled } from "@/services/voice/piper";
+import { voiceName } from "@/services/voice/catalog";
+import { installedVoices, resolveVoice } from "@/services/voice/piper";
 import { getQuotes } from "@/services/world/markets";
 import { getWeather } from "@/services/world/weather";
 
@@ -90,7 +91,7 @@ export async function loadDashboard(user: User): Promise<DashboardData> {
   const today = getToday();
   const previousDay = previousBusinessDay(today);
 
-  const { enabled, city } = await getSettings(user.id);
+  const { enabled, city, voice } = await getSettings(user.id);
   const calendar = enabled.agenda && user.googleRefreshToken !== null;
 
   // Notion e agenda: atualiza o que estiver velho, sem segurar a página por muito tempo.
@@ -202,7 +203,11 @@ export async function loadDashboard(user: User): Promise<DashboardData> {
       count: notionTasks.length,
     },
     ai: { enabled: enabled.ia },
-    voice: { piper: enabled.voz && isPiperInstalled(), model: env.voice.model },
+    voice: {
+      piper: enabled.voz && resolveVoice(voice) !== null,
+      model: resolveVoice(voice),
+      installed: installedVoices().map((id) => ({ id, name: voiceName(id) })),
+    },
     note: note?.content ?? "",
     latestRun: toSyncRunView(latestRun),
     // Atualiza sozinho na primeira visita do dia.

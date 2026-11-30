@@ -23,11 +23,14 @@ export const isIntegrationKey = (value: unknown): value is IntegrationKey =>
 const DEFAULT_ON = (key: IntegrationKey) => key !== "gmail";
 
 const weatherConfig = z.object({ city: z.string().min(1) }).partial();
+const voiceConfig = z.object({ voice: z.string().min(1) }).partial();
 
 export interface IntegrationSettings {
   enabled: Record<IntegrationKey, boolean>;
   /** Cidade escolhida na tela; null usa a do .env. */
   city: string | null;
+  /** Voz local escolhida na tela; null usa a do .env. */
+  voice: string | null;
 }
 
 export async function getSettings(userId: number): Promise<IntegrationSettings> {
@@ -37,8 +40,13 @@ export async function getSettings(userId: number): Promise<IntegrationSettings> 
     INTEGRATION_KEYS.map((key) => [key, byKey.get(key)?.enabled ?? DEFAULT_ON(key)]),
   ) as Record<IntegrationKey, boolean>;
 
-  const config = weatherConfig.safeParse(byKey.get("clima")?.config ?? {});
-  return { enabled, city: (config.success && config.data.city) || null };
+  const weather = weatherConfig.safeParse(byKey.get("clima")?.config ?? {});
+  const voice = voiceConfig.safeParse(byKey.get("voz")?.config ?? {});
+  return {
+    enabled,
+    city: (weather.success && weather.data.city) || null,
+    voice: (voice.success && voice.data.voice) || null,
+  };
 }
 
 export async function isEnabled(userId: number, key: IntegrationKey) {
@@ -60,5 +68,14 @@ export async function setCity(userId: number, city: string) {
     where: { userId_key: { userId, key: "clima" } },
     create: { userId, key: "clima", enabled: true, config },
     update: { enabled: true, config },
+  });
+}
+
+export async function setVoice(userId: number, voice: string) {
+  const config = { voice };
+  await prisma.integrationSetting.upsert({
+    where: { userId_key: { userId, key: "voz" } },
+    create: { userId, key: "voz", enabled: true, config },
+    update: { config },
   });
 }

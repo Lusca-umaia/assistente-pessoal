@@ -9,7 +9,8 @@ import { explainGoogleError, getGoogleClient, type GoogleService, hasScope } fro
 import { getInbox, inboxKey } from "@/services/google/gmail";
 import { getNews } from "@/services/news/news";
 import { getNotionConfig } from "@/services/notion/client";
-import { isPiperInstalled } from "@/services/voice/piper";
+import { voiceName } from "@/services/voice/catalog";
+import { resolveVoice } from "@/services/voice/piper";
 import { getQuotes } from "@/services/world/markets";
 import { getWeather } from "@/services/world/weather";
 import { getSettings, type IntegrationKey, type IntegrationSettings } from "./settings";
@@ -109,9 +110,10 @@ async function checkAi(): Promise<Check> {
   }
 }
 
-function checkVoice(): Check {
-  if (isPiperInstalled()) return connected(`Voz ${env.voice.model}`);
-  return { state: "missing", detail: null, error: "Para instalar, rode npm run voice:install na pasta do projeto." };
+function checkVoice(chosen: string | null): Check {
+  const voice = resolveVoice(chosen);
+  if (voice) return connected(`Voz ${voiceName(voice)}`);
+  return { state: "missing", detail: null, error: "Baixe uma voz para o Jarvis falar com ela." };
 }
 
 async function checkWorld(key: "clima" | "cotacoes" | "noticias" | "busca", settings: IntegrationSettings): Promise<Check> {
@@ -137,7 +139,7 @@ async function checkWorld(key: "clima" | "cotacoes" | "noticias" | "busca", sett
 
 function check(user: User, key: IntegrationKey, settings: IntegrationSettings): Promise<Check> | Check {
   // A voz não instalada aparece como tal mesmo desligada: ligar não adiantaria.
-  if (key === "voz" && !isPiperInstalled()) return checkVoice();
+  if (key === "voz" && !resolveVoice(null)) return checkVoice(null);
   if (!settings.enabled[key]) return OFF;
   switch (key) {
     case "agenda":
@@ -149,7 +151,7 @@ function check(user: User, key: IntegrationKey, settings: IntegrationSettings): 
     case "ia":
       return checkAi();
     case "voz":
-      return checkVoice();
+      return checkVoice(settings.voice);
     default:
       return checkWorld(key, settings);
   }
