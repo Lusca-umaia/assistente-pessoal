@@ -8,9 +8,17 @@ function createClient() {
   });
 }
 
-// Reaproveita a conexão entre recarregamentos do `next dev`.
-const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };
+/**
+ * Reaproveita a conexão entre recarregamentos do `next dev`. Se o client foi
+ * gerado de novo (mudança no schema), a classe muda e uma conexão nova é criada,
+ * sem precisar reiniciar o servidor.
+ */
+const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient; prismaClass?: typeof PrismaClient };
 
-export const prisma = globalForPrisma.prisma ?? createClient();
+const reusable = globalForPrisma.prismaClass === PrismaClient ? globalForPrisma.prisma : undefined;
+export const prisma = reusable ?? createClient();
 
-if (process.env.NODE_ENV !== "production") globalForPrisma.prisma = prisma;
+if (process.env.NODE_ENV !== "production") {
+  globalForPrisma.prisma = prisma;
+  globalForPrisma.prismaClass = PrismaClient;
+}

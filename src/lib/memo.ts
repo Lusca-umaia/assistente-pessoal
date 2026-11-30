@@ -1,21 +1,43 @@
 /**
  * Cache em memória com validade, para dados externos que mudam devagar
- * (clima, cotações). Em caso de erro, devolve o último valor bom, se houver.
+ * (clima, cotações, notícias). Pedidos simultâneos compartilham a mesma busca.
+ * Em caso de erro, devolve o último valor bom, se houver.
  */
 const store = new Map<string, { value: unknown; expires: number }>();
+const inflight = new Map<string, Promise<unknown>>();
+const MAX_ENTRIES = 300;
 
 export async function memo<T>(key: string, ttlMs: number, load: () => Promise<T>): Promise<T | null> {
   const hit = store.get(key);
   if (hit && hit.expires > Date.now()) return hit.value as T;
 
-  try {
-    const value = await load();
-    store.set(key, { value, expires: Date.now() + ttlMs });
-    return value;
-  } catch (error) {
-    console.warn(`[${key}] ${error instanceof Error ? error.message : error}`);
-    return (hit?.value as T | undefined) ?? null;
-  }
+  const current = inflight.get(key) as Promise<T | null> | undefined;
+  if (current) return current;
+
+  const job = (async () => {
+    try {
+      const value = await load();
+      if (store.size >= MAX_ENTRIES) store.delete(store.keys().next().value!);
+      store.set(key, { value, expires: Date.now() + ttlMs });
+      return value;
+    } catch (error) {
+      console.warn(`[${key}] ${error instanceof Error ? error.message : error}`);
+      return (hit?.value as T | undefined) ?? null;
+    } finally {
+      inflight.delete(key);
+    }
+  })();
+
+  inflight.set(key, job);
+  return job;
+}
+
+/** Descarta um valor guardado (ex.: ao desconectar uma integração). */
+export const forget = (key: string) => void store.delete(key);
+
+/** Espera no máximo `ms`; depois disso, segue com `fallback` (a busca continua ao fundo). */
+export function withTimeout<T, F>(promise: Promise<T>, ms: number, fallback: F): Promise<T | F> {
+  return Promise.race([promise, new Promise<F>((resolve) => setTimeout(() => resolve(fallback), ms))]);
 }
 
 /** fetch de JSON com tempo limite. */
@@ -23,4 +45,11 @@ export async function getJson<T>(url: string, timeoutMs = 6000): Promise<T> {
   const response = await fetch(url, { signal: AbortSignal.timeout(timeoutMs), cache: "no-store" });
   if (!response.ok) throw new Error(`${response.status} em ${new URL(url).host}`);
   return response.json() as Promise<T>;
+}
+
+/** fetch de texto (RSS, HTML) com tempo limite. */
+export async function getText(url: string, timeoutMs = 6000): Promise<string> {
+  const response = await fetch(url, { signal: AbortSignal.timeout(timeoutMs), cache: "no-store" });
+  if (!response.ok) throw new Error(`${response.status} em ${new URL(url).host}`);
+  return response.text();
 }
