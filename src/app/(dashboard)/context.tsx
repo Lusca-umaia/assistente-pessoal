@@ -4,10 +4,12 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, us
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import type { SyncRunView } from "@/services/sync/types";
+import { syncNotionAction } from "@/actions/notion";
 import { getLatestRunAction, saveNoteAction, startSyncAction } from "./actions";
 import type { DashboardData } from "./types";
 
 const POLL_MS = 2500;
+const NOTION_POLL_MS = 5 * 60_000;
 
 interface DashboardContextValue {
   data: DashboardData;
@@ -15,6 +17,9 @@ interface DashboardContextValue {
   run: SyncRunView | null;
   isSyncing: boolean;
   startSync: (trigger?: "manual" | "auto") => Promise<void>;
+  // Notion
+  isSyncingNotion: boolean;
+  syncNotion: (options?: { force?: boolean; silent?: boolean }) => Promise<void>;
   // Observações do dia
   note: string;
   setNote: (value: string) => void;
@@ -35,15 +40,46 @@ export function DashboardProvider({ data, children }: { data: DashboardData; chi
   const autoStarted = useRef(false);
   const isSyncing = run?.status === "running";
 
-  const startSync = useCallback(async (trigger: "manual" | "auto" = "manual") => {
-    try {
-      const result = await startSyncAction(trigger);
-      setRun(result.run);
-      if (!result.started && trigger === "manual") toast.info("Já existe uma atualização em andamento.");
-    } catch {
-      toast.error("Não foi possível iniciar a atualização.");
-    }
-  }, []);
+  const [isSyncingNotion, setSyncingNotion] = useState(false);
+
+  /** Puxa a Central de Tarefas do Notion e recarrega a página. */
+  const syncNotion = useCallback(
+    async ({ force = true, silent = false } = {}) => {
+      if (!data.notion.configured) return;
+      setSyncingNotion(true);
+      try {
+        const result = await syncNotionAction(force);
+        if (!result.ok && !silent) toast.error(`Notion: ${result.error}`);
+        if (!result.skipped) router.refresh();
+      } catch {
+        if (!silent) toast.error("Não foi possível sincronizar o Notion.");
+      } finally {
+        setSyncingNotion(false);
+      }
+    },
+    [data.notion.configured, router],
+  );
+
+  const startSync = useCallback(
+    async (trigger: "manual" | "auto" = "manual") => {
+      if (trigger === "manual") void syncNotion();
+      try {
+        const result = await startSyncAction(trigger);
+        setRun(result.run);
+        if (!result.started && trigger === "manual") toast.info("Já existe uma atualização em andamento.");
+      } catch {
+        toast.error("Não foi possível iniciar a atualização.");
+      }
+    },
+    [syncNotion],
+  );
+
+  // Com a central aberta o dia todo, o Notion é conferido periodicamente.
+  useEffect(() => {
+    if (!data.notion.configured) return;
+    const timer = setInterval(() => void syncNotion({ force: false, silent: true }), NOTION_POLL_MS);
+    return () => clearInterval(timer);
+  }, [data.notion.configured, syncNotion]);
 
   // Acompanha a atualização e recarrega os dados da página ao terminar.
   useEffect(() => {
@@ -91,6 +127,8 @@ export function DashboardProvider({ data, children }: { data: DashboardData; chi
         run,
         isSyncing,
         startSync,
+        isSyncingNotion,
+        syncNotion,
         note,
         setNote,
         noteSaved: note === savedNote,

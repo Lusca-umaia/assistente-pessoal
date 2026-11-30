@@ -1,17 +1,73 @@
-import type { MeetingView, TaskView } from "@/lib/meetings";
+import type { MeetingView } from "@/lib/meetings";
 import type { DailySuggestion } from "@/services/ai/types";
 import type { SyncRunView } from "@/services/sync/types";
+import type { Quote } from "@/services/world/markets";
+import type { Weather, WeatherDay } from "@/services/world/weather";
 
-/** Tudo o que a página "Hoje" exibe (montado no servidor). */
+export type { Quote, Weather, WeatherDay };
+
+/** Tarefa pessoal: do Notion ou identificada numa reunião. */
+export interface PersonalTask {
+  key: string; // "notion-12" | "meeting-3"
+  id: number;
+  source: "notion" | "meeting";
+  title: string;
+  status: string | null;
+  statusGroup: "todo" | "doing" | "done";
+  area: string | null;
+  areaColor: string | null;
+  priority: string | null;
+  effort: string | null;
+  /** Dia em que aparece: "Quando" ou, se vazio, o prazo. */
+  date: string | null;
+  dueDate: string | null;
+  url: string | null;
+}
+
+export interface WeekDay {
+  date: string; // YYYY-MM-DD
+  weekday: string; // "seg"
+  weekdayLong: string; // "segunda-feira"
+  dayOfMonth: string; // "30"
+  isToday: boolean;
+  tasks: PersonalTask[];
+  deadlines: PersonalTask[];
+  weather: WeatherDay | null;
+}
+
+export interface AreaSummary {
+  name: string;
+  color: string | null;
+  open: number;
+  today: number;
+}
+
+/** Tudo o que a central (página inicial) exibe, montado no servidor. */
 export interface DashboardData {
   firstName: string;
+  timeZone: string;
+  today: string; // YYYY-MM-DD
   todayLabel: string; // "quarta-feira, 25 de novembro"
   previousDayLabel: string;
   agenda: MeetingView[];
+  agendaTimes: { id: number; startAt: string; endAt: string }[];
   conflictIds: number[];
   previousMeetings: MeetingView[];
   suggestion: { content: DailySuggestion; model: string; createdAt: string } | null;
-  openTasks: TaskView[];
+  tasks: {
+    today: PersonalTask[];
+    overdue: PersonalTask[];
+    doing: PersonalTask[];
+    backlog: PersonalTask[];
+    backlogCount: number;
+  };
+  week: WeekDay[];
+  areas: AreaSummary[];
+  weather: Weather | null;
+  quotes: Quote[] | null;
+  notion: { configured: boolean; syncedAt: string | null; error: string | null; count: number };
+  /** Voz local (Piper) instalada no servidor. */
+  voice: { piper: boolean; model: string };
   note: string;
   latestRun: SyncRunView | null;
   shouldAutoSync: boolean;
