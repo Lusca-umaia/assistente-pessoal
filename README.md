@@ -51,6 +51,12 @@ anteriores se reposicionam. Visual em preto AMOLED.
 - **Personalidade:** o prompt de sistema do Jarvis está em `src/services/jarvis/persona.ts` e
   vale para a apresentação e para o chat. Em *Ajustes de voz* você escolhe ser chamado pelo
   nome, de "senhor", de "senhora" ou alternando.
+- **Modelo da IA:** em **Integrações → IA → Ajustar**, escolha o modelo deste computador
+  (Ollama) ou o **Gemini** (chave do Google AI Studio, guardada no banco local). Por padrão,
+  e-mails e transcrições não vão para o Gemini, e o modelo local assume se ele falhar. O que
+  muda entre os dois está em `src/services/ai/profile.ts` (tamanho do contexto, triagem em
+  lote, apresentação em um pedido só, estilo do prompt) e `src/services/ai/tuning.ts`
+  (temperatura, raciocínio e limites por tipo de tarefa).
 - **Prioridade da conversa:** o modelo local atende um pedido por vez. Quando você pergunta
   algo, as falas e a triagem que rodam ao fundo param e recomeçam depois
   (`src/services/ai/priority.ts`).
