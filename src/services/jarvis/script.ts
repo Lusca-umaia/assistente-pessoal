@@ -3,9 +3,11 @@ import { z } from "zod";
 import type { DashboardData } from "@/app/(dashboard)/types";
 import type { User } from "@/generated/prisma/client";
 import { memo } from "@/lib/memo";
-import { splitSentences } from "@/lib/speech-text";
+import { inventedNumbers, splitSentences } from "@/lib/speech-text";
 import { generateJson, generateText } from "@/services/ai/llm";
+import { inBackground } from "@/services/ai/priority";
 import { TOPIC_LABELS } from "@/services/news/topics";
+import { digestLines, getDigest } from "./emails";
 import { factsFor, newsFor, shortExcerpt } from "./facts";
 import { persona } from "./persona";
 import { sectionOf, type SectionId, type StepId, type StepScript, topicOf } from "./steps";
@@ -24,17 +26,7 @@ const GOALS: Record<Exclude<SectionId, "noticias">, string> = {
     "Encerre o briefing com uma mensagem motivacional original, concreta e sóbria, ligada ao trabalho, aos estudos ou aos projetos da pessoa. Em 2 ou 3 frases, sem citar autores, sem frases prontas e sem repetir horários, números ou a lista do dia.",
 };
 
-const NUMBER_WORDS = ["zero", "um", "dois", "três", "quatro", "cinco", "seis", "sete", "oito", "nove", "dez"];
-
-/** Números do texto que não aparecem nos dados: sinal de que a IA inventou algo. */
-export function inventedNumbers(text: string, data: string) {
-  const known = new Set((data.match(/\d+/g) ?? []).map(Number));
-  const words = new Set(data.toLowerCase().match(/\p{L}+/gu) ?? []);
-  NUMBER_WORDS.forEach((word, n) => words.has(word) && known.add(n));
-  if (words.has("duas")) known.add(2);
-  if (words.has("uma") || words.has("primeira") || words.has("primeiro")) known.add(1);
-  return (text.match(/\d+/g) ?? []).map(Number).filter((n) => !known.has(n));
-}
+const MAX_SPOKEN_EMAILS = 3;
 
 const hash = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex").slice(0, 16);
 
@@ -63,7 +55,7 @@ Escreva de 1 a 4 frases, com no máximo 60 palavras; se houver pouco a dizer, um
   // Só o encerramento tem liberdade; o resto são fatos.
   const first = section === "motivacao" ? 0.6 : 0.3;
   for (const temperature of [first, 0.15]) {
-    const lines = splitSentences(await generateText(messages, { temperature, maxTokens: 260 }));
+    const lines = splitSentences(await inBackground((signal) => generateText(messages, { temperature, maxTokens: 260, signal })));
     const invented = inventedNumbers(lines.join(" "), material);
     if (lines.length > 0 && invented.length === 0) return lines.slice(0, 5);
     if (temperature !== first) throw new Error(`a fala trouxe números fora dos dados: ${invented.join(", ")}`);
@@ -104,7 +96,7 @@ Regras:
     },
   ];
 
-  const result = await generateJson(newsSchema(items.length), messages);
+  const result = await inBackground((signal) => generateJson(newsSchema(items.length), messages, { maxTokens: 900, signal }));
   const invented = inventedNumbers(result.fala, `${material} ${items.length}`);
   if (invented.length > 0) throw new Error(`a fala trouxe números fora das notícias: ${invented.join(", ")}`);
   const lines = splitSentences(result.fala);
@@ -121,8 +113,12 @@ Regras:
 
 /** Fala de um passo da apresentação, escrita pela IA (ou a reserva, se ela falhar). */
 export async function scriptFor(user: User, step: StepId, data: DashboardData): Promise<StepScript> {
-  const facts = factsFor(step, data);
   const section = sectionOf(step);
+  if (section === "email" && data.ai.enabled && !data.email.error) {
+    const digest = await getDigest(user, data.email.items, data.timeZone);
+    if (digest) return { lines: digestLines(digest, data.email.unread, MAX_SPOKEN_EMAILS), summaries: {}, source: "ia" };
+  }
+  const facts = factsFor(step, data);
   const key = `script:${user.id}:${step}:${hash([data.address, facts, section === "noticias" ? newsFor(data, step).map((n) => n.link) : null])}`;
 
   const written = data.ai.enabled

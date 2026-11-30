@@ -47,6 +47,18 @@ export function speakable(text: string) {
     .replace(/["“”«»]/g, "");
 }
 
+const NUMBER_WORDS = ["zero", "um", "dois", "três", "quatro", "cinco", "seis", "sete", "oito", "nove", "dez"];
+
+/** Números do texto que não aparecem nos dados: sinal de que a IA inventou algo. */
+export function inventedNumbers(text: string, data: string) {
+  const known = new Set((data.match(/\d+/g) ?? []).map(Number));
+  const words = new Set(data.toLowerCase().match(/\p{L}+/gu) ?? []);
+  NUMBER_WORDS.forEach((word, n) => words.has(word) && known.add(n));
+  if (words.has("duas")) known.add(2);
+  if (words.has("uma") || words.has("primeira") || words.has("primeiro")) known.add(1);
+  return (text.match(/\d+/g) ?? []).map(Number).filter((n) => !known.has(n));
+}
+
 const SENTENCE_END = /([.!?…]+["”']?)(?=\s+(?:["“]?[\p{Lu}\d]))/gu;
 
 /** Quebra em frases curtas, para a legenda e para a voz começar logo. */

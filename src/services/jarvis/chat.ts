@@ -2,10 +2,12 @@ import { z } from "zod";
 import type { DashboardData } from "@/app/(dashboard)/types";
 import type { User } from "@/generated/prisma/client";
 import { generateJson, streamText } from "@/services/ai/llm";
+import { startChat } from "@/services/ai/priority";
 import type { ChatMessage } from "@/services/ai/types";
 import { getEmailText, searchEmails } from "@/services/google/gmail";
 import { isEnabled } from "@/services/integrations/settings";
 import { TOPIC_LABELS } from "@/services/news/topics";
+import { asksForDigest, digestLines, getDigest } from "./emails";
 import { factsFor } from "./facts";
 import { persona } from "./persona";
 import { type Finding, getArticleText, searchNews, searchWikipedia } from "./search";
@@ -44,6 +46,10 @@ type Route = z.infer<typeof routeSchema>;
 /** Corrige as escolhas que um modelo pequeno costuma errar. */
 function adjust(r: Route, question: string, hasStory: boolean): Route {
   const q = question.toLowerCase();
+  // "Quem é você?" é com o Jarvis, não com a Wikipédia.
+  if (/\b(quem (é|e) (você|voce|o jarvis)|o que (você|voce) (é|faz)|como (você|voce) (está|esta|vai|se chama)|(qual|como) (é )?(o )?seu nome)/.test(q)) {
+    return { ...r, fonte: "conversa" };
+  }
   if (r.fonte === "email" && !/e-?mail|gmail|mensage|caixa de entrada|remetente/.test(q)) {
     return { ...r, fonte: "buscar_noticias", consulta: r.consulta || question };
   }
@@ -83,6 +89,7 @@ fala mais da segunda notícia -> {"fonte":"noticia_da_tela","consulta":"","notic
 quem ganhou o jogo do Flamengo? -> {"fonte":"buscar_noticias","consulta":"Flamengo resultado jogo","noticia":0}
 quando lança o próximo iPhone? -> {"fonte":"buscar_noticias","consulta":"lançamento iPhone","noticia":0}
 quem foi Santos Dumont? -> {"fonte":"enciclopedia","consulta":"Santos Dumont","noticia":0}
+resuma meus e-mails -> {"fonte":"email","consulta":"","noticia":0}
 chegou e-mail do banco? -> {"fonte":"email","consulta":"banco","noticia":0}
 quanto é 12 vezes 8? -> {"fonte":"conversa","consulta":"","noticia":0}
 
@@ -90,7 +97,7 @@ Notícias na tela:
 ${headlines || "nenhuma"}`,
     },
     { role: "user", content: `${before ? `Conversa até aqui:\n${before}\n\n` : ""}Classifique esta pergunta: ${question}` },
-  ]);
+  ], { maxTokens: 120 });
   return adjust(choice, question, choice.noticia > 0 && choice.noticia <= data.news.length);
 }
 
@@ -179,13 +186,41 @@ const STATUS: Record<Route["fonte"], string> = {
   dia: "Consultando o seu dia",
   noticia_da_tela: "Lendo a matéria",
   buscar_noticias: "Procurando nas notícias",
-  email: "Procurando nos seus e-mails",
+  email: "Lendo os seus e-mails",
   enciclopedia: "Consultando a Wikipédia",
   conversa: "Pensando",
 };
 
-/** Responde uma pergunta, buscando o contexto antes de escrever. */
+/** Responde uma pergunta, com prioridade sobre o que a IA estiver fazendo ao fundo. */
 export async function* answer(
+  user: User,
+  data: DashboardData,
+  history: ChatTurn[],
+  signal: AbortSignal,
+): AsyncGenerator<ChatEvent> {
+  const question = history.at(-1)?.content ?? "";
+  // "Resuma meus e-mails": a triagem já está escrita (ou está sendo, ao fundo).
+  if (data.ai.enabled && data.email.connected && !data.email.error && asksForDigest(question)) {
+    yield { type: "status", text: STATUS.email };
+    const digest = await getDigest(user, data.email.items, data.timeZone);
+    if (signal.aborted) return;
+    if (digest) {
+      yield { type: "sources", items: digest.useful.map((e) => ({ title: e.subject, url: e.url, source: e.from })) };
+      yield { type: "delta", text: digestLines(digest, data.email.unread).join(" ") };
+      return;
+    }
+  }
+
+  const end = startChat();
+  try {
+    yield* think(user, data, history, signal);
+  } finally {
+    end();
+  }
+}
+
+/** Busca o contexto e escreve a resposta. */
+async function* think(
   user: User,
   data: DashboardData,
   history: ChatTurn[],

@@ -13,6 +13,8 @@ export interface EmailSummary {
   snippet: string;
   receivedAt: string; // ISO
   important: boolean;
+  /** Enviado em massa (tem opção de cancelar a inscrição). */
+  bulk: boolean;
   url: string;
 }
 
@@ -24,6 +26,8 @@ export interface Inbox {
 
 const INBOX_QUERY = "in:inbox is:unread category:primary newer_than:3d";
 const MAX_EMAILS = 8;
+/** Quantos não lidos entram na triagem. */
+const MAX_INBOX = 20;
 
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'", nbsp: " " };
 
@@ -67,6 +71,7 @@ const toSummary = (m: gmail_v1.Schema$Message, account: string): EmailSummary =>
   snippet: clean(m.snippet ?? ""),
   receivedAt: new Date(Number(m.internalDate ?? Date.now())).toISOString(),
   important: m.labelIds?.includes("IMPORTANT") ?? false,
+  bulk: header(m, "list-unsubscribe") !== "",
   url: `https://mail.google.com/mail/?authuser=${encodeURIComponent(account)}#all/${m.threadId ?? m.id}`,
 });
 
@@ -94,7 +99,7 @@ export async function searchEmails(userId: number, query: string, max = MAX_EMAI
 
   const messages = await Promise.all(
     found.slice(0, max).map((m) =>
-      gmail.users.messages.get({ userId: "me", id: m.id!, format: "metadata", metadataHeaders: ["From", "Subject"] }),
+      gmail.users.messages.get({ userId: "me", id: m.id!, format: "metadata", metadataHeaders: ["From", "Subject", "List-Unsubscribe"] }),
     ),
   );
   const emails = messages
@@ -116,7 +121,7 @@ export async function getInbox(userId: number): Promise<{ inbox: Inbox | null; e
   let error: string | null = null;
   const inbox = await memo(inboxKey(userId), 3 * 60_000, async (): Promise<Inbox> => {
     try {
-      const { emails, total } = await searchEmails(userId, INBOX_QUERY);
+      const { emails, total } = await searchEmails(userId, INBOX_QUERY, MAX_INBOX);
       return { unread: total, emails };
     } catch (e) {
       error = explainGoogleError(e, "gmail");
