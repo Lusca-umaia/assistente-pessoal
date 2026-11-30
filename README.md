@@ -1,8 +1,33 @@
-# Assistente de Reuniões
+# J.A.R.V.I.S. — central pessoal
 
-Dashboard pessoal que reúne a agenda do Google Calendar, encontra as transcrições
-das reuniões no Google Drive e usa IA local (Ollama) para gerar resumos, as
-**suas** tarefas e uma sugestão de organização do dia.
+Ponto diário com todas as suas tarefas (trabalho, faculdade, projetos, pessoal),
+sincronizadas de uma base do **Notion**, junto com a agenda do Google Calendar,
+as reuniões analisadas por IA local (Ollama), o clima e as cotações. Ao abrir,
+o Jarvis fala o que você precisa fazer; na primeira abertura do dia, faz o
+briefing completo (horário, clima, dólar, dia e semana). Visual em preto AMOLED.
+
+## Jarvis
+
+- **Notion:** crie uma integração interna em https://www.notion.so/profile/integrations,
+  compartilhe a base de tarefas com ela (••• → Conexões) e conecte pela tela
+  **Integrações** do app: cole o token, escolha a base e clique em *Conectar*. O token
+  fica só no banco local. (Alternativa: `NOTION_TOKEN` e `NOTION_DATABASE_ID` no `.env`,
+  usados quando não há conexão salva pela tela.) As propriedades são detectadas sozinhas
+  (título, Status, Quando, Prazo, Área, Prioridade, Esforço); se a sua base usar outros
+  nomes, defina `NOTION_PROP_*`. Marcar uma tarefa como feita na central também a
+  conclui no Notion.
+- **Voz:** dois motores, escolhidos no painel *Briefing*:
+  - **Jarvis local** (padrão): [Piper](https://github.com/rhasspy/piper), TTS de código
+    aberto que roda offline no seu computador, com um efeito de "IA" aplicado no navegador.
+    Instale com `npm run voice:install` (baixa o programa e a voz `pt_BR-faber-medium`,
+    ~85 MB, para `.voice/`) e reinicie o servidor. Troque a voz com `PIPER_VOICE`.
+  - **Navegador:** Web Speech API. No Microsoft Edge aparecem as vozes neurais
+    "Online (Natural)", que o Jarvis escolhe sozinho quando existem.
+
+  Se a voz local falhar, ele continua com a do navegador. O navegador só deixa a página
+  falar depois de um clique, por isso a central abre com o botão *Inicializar*.
+- **Clima e cotações:** Open-Meteo e AwesomeAPI, sem chave. Ajuste `WEATHER_CITY`
+  (ou `WEATHER_LAT`/`WEATHER_LON`).
 
 ## Tecnologias
 
@@ -57,6 +82,7 @@ consumido pelos componentes com `useDashboard()` / `useProfileForm()`.
 | `npm run db:studio` | abre o Prisma Studio para ver os dados |
 | `npm run sync` | atualização sem navegador (para o Agendador de Tarefas) |
 | `npm run models` | gerencia os modelos do Ollama |
+| `npm run voice:install` | instala a voz local do Jarvis (Piper) |
 
 Para adicionar componentes do shadcn: `npx shadcn@latest add <nome>`.
 
