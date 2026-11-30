@@ -34,9 +34,17 @@ model User {
   workStart     String  @default("09:00")
   workEnd       String  @default("18:00")
 
+  // Notion (Central de Tarefas). Conectado pela tela Integrações; se vazio, usa o .env.
+  notionToken         String?
+  notionDatabaseId    String?
+  notionDatabaseTitle String?
+  notionSyncedAt      DateTime?
+  notionSyncError     String?
+
   sessions    Session[]
   meetings    Meeting[]
   tasks       Task[]
+  notionTasks NotionTask[]
   notes       DailyNote[]
   suggestions DailySuggestion[]
   syncRuns    SyncRun[]
@@ -111,6 +119,29 @@ model Task {
   createdAt   DateTime  @default(now())
 
   @@index([userId, done])
+}
+
+/// Tarefas pessoais sincronizadas de uma base do Notion (trabalho, faculdade, projetos...).
+model NotionTask {
+  id            Int      @id @default(autoincrement())
+  userId        Int
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  notionPageId  String
+  title         String
+  status        String? // nome do status no Notion ("A fazer", "Fazendo", "Feito")
+  statusGroup   String   @default("todo") // "todo" | "doing" | "done"
+  area          String? // Área / categoria
+  areaColor     String? // cor da opção no Notion
+  priority      String?
+  effort        String?
+  scheduledDate String? // YYYY-MM-DD — quando vou fazer
+  dueDate       String? // YYYY-MM-DD — prazo
+  url           String
+  notionEditedAt DateTime
+  syncedAt      DateTime @default(now())
+
+  @@unique([userId, notionPageId])
+  @@index([userId, statusGroup])
 }
 
 model DailyNote {

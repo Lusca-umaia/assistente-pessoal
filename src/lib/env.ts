@@ -1,4 +1,6 @@
-/** Variáveis de ambiente (.env.local) em um só lugar. */
+/** Variáveis de ambiente (.env.local / .env) em um só lugar. */
+
+import { parseNotionId } from "./notion-id";
 
 function required(name: string) {
   const value = process.env[name];
@@ -24,5 +26,36 @@ export const env = {
     contextSize: Number(process.env.AI_CONTEXT_SIZE ?? 16384),
     maxChunkChars: Number(process.env.AI_MAX_CHUNK_CHARS ?? 30000),
     timeoutMs: Number(process.env.AI_TIMEOUT_MS ?? 10 * 60 * 1000),
+  },
+
+  notion: {
+    token: process.env.NOTION_TOKEN || null,
+    databaseId: parseNotionId(process.env.NOTION_DATABASE_ID),
+    /** Intervalo mínimo entre sincronizações automáticas. */
+    syncMinutes: Number(process.env.NOTION_SYNC_MINUTES ?? 5),
+    /** Nomes das propriedades (opcional: por padrão são detectadas pelo tipo e nome). */
+    props: {
+      title: process.env.NOTION_PROP_TITLE || null,
+      status: process.env.NOTION_PROP_STATUS || null,
+      scheduled: process.env.NOTION_PROP_SCHEDULED || null,
+      due: process.env.NOTION_PROP_DUE || null,
+      area: process.env.NOTION_PROP_AREA || null,
+      priority: process.env.NOTION_PROP_PRIORITY || null,
+      effort: process.env.NOTION_PROP_EFFORT || null,
+    },
+  },
+
+  /** Voz local do Jarvis (Piper TTS). Instale com: npm run voice:install */
+  voice: {
+    dir: process.env.PIPER_DIR || ".voice",
+    model: process.env.PIPER_VOICE || "pt_BR-faber-medium",
+    /** < 1 fala mais rápido; > 1, mais devagar. */
+    lengthScale: Number(process.env.PIPER_LENGTH_SCALE ?? 0.95),
+  },
+
+  world: {
+    city: process.env.WEATHER_CITY || "São Paulo",
+    latitude: process.env.WEATHER_LAT ? Number(process.env.WEATHER_LAT) : null,
+    longitude: process.env.WEATHER_LON ? Number(process.env.WEATHER_LON) : null,
   },
 };

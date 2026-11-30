@@ -15,6 +15,8 @@ import { prisma } from "@/lib/prisma";
 import { analyzeMeeting, suggestDay } from "@/services/ai/prompts";
 import type { UserProfile } from "@/services/ai/types";
 import { getGoogleClient } from "@/services/google/auth";
+import { getNotionConfig } from "@/services/notion/client";
+import { syncNotionTasks } from "@/services/notion/sync";
 import { listEvents } from "@/services/google/calendar";
 import { exportDocumentText, getFile, GOOGLE_DOC_MIME, searchDocuments } from "@/services/google/drive";
 import type { CalendarEvent, DriveFile } from "@/services/google/types";
@@ -111,6 +113,13 @@ async function syncDay(userId: number, log: Log): Promise<SyncStats> {
   const today = getToday();
   const from = previousBusinessDay(today);
   const stats: SyncStats = { meetings: 0, transcripts: 0, analyzed: 0, unchanged: 0, failed: 0, suggestion: "unchanged" };
+
+  // 0. Tarefas do Notion (entram na sugestão do dia).
+  if (await getNotionConfig(userId)) {
+    await log("Sincronizando a Central de Tarefas do Notion...");
+    const notion = await syncNotionTasks(userId, { force: true });
+    await log(notion.ok ? `${notion.count} tarefas do Notion.` : `Notion: ${notion.error}`);
+  }
 
   // 1. Agenda: do último dia útil até o fim de hoje.
   await log(`Consultando o Google Calendar de ${from} a ${today}...`);
@@ -311,7 +320,8 @@ async function analyzeIfChanged(user: User, profile: UserProfile, meeting: Meeti
 
 /** Gera a sugestão do dia quando os dados de entrada mudaram. */
 async function suggestIfChanged(user: User, profile: UserProfile, date: string, previousDate: string, log: Log) {
-  const [agenda, previous, openTasks, note] = await Promise.all([
+  const weekEnd = day(date).add(7, "day").format("YYYY-MM-DD");
+  const [agenda, previous, openTasks, note, notionTasks] = await Promise.all([
     prisma.meeting.findMany({ where: { userId: user.id, date }, orderBy: { startAt: "asc" } }),
     prisma.meeting.findMany({
       where: { userId: user.id, date: { gte: previousDate, lte: date }, summary: { not: null } },
@@ -322,6 +332,16 @@ async function suggestIfChanged(user: User, profile: UserProfile, date: string, 
       include: { meeting: { select: { title: true } } },
     }),
     prisma.dailyNote.findUnique({ where: { userId_date: { userId: user.id, date } } }),
+    // Notion: em aberto com data até a próxima semana (inclui atrasadas).
+    prisma.notionTask.findMany({
+      where: {
+        userId: user.id,
+        statusGroup: { not: "done" },
+        OR: [{ scheduledDate: { lte: weekEnd } }, { dueDate: { lte: weekEnd } }],
+      },
+      orderBy: [{ dueDate: "asc" }, { scheduledDate: "asc" }],
+      take: 30,
+    }),
   ]);
 
   const input = {
@@ -338,7 +358,16 @@ async function suggestIfChanged(user: User, profile: UserProfile, date: string, 
       decisions: (m.decisions as string[]) ?? [],
       pendingItems: (m.pendingItems as string[]) ?? [],
     })),
-    openTasks: openTasks.map((t) => ({ description: t.description, dueDate: t.dueDate, meeting: t.meeting?.title ?? null })),
+    openTasks: [
+      ...openTasks.map((t) => ({ description: t.description, dueDate: t.dueDate, meeting: t.meeting?.title ?? null })),
+      ...notionTasks.map((t) => ({
+        description: [t.title, t.area && `(${t.area})`, t.scheduledDate && `planejada para ${t.scheduledDate}`]
+          .filter(Boolean)
+          .join(" "),
+        dueDate: t.dueDate,
+        meeting: null,
+      })),
+    ],
     notes: note?.content ?? null,
   };
 
