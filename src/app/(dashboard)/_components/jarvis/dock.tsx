@@ -181,7 +181,7 @@ function Settings({ voice, listener }: { voice: Voice; listener: Listener }) {
       <div className="space-y-2">
         <p className="text-xs text-gray-500">
           Comandos: “conclui essa”, “adia para sexta”, “troca de tarefa”, “desfaz”, “mostra as notícias”, “abre o planejar”,
-          “sincroniza”. Diga “ajuda” para ouvir a lista.
+          “fecha o dia”, “sincroniza”. Diga “ajuda” para ouvir a lista.
         </p>
         <label className={cn("flex items-center gap-2", listener.supported ? "cursor-pointer" : "opacity-50")}>
           <input

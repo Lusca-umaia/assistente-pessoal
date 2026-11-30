@@ -23,7 +23,7 @@ const SILENT: Outcome = { kind: "silent" };
 const reply = (text: string, extra: { stay?: boolean; after?: () => void } = {}): Outcome => ({ kind: "reply", text, ...extra });
 
 const HELP =
-  "Você pode dizer: conclui essa, adia para sexta, troca de tarefa, desfaz, mostra as notícias, abre o planejar, sincroniza e repete a apresentação. O resto eu respondo como pergunta.";
+  "Você pode dizer: conclui essa, adia para sexta, troca de tarefa, desfaz, mostra as notícias, abre o planejar, fecha o dia, sincroniza e repete a apresentação. O resto eu respondo como pergunta.";
 
 const DRAWER_TEXT: Record<DrawerId, { open: string; missing: string }> = {
   clima: { open: "Aqui está o clima.", missing: "O clima está desconectado." },
@@ -41,7 +41,7 @@ export type Intent = { kind: "command"; command: Command } | { kind: "choice"; c
 const MAX_OPTIONS = 3;
 
 /** Executa os comandos da mesa de trabalho e da apresentação. */
-export function useCommands({ desk, show }: { desk: Desk; show: Show }) {
+export function useCommands({ desk, show, openClosing }: { desk: Desk; show: Show; openClosing: () => void }) {
   const { data, startSync } = useDashboard();
   const router = useRouter();
   /** Comando que espera saber qual tarefa ("qual delas?"). */
@@ -93,7 +93,11 @@ export function useCommands({ desk, show }: { desk: Desk; show: Show }) {
 
   const runCommand = useCallback(
     async (intent: Intent): Promise<Outcome> => {
-      if (intent.kind === "refusal") return reply("Tudo bem, não mudei nada.");
+      if (intent.kind === "refusal") {
+        if (!desk.closing.open) return reply("Tudo bem, não mudei nada.");
+        desk.closing.close();
+        return reply("Tudo bem, o dia continua aberto.");
+      }
       if (intent.kind === "choice") return apply(intent.command, intent.task);
 
       const { command } = intent;
@@ -124,9 +128,20 @@ export function useCommands({ desk, show }: { desk: Desk; show: Show }) {
         }
         case "close":
           desk.setDrawer(null);
+          desk.closing.close();
           return SILENT;
         case "go":
           return reply(`Abrindo ${command.label}.`, { stay: true, after: () => router.push(command.path) });
+
+        case "closing":
+          openClosing();
+          return SILENT;
+        case "confirm": {
+          if (!desk.closing.open) return CHAT;
+          if (desk.closing.loading) return reply("Ainda estou consultando a agenda. Um instante.");
+          if (desk.closing.saving) return SILENT;
+          return reply((await desk.closing.confirm()).message);
+        }
 
         case "sync":
           void startSync("manual");
@@ -150,7 +165,7 @@ export function useCommands({ desk, show }: { desk: Desk; show: Show }) {
           return SILENT;
       }
     },
-    [apply, data, desk, resolve, router, show, startSync, swap],
+    [apply, data, desk, openClosing, resolve, router, show, startSync, swap],
   );
 
   /** Interpreta o que foi dito. `null` quando é pergunta para o chat. */
@@ -163,10 +178,11 @@ export function useCommands({ desk, show }: { desk: Desk; show: Show }) {
         const task = chooseTask(text, waiting.options);
         if (task) return { kind: "choice", command: waiting.command, task };
       }
+      if (desk.closing.open && isRefusal(text)) return { kind: "refusal" };
       const command = parseCommand(text, data.today);
       return command && { kind: "command", command };
     },
-    [data.today],
+    [data.today, desk.closing.open],
   );
 
   return { parse, runCommand };

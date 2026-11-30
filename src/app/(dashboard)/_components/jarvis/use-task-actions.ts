@@ -4,6 +4,7 @@ import { useCallback, useMemo, useRef } from "react";
 import { toast } from "sonner";
 import { moveTaskAction, setNotionTaskDoneAction } from "@/actions/notion";
 import { setTaskDone } from "@/actions/tasks";
+import { closeDayAction, reopenDayAction } from "../../actions";
 import { useDashboard } from "../../context";
 import type { PersonalTask } from "../../types";
 
@@ -14,6 +15,7 @@ export interface ActionResult {
 }
 
 const FAILED = "Não foi possível atualizar a tarefa. Tente de novo.";
+const FAILED_CLOSING = "Não foi possível fechar o dia. Tente de novo.";
 
 async function setDone(task: PersonalTask, done: boolean): Promise<string | null> {
   try {
@@ -108,7 +110,49 @@ export function useTaskActions() {
     [data.today, notify],
   );
 
-  return useMemo(() => ({ complete, postpone, undo }), [complete, postpone, undo]);
+  /** Aplica as mudanças de data e encerra o dia. Se alguma falhar, o dia continua aberto. */
+  const closeDay = useCallback(
+    async (input: { moves: { task: PersonalTask; date: string }[]; done: number; startWith: string | null }): Promise<ActionResult> => {
+      const applied: { task: PersonalTask; previous: string | null }[] = [];
+      const failed: { task: PersonalTask; error: string }[] = [];
+      for (const { task, date } of input.moves) {
+        const result = await move(task, date);
+        if (result.ok) applied.push({ task, previous: result.data.previous });
+        else failed.push({ task, error: result.error });
+      }
+      const revert = async (): Promise<ActionResult> => {
+        let stuck = 0;
+        for (const { task, previous } of applied) if (!(await move(task, previous)).ok) stuck++;
+        try {
+          await reopenDayAction();
+        } catch {
+          return { ok: false, message: FAILED };
+        }
+        return stuck > 0
+          ? { ok: false, message: `O dia foi reaberto, mas ${stuck === 1 ? "uma tarefa não voltou" : `${stuck} tarefas não voltaram`} para a data anterior.` }
+          : { ok: true, message: "O dia foi reaberto, com as datas de antes." };
+      };
+
+      if (failed.length > 0) {
+        const message = `Não consegui mudar ${failed.length === 1 ? failed[0].task.title : `${failed.length} tarefas`}: ${failed[0].error} O dia continua aberto.`;
+        if (applied.length > 0) notify(`${applied.length} de ${input.moves.length} mudaram de data.`, revert);
+        toast.error(message);
+        return { ok: false, message };
+      }
+      try {
+        await closeDayAction({ done: input.done, moved: applied.length, startWith: input.startWith });
+      } catch {
+        if (applied.length > 0) last.current = revert;
+        toast.error(FAILED_CLOSING);
+        return { ok: false, message: FAILED_CLOSING };
+      }
+      notify("Dia fechado.", revert);
+      return { ok: true, message: "Dia fechado. Bom descanso." };
+    },
+    [notify],
+  );
+
+  return useMemo(() => ({ complete, postpone, undo, closeDay }), [complete, postpone, undo, closeDay]);
 }
 
 export type TaskActions = ReturnType<typeof useTaskActions>;

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { splitSentences } from "@/lib/speech-text";
 import { cn } from "@/lib/utils";
 import { type SectionId, sectionOf, topicOf } from "@/services/jarvis/steps";
 import { useDashboard } from "../../context";
@@ -80,8 +81,6 @@ export function JarvisView() {
   const chat = useChat({ voice, silent: false });
   const { ask, answer, stop: stopChat } = chat;
   const desk = useDesk();
-  const { parse, runCommand } = useCommands({ desk, show });
-
   // --- Conversa: pausa a apresentação, responde e continua de onde parou -------
   const interrupted = useRef(false);
   const turn = useRef(0);
@@ -98,6 +97,22 @@ export function JarvisView() {
     interrupted.current = false;
     resume();
   }, [resume]);
+
+  const { closing, setDrawer } = desk;
+  const { start: startClosing } = closing;
+  /** Abre o fechamento do dia e conta o resumo. */
+  const openClosing = useCallback(async () => {
+    voice.unlock();
+    hold();
+    interrupted.current = false;
+    if (phase !== "done") finish();
+    setDrawer(null);
+    const id = turn.current;
+    const text = await startClosing();
+    if (text && turn.current === id) void voice.say(splitSentences(text));
+  }, [finish, hold, phase, setDrawer, startClosing, voice]);
+
+  const { parse, runCommand } = useCommands({ desk, show, openClosing: () => void openClosing() });
 
   const handleAsk = useCallback(
     async (question: string) => {
@@ -123,6 +138,12 @@ export function JarvisView() {
     },
     [answer, ask, continueShow, hold, parse, runCommand, voice],
   );
+
+  const { close: dropClosing } = closing;
+  const closeClosing = useCallback(() => {
+    stopChat();
+    dropClosing();
+  }, [dropClosing, stopChat]);
 
   const listener = useListen({
     onQuestion: (text) => void handleAsk(text),
@@ -220,7 +241,7 @@ export function JarvisView() {
         )}
 
         {/* Depois da apresentação, as seções se recolhem na mesa de trabalho */}
-        {presented !== null && phase === "done" && <Workspace voice={voice} desk={desk} summaries={show.summaries} />}
+        {presented !== null && phase === "done" && <Workspace voice={voice} desk={desk} summaries={show.summaries} onOpenClosing={() => void openClosing()} onCloseClosing={closeClosing} />}
 
         {presented !== null &&
           phase !== "done" &&

@@ -22,6 +22,9 @@ export type Command =
   | { type: "next" }
   | { type: "resume" }
   | { type: "quiet" }
+  | { type: "closing" }
+  /** Só vale com o fechamento do dia aberto. */
+  | { type: "confirm" }
   | { type: "help" };
 
 /** Minúsculas, sem acento nem pontuação. */
@@ -99,6 +102,10 @@ export function parseCommand(text: string, today: string): Command | null {
   if (/^(desfaz|desfazer|desfaca|volta atras|cancela isso)( isso| essa)?$/.test(said)) return { type: "undo" };
   if (/^(ajuda|comandos|o que voce (sabe|pode) fazer|quais (sao )?os comandos|lista de comandos)$/.test(said)) return { type: "help" };
   if (/^(sincroniza|sincronizar|sincronize|atualiza|atualizar|atualize)( tudo| o notion| a agenda| as tarefas)?$/.test(said)) return { type: "sync" };
+
+  // --- Fechamento do dia (antes de "finaliza", que conclui tarefa) ---
+  if (/^(fecha|fechar|feche|encerra|encerrar|encerre|finaliza|finalizar|finalize|termina|terminar|termine|vamos (fechar|encerrar)|faz|fazer|faca|abre|mostra)( o)? ((fechamento|resumo) do )?dia$|^fechamento do dia$/.test(said)) return { type: "closing" };
+  if (/^(confirma|confirmar|confirme|confirmo|confirmado|pode (fechar|confirmar|mudar)|sim|sim pode|isso|pode|esta bom( assim)?|ta bom( assim)?|perfeito)$/.test(said)) return { type: "confirm" };
 
   // --- Tarefa em foco ---
   if (/^(troca|trocar|troque)( (de|a|essa|esta))*( (tarefa|foco))?$|^(outra|proxima)( tarefa)?$/.test(said)) return { type: "swap" };

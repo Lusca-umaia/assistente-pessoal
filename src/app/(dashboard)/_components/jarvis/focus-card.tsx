@@ -2,8 +2,11 @@
 
 import { useTransition } from "react";
 import Link from "next/link";
-import { ArrowUpRightIcon, CheckIcon, ClockIcon, Loader2Icon, ShuffleIcon, VideoIcon } from "lucide-react";
+import { ArrowUpRightIcon, CheckIcon, ClockIcon, Loader2Icon, RotateCcwIcon, ShuffleIcon, VideoIcon } from "lucide-react";
+import { toast } from "sonner";
 import { clockLabel, type DayPlan, durationLabel, reasonSentence } from "@/services/focus/plan";
+import { plural } from "@/lib/speech-text";
+import { reopenDayAction } from "../../actions";
 import { useDashboard } from "../../context";
 import type { PersonalTask } from "../../types";
 import { AreaChip, HudButton } from "./hud";
@@ -51,6 +54,35 @@ export function FocusCard({ plan, onSkip, actions }: Props) {
             <VideoIcon className="size-4" /> Entrar no Meet
           </a>
         )}
+      </Frame>
+    );
+  }
+
+  // --- Dia fechado -----------------------------------------------------------------------
+  if (data.closing) {
+    const { done, moved, startWith } = data.closing;
+    const first = [...data.tasks.today, ...data.tasks.overdue, ...data.week.flatMap((d) => d.tasks)].find((t) => t.key === startWith);
+    const summary = [done > 0 && plural(done, "concluída", "concluídas"), moved > 0 && plural(moved, "remarcada", "remarcadas")].filter(Boolean);
+    const reopen = () =>
+      startTransition(async () => {
+        try {
+          await reopenDayAction();
+        } catch {
+          toast.error("Não foi possível reabrir o dia. Tente de novo.");
+        }
+      });
+    return (
+      <Frame>
+        <h2 className={titleClass}>Dia fechado</h2>
+        <p className="mt-1.5 text-[15px] text-gray-700">
+          {summary.length > 0 && `${summary.join(" e ")}. `}
+          {first ? `Para recomeçar: ${first.title}.` : "Bom descanso."}
+        </p>
+        <div className="mt-4">
+          <HudButton onClick={reopen} disabled={pending} title="Volta a mostrar o foco. As datas continuam como estão.">
+            {pending ? <Loader2Icon className="animate-spin" /> : <RotateCcwIcon />} Reabrir o dia
+          </HudButton>
+        </div>
       </Frame>
     );
   }
