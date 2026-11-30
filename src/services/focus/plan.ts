@@ -69,6 +69,9 @@ function effortOf(task: PersonalTask): Effort {
 
 const MINUTES: Record<"deep" | "medium" | "light" | "none", number> = { deep: 90, medium: 45, light: 20, none: 30 };
 
+/** Duração sugerida da tarefa, pelo esforço. */
+export const estimate = (task: PersonalTask) => MINUTES[effortOf(task) ?? "none"];
+
 export function minutesOfDay(date: Date, timeZone: string) {
   const [h, m] = new Intl.DateTimeFormat("pt-BR", { timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
     .format(date)
@@ -130,6 +133,8 @@ function score(task: PersonalTask, data: DashboardData, window: number, nextTitl
   else if (/m[ée]dia|medium/i.test(task.priority ?? "")) weighted.push([10, null]);
   if (task.statusGroup === "doing") weighted.push([20, "já está em andamento"]);
 
+  if (data.startWith === task.key) weighted.push([60, "você escolheu começar por ela"]);
+
   let fit: string | null = null;
   if (effort === "deep" && window >= MINUTES.deep) {
     weighted.push([20, null]);
@@ -182,6 +187,9 @@ function rank(data: DashboardData, window: number, nextTitle: string | null, ski
   const order = (c: FocusCandidate) => skipped.indexOf(c.task.key);
   return [...list.filter((c) => order(c) < 0), ...list.filter((c) => order(c) >= 0).sort((a, b) => order(a) - order(b))];
 }
+
+/** Ordem de importância sem olhar o relógio: para planejar outro dia. */
+export const rankTasks = (data: DashboardData) => rank(data, MINUTES.deep, null, []);
 
 export function buildDayPlan(data: DashboardData, nowDate: Date, skipped: string[] = []): DayPlan {
   const now = minutesOfDay(nowDate, data.timeZone);

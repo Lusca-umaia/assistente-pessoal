@@ -1,5 +1,5 @@
 import type { DashboardData, NewsCard, PersonalTask } from "@/app/(dashboard)/types";
-import { spokenMoney } from "@/lib/speech-text";
+import { joinList, plural, spokenMoney } from "@/lib/speech-text";
 import { spokenUnread } from "@/lib/unread";
 import { buildDayPlan, reasonSentence } from "@/services/focus/plan";
 import { sectionOf, type StepId, topicOf } from "./steps";
@@ -10,12 +10,6 @@ import { sectionOf, type StepId, topicOf } from "./steps";
  */
 
 const MAX_TITLES = 6;
-
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-
-/** "A", "A e B", "A, B e C". */
-const joinList = (items: string[]) =>
-  items.length <= 1 ? items.join("") : `${items.slice(0, -1).join(", ")} e ${items.at(-1)}`;
 
 function titles(tasks: PersonalTask[], withArea = false) {
   const names = tasks.slice(0, MAX_TITLES).map((t) => (withArea && t.area ? `${t.title} (${t.area})` : t.title));

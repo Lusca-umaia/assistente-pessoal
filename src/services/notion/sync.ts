@@ -1,7 +1,7 @@
 import { env } from "@/lib/env";
 import { prisma } from "@/lib/prisma";
 import { getNotionConfig } from "./client";
-import { fetchNotionTasks } from "./tasks";
+import { fetchNotionTasks, type NotionTaskData } from "./tasks";
 
 /** Evita duas sincronizações simultâneas do mesmo usuário. */
 const running = new Map<number, Promise<NotionSyncResult>>();
@@ -45,15 +45,30 @@ async function doSync(userId: number, force: boolean): Promise<NotionSyncResult>
   try {
     const { tasks } = await fetchNotionTasks(config);
     const now = new Date();
+    const stored = await prisma.notionTask.findMany({
+      where: { userId },
+      select: { notionPageId: true, statusGroup: true, completedAt: true },
+    });
+    const known = new Map(stored.map((s) => [s.notionPageId, s]));
+
+    /** O Notion não guarda quando a tarefa foi concluída: vale a edição em que ela mudou de status. */
+    const completedAt = (t: NotionTaskData) => {
+      if (t.statusGroup !== "done") return null;
+      const before = known.get(t.notionPageId);
+      if (before?.statusGroup === "done") return before.completedAt;
+      // Na primeira sincronização não dá para saber o que foi concluído hoje.
+      return before || stored.length > 0 ? t.notionEditedAt : null;
+    };
 
     await prisma.$transaction([
-      ...tasks.map((t) =>
-        prisma.notionTask.upsert({
+      ...tasks.map((t) => {
+        const data = { ...t, completedAt: completedAt(t), syncedAt: now };
+        return prisma.notionTask.upsert({
           where: { userId_notionPageId: { userId, notionPageId: t.notionPageId } },
-          create: { userId, ...t, syncedAt: now },
-          update: { ...t, syncedAt: now },
-        }),
-      ),
+          create: { userId, ...data },
+          update: data,
+        });
+      }),
       // O que não veio mais (apagado, arquivado ou concluído há mais de uma semana) sai daqui.
       prisma.notionTask.deleteMany({ where: { userId, notionPageId: { notIn: tasks.map((t) => t.notionPageId) } } }),
       prisma.user.update({ where: { id: userId }, data: { notionSyncedAt: now, notionSyncError: null } }),

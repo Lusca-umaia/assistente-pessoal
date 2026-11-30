@@ -21,6 +21,7 @@ import { getWeather } from "@/services/world/weather";
 /** Quanto a página espera por cada fonte externa antes de seguir com o que já tem. */
 const WAIT_MS = 4000;
 const AGENDA_TTL_MS = 10 * 60_000;
+const CLOSING_DAYS = 4;
 const PRIORITY: Record<string, number> = { alta: 0, high: 0, média: 1, media: 1, medium: 1, baixa: 2, low: 2 };
 const STATUS_ORDER = { doing: 0, todo: 1, done: 2 };
 
@@ -89,6 +90,9 @@ async function loadNews(): Promise<NewsCard[]> {
 /** Monta tudo o que a central mostra. Usado pela página, pelo roteiro falado e pelo chat. */
 export async function loadDashboard(user: User): Promise<DashboardData> {
   const today = getToday();
+  const startOfToday = day(today).startOf("day").toDate();
+  // Um fechamento de sexta ainda vale na segunda.
+  const since = day(today).subtract(CLOSING_DAYS, "day").format("YYYY-MM-DD");
 
   const { enabled, city, voice } = await getSettings(user.id);
   const calendar = enabled.agenda && user.googleRefreshToken !== null;
@@ -100,7 +104,7 @@ export async function loadDashboard(user: User): Promise<DashboardData> {
     calendar && withTimeout(memo(agendaKey(user.id), AGENDA_TTL_MS, () => refreshAgenda(user.id)), WAIT_MS, null),
   ]);
 
-  const [storedAgenda, meetingTasks, notionTasks, suggestion, note, latestRun, lastSuccess, freshUser, notionConfig, weather, quotes, email, news] =
+  const [storedAgenda, meetingTasks, doneMeetingTasks, notionTasks, closings, suggestion, note, latestRun, lastSuccess, freshUser, notionConfig, weather, quotes, email, news] =
     await Promise.all([
       prisma.meeting.findMany({
         where: { userId: user.id, date: today },
@@ -113,7 +117,12 @@ export async function loadDashboard(user: User): Promise<DashboardData> {
         orderBy: { createdAt: "desc" },
         take: 30,
       }),
+      prisma.task.findMany({
+        where: { userId: user.id, done: true, completedAt: { gte: startOfToday } },
+        include: { meeting: { select: { title: true } } },
+      }),
       prisma.notionTask.findMany({ where: { userId: user.id } }),
+      prisma.dailyClosing.findMany({ where: { userId: user.id, date: { gte: since, lte: today } }, orderBy: { date: "desc" } }),
       prisma.dailySuggestion.findUnique({ where: { userId_date: { userId: user.id, date: today } } }),
       prisma.dailyNote.findUnique({ where: { userId_date: { userId: user.id, date: today } } }),
       prisma.syncRun.findFirst({ where: { userId: user.id }, orderBy: { id: "desc" } }),
@@ -130,7 +139,7 @@ export async function loadDashboard(user: User): Promise<DashboardData> {
   const agenda = calendar ? storedAgenda : [];
 
   // --- Tarefas ---------------------------------------------------------------
-  const all = [...notionTasks.map(fromNotion), ...meetingTasks.map(fromMeeting)];
+  const all = [...notionTasks.map(fromNotion), ...meetingTasks.map(fromMeeting), ...doneMeetingTasks.map(fromMeeting)];
   const open = all.filter((t) => t.statusGroup !== "done");
 
   const overdue = open.filter((t) => t.date && t.date < today).sort((a, b) => a.date!.localeCompare(b.date!));
@@ -157,6 +166,13 @@ export async function loadDashboard(user: User): Promise<DashboardData> {
     };
   });
 
+  const doneToday = [
+    ...notionTasks.filter((t) => t.statusGroup === "done" && t.completedAt && t.completedAt >= startOfToday).map(fromNotion),
+    ...doneMeetingTasks.map(fromMeeting),
+  ];
+  const closing = closings.find((c) => c.date === today) ?? null;
+  const [endHour, endMinute] = user.workEnd.split(":").map(Number);
+
   const areaMap = new Map<string, AreaSummary>();
   for (const t of open) {
     const name = t.area ?? "Sem área";
@@ -180,7 +196,7 @@ export async function loadDashboard(user: User): Promise<DashboardData> {
       model: suggestion.model,
       createdAt: suggestion.createdAt.toISOString(),
     },
-    tasks: { today: todayTasks, overdue, doing, backlog: backlog.slice(0, 8), backlogCount: backlog.length },
+    tasks: { today: todayTasks, overdue, doing, backlog: backlog.slice(0, 8), backlogCount: backlog.length, doneToday },
     week,
     areas: [...areaMap.values()].sort((a, b) => b.open - a.open),
     weather,
@@ -200,6 +216,9 @@ export async function loadDashboard(user: User): Promise<DashboardData> {
       model: resolveVoice(voice),
       installed: installedVoices().map((id) => ({ id, name: voiceName(id) })),
     },
+    workEnd: endHour * 60 + endMinute,
+    closing: closing && { done: closing.done, moved: closing.moved, startWith: closing.startWith },
+    startWith: closings.find((c) => c.date < today)?.startWith ?? null,
     note: note?.content ?? "",
     latestRun: toSyncRunView(latestRun),
     // Atualiza sozinho na primeira visita do dia.

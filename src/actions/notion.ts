@@ -46,7 +46,7 @@ export async function setNotionTaskDoneAction(taskId: number, done: boolean, pre
     if (!task) return { ok: false, error: "Tarefa não encontrada." };
 
     const status = await setNotionTaskDone(config, task.notionPageId, done, previous);
-    await prisma.notionTask.update({ where: { id: task.id }, data: status });
+    await prisma.notionTask.update({ where: { id: task.id }, data: { ...status, completedAt: done ? new Date() : null } });
     revalidatePath("/");
     return { ok: true, data: null };
   } catch (error) {

@@ -74,6 +74,8 @@ export interface DashboardData {
     doing: PersonalTask[];
     backlog: PersonalTask[];
     backlogCount: number;
+    /** Concluídas hoje, qualquer que fosse a data delas. */
+    doneToday: PersonalTask[];
   };
   week: WeekDay[];
   areas: AreaSummary[];
@@ -86,6 +88,12 @@ export interface DashboardData {
   ai: { enabled: boolean };
   /** Voz local (Piper) instalada no servidor e ligada. */
   voice: { piper: boolean; model: string | null; installed: { id: string; name: string }[] };
+  /** Fim do expediente, em minutos desde a meia-noite: hora de convidar para o fechamento. */
+  workEnd: number;
+  /** Fechamento de hoje, se já aconteceu. */
+  closing: { done: number; moved: number; startWith: string | null } | null;
+  /** Tarefa escolhida no último fechamento para começar o dia. */
+  startWith: string | null;
   note: string;
   latestRun: SyncRunView | null;
   shouldAutoSync: boolean;

@@ -21,6 +21,7 @@ import { syncNotionTasks } from "@/services/notion/sync";
 import { listEvents } from "@/services/google/calendar";
 import { exportDocumentText, getFile, GOOGLE_DOC_MIME, searchDocuments } from "@/services/google/drive";
 import type { CalendarEvent, DriveFile } from "@/services/google/types";
+import type { UpcomingEvent } from "@/services/focus/closing";
 import type { SyncRunView, SyncStats, SyncTrigger } from "./types";
 
 /** Nomes de arquivo que indicam transcrição ou anotações do Meet/Gemini. */
@@ -121,6 +122,23 @@ export async function runSync(userId: number, runId: number) {
 
 type Log = (line: string) => Promise<void>;
 
+const isCommitment = (e: CalendarEvent) =>
+  e.status !== "cancelled" && e.selfResponse !== "declined" && !IGNORED_EVENT_TYPES.includes(e.eventType ?? "");
+
+/** Compromissos dos próximos dias, só para consulta: não ficam guardados no histórico. */
+export async function listUpcoming(userId: number, days: number): Promise<UpcomingEvent[]> {
+  const auth = await getGoogleClient(userId);
+  const tomorrow = day(getToday()).add(1, "day").startOf("day");
+  const events = await listEvents(auth, tomorrow.format(), tomorrow.add(days, "day").format(), env.timeZone);
+
+  return events.filter(isCommitment).map((e) => ({
+    title: e.title,
+    date: e.allDay ? e.start : toDateKey(e.start),
+    time: e.allDay ? null : formatTime(e.start),
+    minutes: e.allDay ? 0 : Math.round((Date.parse(e.end) - Date.parse(e.start)) / 60_000),
+  }));
+}
+
 /** Traz a agenda do último dia útil até hoje (rápido: só o Calendar, sem IA). */
 export async function refreshAgenda(userId: number) {
   const auth = await getGoogleClient(userId);
@@ -134,12 +152,7 @@ export async function refreshAgenda(userId: number) {
       day(today).add(1, "day").startOf("day").format(),
       env.timeZone,
     )
-  ).filter(
-    (e) =>
-      e.status !== "cancelled" &&
-      e.selfResponse !== "declined" &&
-      !IGNORED_EVENT_TYPES.includes(e.eventType ?? ""),
-  );
+  ).filter(isCommitment);
 
   const meetings: { meeting: Meeting; event: CalendarEvent }[] = [];
   for (const event of events) {
@@ -319,9 +332,9 @@ async function analyzeIfChanged(user: User, profile: UserProfile, meeting: Meeti
   // A IA só devolve dados validados; a aplicação decide o que salvar.
   const doneTasks = await prisma.task.findMany({
     where: { meetingId: meeting.id, done: true },
-    select: { description: true },
+    select: { description: true, completedAt: true },
   });
-  const done = new Set(doneTasks.map((t) => t.description));
+  const done = new Map(doneTasks.map((t) => [t.description, t.completedAt]));
 
   await prisma.$transaction([
     prisma.meeting.update({
@@ -345,7 +358,7 @@ async function analyzeIfChanged(user: User, profile: UserProfile, meeting: Meeti
         dueDate: t.dueDate && /^\d{4}-\d{2}-\d{2}$/.test(t.dueDate) ? t.dueDate : null,
         // Mantém concluída a tarefa que já tinha sido marcada.
         done: done.has(t.description),
-        completedAt: done.has(t.description) ? new Date() : null,
+        completedAt: done.get(t.description) ?? null,
       })),
     }),
   ]);

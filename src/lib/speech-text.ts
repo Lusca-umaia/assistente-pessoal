@@ -1,6 +1,10 @@
 /** Texto para ser falado: quebra em frases e troca símbolos que a voz lê mal. */
 
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+export const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+/** "A", "A e B", "A, B e C". */
+export const joinList = (items: string[]) =>
+  items.length <= 1 ? items.join("") : `${items.slice(0, -1).join(", ")} e ${items.at(-1)}`;
 
 /** 5.51 → "5 reais e 51 centavos". */
 export function spokenMoney(value: number) {

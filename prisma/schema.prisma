@@ -49,6 +49,7 @@ model User {
   integrations IntegrationSetting[]
   notes       DailyNote[]
   suggestions DailySuggestion[]
+  closings    DailyClosing[]
   syncRuns    SyncRun[]
 }
 
@@ -140,6 +141,7 @@ model NotionTask {
   dueDate       String? // YYYY-MM-DD — prazo
   url           String
   notionEditedAt DateTime
+  completedAt   DateTime? // quando vimos a tarefa passar para concluída
   syncedAt      DateTime @default(now())
 
   @@unique([userId, notionPageId])
@@ -175,6 +177,19 @@ model DailySuggestion {
   content   Json // DailySuggestion (src/services/ai/types.ts)
   model     String
   inputHash String
+  createdAt DateTime @default(now())
+
+  @@id([userId, date])
+}
+
+/// Dia encerrado no fechamento.
+model DailyClosing {
+  userId    Int
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  date      String
+  done      Int // concluídas no dia
+  moved     Int // remarcadas no fechamento
+  startWith String? // tarefa escolhida para começar o próximo dia ("notion-12")
   createdAt DateTime @default(now())
 
   @@id([userId, date])
