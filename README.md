@@ -25,13 +25,18 @@ anteriores se reposicionam. Visual em preto AMOLED.
   (`src/services/focus/plan.ts`): prazo, atraso, prioridade, andamento, esforço e o tamanho da
   janela livre. *Trocar* mostra outra tarefa; *Adiar* muda o dia para amanhã no Notion. Semana,
   frentes, tarefas sem data, observações e análise da IA ficam em *Planejar*.
+- **Fechamento do dia:** pelo botão da lua, dizendo "fecha o dia" ou pelo convite que aparece
+  depois do fim do expediente. Mostra o que foi feito, sugere um dia para o que sobrou
+  (`src/services/focus/closing.ts`: prazo, fim de semana e até 6 h por dia) e prepara o próximo
+  dia com a agenda. Nada muda antes de *Fechar* ou "confirma", e dá para desfazer. A tarefa
+  escolhida em *Começar por* ganha peso no foco do dia seguinte.
 - **Chat:** clique no microfone (ou barra de espaço), escreva, ou ligue o modo mãos livres
   e diga "Jarvis, ...". Perguntar no meio da apresentação pausa a fala, e ela continua de
   onde parou. O Jarvis responde com os dados do seu dia, a matéria da notícia, o Google
   Notícias, a Wikipédia e os seus e-mails, e mostra as fontes. O reconhecimento de fala é
   do navegador (Chrome e Edge) e processa o áudio na nuvem deles.
 - **Comandos por voz ou texto:** "conclui essa", "conclui o relatório", "adia para sexta",
-  "troca de tarefa", "desfaz", "mostra as notícias", "fecha", "abre o planejar", "sincroniza",
+  "troca de tarefa", "desfaz", "mostra as notícias", "fecha", "abre o planejar", "fecha o dia", "sincroniza",
   "repete a apresentação" e, durante ela, "pula", "para" e "continua". São reconhecidos por
   regra (`src/services/jarvis/commands.ts`), sem IA; o que não é comando vira pergunta. Se o
   nome servir para mais de uma tarefa, o Jarvis pergunta qual delas antes de mudar algo.
@@ -99,7 +104,7 @@ src/
   actions/                     Server Actions usadas em várias páginas
   lib/                         prisma, sessão, datas (dayjs), env, utilitários
   services/google/             Calendar, Drive, Gmail e OAuth
-  services/focus/              foco agora e encaixe das tarefas no dia
+  services/focus/              foco agora, encaixe das tarefas e fechamento do dia
   services/integrations/       o que está ligado e a situação de cada conexão
   services/jarvis/             roteiro falado, chat, comandos e buscas
   services/news/               notícias por tema (RSS)
