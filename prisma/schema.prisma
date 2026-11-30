@@ -21,6 +21,8 @@ model User {
   googleAccessToken  String?
   googleRefreshToken String?
   googleTokenExpiry  DateTime?
+  googleScopes       String? // permissões concedidas, separadas por espaço
+  gmailEnabled       Boolean   @default(false) // ligado na tela Integrações
 
   // Pré-cadastro: usado pela IA para personalizar resumos e tarefas
   onboardedAt   DateTime?

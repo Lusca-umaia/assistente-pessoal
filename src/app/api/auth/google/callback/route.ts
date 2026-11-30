@@ -1,11 +1,22 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { env } from "@/lib/env";
+import { forget } from "@/lib/memo";
 import { prisma } from "@/lib/prisma";
-import { createSession, SESSION_COOKIE } from "@/lib/session";
-import { exchangeCode, saveTokens } from "@/services/google/auth";
+import { createSession, getCurrentUser, SESSION_COOKIE } from "@/lib/session";
+import { exchangeCode, hasGmailScope, saveTokens } from "@/services/google/auth";
+import { inboxKey } from "@/services/google/gmail";
 
-const loginError = (message: string) =>
-  NextResponse.redirect(new URL(`/login?error=${encodeURIComponent(message)}`, env.appUrl));
+interface OAuthCookie {
+  state: string;
+  codeVerifier: string;
+  gmail?: boolean;
+}
+
+const redirectTo = (path: string) => NextResponse.redirect(new URL(path, env.appUrl));
+
+/** Volta para a tela de onde o fluxo começou, com a mensagem de erro. */
+const failure = (message: string, gmail = false) =>
+  redirectTo(`${gmail ? "/integracoes?erro" : "/login?error"}=${encodeURIComponent(message)}`);
 
 /** Retorno do Google: valida, salva tokens e abre a sessão. */
 export async function GET(request: NextRequest) {
@@ -13,14 +24,34 @@ export async function GET(request: NextRequest) {
   const code = params.get("code");
   const saved = request.cookies.get("google_oauth")?.value;
 
-  if (params.get("error")) return loginError("Acesso não autorizado no Google.");
-  if (!code || !saved) return loginError("Login expirado. Tente novamente.");
+  if (!saved) return failure("Login expirado. Tente novamente.");
+  const { state, codeVerifier, gmail = false } = JSON.parse(saved) as OAuthCookie;
 
-  const { state, codeVerifier } = JSON.parse(saved) as { state: string; codeVerifier: string };
-  if (params.get("state") !== state) return loginError("Falha de validação do login.");
+  if (params.get("error")) return failure("Acesso não autorizado no Google.", gmail);
+  if (!code) return failure("Login expirado. Tente novamente.", gmail);
+  if (params.get("state") !== state) return failure("Falha de validação do login.", gmail);
 
   try {
     const { tokens, profile } = await exchangeCode(code, codeVerifier);
+
+    // Conectar o Gmail não troca de conta: precisa ser a mesma do login.
+    if (gmail) {
+      const current = await getCurrentUser();
+      if (current?.googleId !== profile.googleId) {
+        return failure("Use a mesma conta Google com que você entrou no Jarvis.", true);
+      }
+      if (!hasGmailScope(tokens.scope)) {
+        return failure("A leitura do Gmail não foi marcada na tela do Google. Tente de novo e deixe a opção marcada.", true);
+      }
+
+      await saveTokens(current.id, tokens);
+      await prisma.user.update({ where: { id: current.id }, data: { gmailEnabled: true } });
+      forget(inboxKey(current.id));
+
+      const done = redirectTo("/integracoes");
+      done.cookies.delete({ name: "google_oauth", path: "/api/auth/google" });
+      return done;
+    }
 
     const user = await prisma.user.upsert({
       where: { googleId: profile.googleId },
@@ -31,7 +62,7 @@ export async function GET(request: NextRequest) {
 
     const session = await createSession(user.id);
     // Primeiro acesso passa pelo pré-cadastro.
-    const response = NextResponse.redirect(new URL(user.onboardedAt ? "/" : "/cadastro", env.appUrl));
+    const response = redirectTo(user.onboardedAt ? "/" : "/cadastro");
 
     response.cookies.delete({ name: "google_oauth", path: "/api/auth/google" });
     response.cookies.set(SESSION_COOKIE, session.token, {
@@ -45,6 +76,6 @@ export async function GET(request: NextRequest) {
     return response;
   } catch (error) {
     console.error("Erro no login do Google:", error);
-    return loginError("Não foi possível concluir o login com o Google.");
+    return failure("Não foi possível concluir o login com o Google.", gmail);
   }
 }

@@ -3,7 +3,7 @@ import { env } from "@/lib/env";
 import { prisma } from "@/lib/prisma";
 import type { GoogleProfile } from "./types";
 
-/** Escopos mínimos: identidade + leitura da agenda e do Drive. */
+/** Escopos mínimos do login: identidade + leitura da agenda e do Drive. */
 const SCOPES = [
   "openid",
   "email",
@@ -11,6 +11,11 @@ const SCOPES = [
   "https://www.googleapis.com/auth/calendar.readonly",
   "https://www.googleapis.com/auth/drive.readonly",
 ];
+
+/** Gmail é opcional: só é pedido quando o usuário conecta na tela Integrações. */
+const GMAIL_SCOPE = "https://www.googleapis.com/auth/gmail.readonly";
+
+export const hasGmailScope = (scopes: string | null | undefined) => (scopes ?? "").split(" ").includes(GMAIL_SCOPE);
 
 const createClient = () =>
   new google.auth.OAuth2(
@@ -20,14 +25,16 @@ const createClient = () =>
   );
 
 /** URL de consentimento do Google (com PKCE). */
-export async function createAuthUrl(state: string) {
+export async function createAuthUrl(state: string, options: { gmail?: boolean; loginHint?: string } = {}) {
   const client = createClient();
   const { codeVerifier, codeChallenge } = await client.generateCodeVerifierAsync();
 
   const url = client.generateAuthUrl({
     access_type: "offline", // devolve o refresh_token
     prompt: "consent",
-    scope: SCOPES,
+    scope: options.gmail ? [...SCOPES, GMAIL_SCOPE] : SCOPES,
+    include_granted_scopes: true, // um novo login não perde o Gmail já autorizado
+    ...(options.loginHint && { login_hint: options.loginHint }),
     state,
     code_challenge: codeChallenge!,
     code_challenge_method: Auth.CodeChallengeMethod.S256,
@@ -63,6 +70,7 @@ export async function saveTokens(userId: number, tokens: Auth.Credentials) {
       googleAccessToken: tokens.access_token ?? undefined,
       googleRefreshToken: tokens.refresh_token ?? undefined,
       googleTokenExpiry: tokens.expiry_date ? new Date(tokens.expiry_date) : undefined,
+      googleScopes: tokens.scope ?? undefined,
     },
   });
 }
