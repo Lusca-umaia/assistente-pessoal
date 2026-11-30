@@ -2,13 +2,14 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import type { User } from "@/generated/prisma/client";
 import { memo, peek, put } from "@/lib/memo";
-import { inventedNumbers, plural } from "@/lib/speech-text";
+import { cleanText, inventedNumbers, plural } from "@/lib/speech-text";
 import { spokenUnread } from "@/lib/unread";
 import { generateJson } from "@/services/ai/llm";
 import { getModel, type Model } from "@/services/ai/model";
 import { describeUser } from "@/services/ai/prompts";
 import { type EmailSummary, getEmailText } from "@/services/google/gmail";
 import { toUserProfile } from "@/services/sync/sync";
+import { spokenTitle } from "./story";
 
 /**
  * Triagem da caixa de entrada: a IA lê cada e-mail não lido, separa os úteis e
@@ -245,28 +246,49 @@ export async function getDigest(user: User, inbox: EmailSummary[], timeZone: str
   });
 }
 
-/** "avisos2@exemplo.com" vira "avisos": endereço não se fala em voz alta. */
-const spokenSender = (from: string) => (from.includes("@") ? from.split("@")[0].replace(/[\d._-]+/g, " ").trim() || from : from);
+/** "avisos2@exemplo.com" vira "avisos"; "FULANO DE TAL via Serviço" vira "Fulano de Tal". */
+function spokenSender(from: string) {
+  if (from.includes("@")) return from.split("@")[0].replace(/[\d._-]+/g, " ").trim() || from;
+  return spokenTitle(from.replace(/\s+(via|por meio de)\s+.*$/i, ""));
+}
+
+/** Ação que não diz nada além de "olhe": falada, só cansa. */
+const VAGUE = /^(verificar|ver|conferir|checar|ler|olhar|revisar)\b/i;
+
+const spokenText = (text: string) => text.replace(/\s+20\d\d\.\d\b/g, "").replace(/\b\p{Lu}{2,}(?:\s+\p{Lu}{2,}){2,}\b/gu, (caps) => spokenTitle(caps));
 
 const lowerFirst = (text: string) => `${text.charAt(0).toLowerCase()}${text.slice(1)}`;
+
+/** Um e-mail por frase, sem repetir o remetente quando ele se repete. */
+function spokenItems(emails: UsefulEmail[]) {
+  return emails.map((e, i) => {
+    const again = emails[i - 1]?.from === e.from;
+    const who = again ? "Do mesmo remetente" : `De ${spokenSender(e.from)}`;
+    const action = e.action && !VAGUE.test(e.action) ? ` Convém ${lowerFirst(e.action)}.` : "";
+    // Sem resumo confiável, só o assunto, encurtado.
+    const said =
+      e.summary === e.subject
+        ? `o assunto é ${cleanText(e.subject).slice(0, 70).replace(/\s+\S*$/, "")}`
+        : spokenText(lowerFirst(e.summary.replace(/\.$/, "")));
+    return `${who}: ${said}.${action}`;
+  });
+}
 
 /**
  * A triagem em voz alta. Os resumos são falados como estão: reescrever de novo
  * com um modelo pequeno misturava datas de um e-mail com as de outro.
  */
-export function digestLines({ useful, read }: EmailDigest, unread: number, max = MAX_USEFUL) {
+export function digestLines({ useful, read }: EmailDigest, unread: number, max = MAX_USEFUL, frame?: { start: string; end: string }) {
   const lines = [`Há ${spokenUnread(unread)} na caixa principal.`];
   if (read === 0) return lines;
+  if (frame) return [frame.start, ...spokenItems(useful.slice(0, max)), frame.end];
   if (useful.length === 0) return [...lines, `Li os ${read} mais recentes: nenhum exige a sua atenção. Um alívio raro.`];
 
   const said = useful.slice(0, max);
   lines.push(
     `Li os ${read} mais recentes e ${plural(useful.length, "merece", "merecem")} a sua atenção${said.length < useful.length ? `. Os ${said.length} principais` : ""}.`,
   );
-  for (const e of said) {
-    lines.push(`De ${spokenSender(e.from)}: ${lowerFirst(e.summary.replace(/\.$/, ""))}.${e.action ? ` Convém ${lowerFirst(e.action)}.` : ""}`);
-  }
-  return [...lines, "O resto pode esperar."];
+  return [...lines, ...spokenItems(said), "O resto pode esperar."];
 }
 
 const GENERIC = new Set(

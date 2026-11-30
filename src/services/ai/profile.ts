@@ -25,8 +25,8 @@ export interface ModelProfile {
     batch: number;
     bodyChars: number;
   };
-  /** Escreve a apresentação inteira em um pedido só. */
-  scriptTogether: boolean;
+  /** Escreve a apresentação como uma fala só, ligando os assuntos. Um modelo pequeno inventa causas para ligá-los. */
+  weaves: boolean;
   /** Aprende o tom quase só por conversas de exemplo; os maiores seguem critérios e variam mais. */
   needsExamples: boolean;
   /** Corrige por regra as escolhas de fonte que um modelo pequeno erra. */
@@ -40,7 +40,7 @@ export const COMPACT: ModelProfile = {
   id: "compacto",
   chat: { turns: 8, sentences: 4, words: 80, sourceChars: 2500, contextChars: 9000, ownKnowledge: false },
   triage: { emails: 20, batch: 1, bodyChars: 1000 },
-  scriptTogether: false,
+  weaves: false,
   needsExamples: true,
   needsRouteFixes: true,
   chunkChars: env.ai.maxChunkChars,
@@ -51,7 +51,7 @@ export const LARGE: ModelProfile = {
   id: "amplo",
   chat: { turns: 24, sentences: 6, words: 130, sourceChars: 12_000, contextChars: 80_000, ownKnowledge: true },
   triage: { emails: 40, batch: 10, bodyChars: 4000 },
-  scriptTogether: true,
+  weaves: true,
   needsExamples: false,
   needsRouteFixes: false,
   chunkChars: 400_000,

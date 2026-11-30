@@ -26,6 +26,8 @@ export function cleanText(text: string) {
     .trim();
 }
 
+const MONTHS = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+
 /** Versão para a voz: "R$ 5,51" → "5 reais e 51 centavos", "59%" → "59 por cento". */
 export function speakable(text: string) {
   return cleanText(text)
@@ -35,6 +37,11 @@ export function speakable(text: string) {
       return spokenMoney(Number(`${whole}.${(dec ?? "0").padEnd(2, "0")}`));
     })
     .replace(/\b(queda|baixa|recuo|perda) de -(?=\d)/gi, "$1 de ")
+    .replace(/\b(\d{2})\/(\d{2})(?:\/\d{4})?\b/g, (all, d: string, m: string) => {
+      const month = MONTHS[Number(m) - 1];
+      return month && Number(d) >= 1 && Number(d) <= 31 ? `${Number(d) === 1 ? "primeiro" : Number(d)} de ${month}` : all;
+    })
+    .replace(/(\d{1,2} de \p{L}+) à (?=\d|primeiro)/gu, "$1 a ")
     .replace(/(\d)\s*%/g, "$1 por cento")
     .replace(/(\d)\s*°\s*C?/g, "$1 graus")
     .replace(/\b(\d{1,2}):(\d{2})\b/g, (_, h: string, m: string) => (m === "00" ? `${Number(h)} horas` : `${Number(h)} e ${m}`))

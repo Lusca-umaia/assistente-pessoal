@@ -16,7 +16,8 @@ export type SectionId =
 /** Um passo da fala. O noticiário tem um passo por tema, dentro da mesma seção. */
 export type StepId = Exclude<SectionId, "noticias"> | `noticias:${NewsTopic}`;
 
-const BEFORE_NEWS: StepId[] = ["nucleo", "clima", "mercado", "tarefas", "agenda", "semana", "email"];
+/** Do mais perto para o mais longe, e de volta: o dia da pessoa, o que chega até ela, o mundo e o encerramento. */
+const BEFORE_NEWS: StepId[] = ["nucleo", "clima", "agenda", "tarefas", "semana", "email", "mercado"];
 const ALL_STEPS: StepId[] = [...BEFORE_NEWS, ...NEWS_TOPICS.map((t): StepId => `noticias:${t}`), "motivacao"];
 
 export const isStepId = (value: unknown): value is StepId => ALL_STEPS.includes(value as StepId);
@@ -37,7 +38,8 @@ export function stepsFor(data: DashboardData): StepId[] {
     if (step === "mercado") return Boolean(data.quotes?.length);
     if (step === "email") return data.email.connected;
     if (step === "agenda") return data.calendar.connected;
-    if (step === "tarefas") return !data.notion.disabled || hasTasks(data);
+    if (step === "tarefas") return data.notion.configured || hasTasks(data);
+    if (step === "semana") return data.week.slice(1).some((d) => [...d.tasks, ...d.deadlines].some((t) => t.statusGroup !== "done"));
     return true;
   });
 }
@@ -47,6 +49,6 @@ export interface StepScript {
   lines: string[];
   /** Resumos curtos das notícias, por id. */
   summaries: Record<string, string>;
-  /** "reserva": a IA não respondeu e o texto foi montado com os dados. */
-  source: "ia" | "reserva";
+  /** "regra": escrito por código de propósito. "reserva": a IA não respondeu e o texto foi montado com os dados. */
+  source: "ia" | "regra" | "reserva";
 }
