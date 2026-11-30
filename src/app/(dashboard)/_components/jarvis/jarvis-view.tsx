@@ -37,6 +37,9 @@ function subscribeSession(onChange: () => void) {
 
 const FULL = "md:col-span-2 xl:col-span-12";
 
+/** Lugar de cada seção na tela, que não é a ordem em que o Jarvis fala. */
+const LAYOUT: SectionId[] = ["nucleo", "clima", "mercado", "tarefas", "agenda", "semana", "email", "noticias", "motivacao"];
+
 /** Espaço de cada seção já apresentada (12 colunas no desktop); o que está desligado não deixa buraco. */
 function spanOf(id: SectionId, shown: SectionId[]) {
   const has = (other: SectionId) => shown.includes(other);
@@ -199,7 +202,8 @@ export function JarvisView() {
   };
 
   // --- Seções visíveis --------------------------------------------------------------
-  const sections = [...new Set(show.visible.map(sectionOf))];
+  const shown = new Set(show.visible.map(sectionOf));
+  const sections = LAYOUT.filter((id) => shown.has(id));
   const activeSection = phase === "done" || !show.active ? null : sectionOf(show.active);
   const alone = sections.length === 1 && phase !== "done";
 
