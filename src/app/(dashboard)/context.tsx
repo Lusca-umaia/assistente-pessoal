@@ -17,6 +17,8 @@ interface DashboardContextValue {
   run: SyncRunView | null;
   isSyncing: boolean;
   startSync: (trigger?: "manual" | "auto") => Promise<void>;
+  /** Libera a atualização automática (a IA fica livre para a apresentação até lá). */
+  allowAutoSync: () => void;
   // Notion
   isSyncingNotion: boolean;
   syncNotion: (options?: { force?: boolean; silent?: boolean }) => Promise<void>;
@@ -38,6 +40,8 @@ export function DashboardProvider({ data, children }: { data: DashboardData; chi
   const [savedNote, setSavedNote] = useState(data.note);
   const [isSavingNote, startSaving] = useTransition();
   const autoStarted = useRef(false);
+  const [autoSyncAllowed, setAutoSyncAllowed] = useState(false);
+  const allowAutoSync = useCallback(() => setAutoSyncAllowed(true), []);
   const isSyncing = run?.status === "running";
 
   const [isSyncingNotion, setSyncingNotion] = useState(false);
@@ -100,13 +104,13 @@ export function DashboardProvider({ data, children }: { data: DashboardData; chi
     return () => clearInterval(timer);
   }, [isSyncing, router]);
 
-  // Primeira visita do dia: atualiza sozinho.
+  // Primeira visita do dia: atualiza sozinho, depois da apresentação.
   useEffect(() => {
-    if (data.shouldAutoSync && !autoStarted.current && !isSyncing) {
+    if (autoSyncAllowed && data.shouldAutoSync && !autoStarted.current && !isSyncing) {
       autoStarted.current = true;
       void startSync("auto");
     }
-  }, [data.shouldAutoSync, isSyncing, startSync]);
+  }, [autoSyncAllowed, data.shouldAutoSync, isSyncing, startSync]);
 
   const saveNote = ({ andSync = false } = {}) =>
     startSaving(async () => {
@@ -127,6 +131,7 @@ export function DashboardProvider({ data, children }: { data: DashboardData; chi
         run,
         isSyncing,
         startSync,
+        allowAutoSync,
         isSyncingNotion,
         syncNotion,
         note,

@@ -118,7 +118,7 @@ export async function loadDashboard(user: User): Promise<DashboardData> {
       prisma.syncRun.findFirst({ where: { userId: user.id, status: "success" }, orderBy: { id: "desc" } }),
       prisma.user.findUniqueOrThrow({ where: { id: user.id }, select: { notionSyncedAt: true, notionSyncError: true } }),
       getNotionConfig(user.id),
-      getWeather(),
+      withTimeout(getWeather(), 6000, null),
       getQuotes(),
       loadEmails(user.id),
       loadNews(),

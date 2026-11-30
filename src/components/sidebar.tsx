@@ -123,7 +123,7 @@ export function Sidebar({ user }: { user: UserInfo }) {
       <nav
         aria-label="Menu principal"
         className={cn(
-          "sticky top-0 flex h-screen shrink-0 flex-col border-r border-border bg-black transition-[width] duration-200 max-lg:hidden",
+          "jarvis-chrome sticky top-0 flex h-screen shrink-0 flex-col border-r border-border bg-black transition-[width] duration-200 max-lg:hidden",
           collapsed ? "w-17" : "w-64",
         )}
       >
@@ -209,7 +209,7 @@ export function Sidebar({ user }: { user: UserInfo }) {
       </nav>
 
       {/* Celular */}
-      <header className="sticky top-0 z-30 flex h-14 items-center gap-4 border-b border-border bg-black/90 px-4 backdrop-blur lg:hidden">
+      <header className="jarvis-chrome sticky top-0 z-30 flex h-14 items-center gap-4 border-b border-border bg-black/90 px-4 backdrop-blur lg:hidden">
         <Link href="/" aria-label="Tela inicial">
           <LogoMark />
         </Link>

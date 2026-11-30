@@ -14,8 +14,8 @@ export default async function DashboardLayout({ children }: { children: React.Re
           picture: user.picture,
         }}
       />
-      <main className="hud-backdrop min-w-0 flex-1">
-        <div className="mx-auto max-w-[1480px] px-4 py-6 sm:px-6 lg:px-8">{children}</div>
+      <main className="hud-backdrop flex min-w-0 flex-1 flex-col">
+        <div className="mx-auto flex w-full max-w-[1480px] flex-1 flex-col px-4 py-6 sm:px-6 lg:px-8">{children}</div>
       </main>
     </div>
   );
