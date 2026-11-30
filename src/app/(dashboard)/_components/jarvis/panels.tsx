@@ -61,7 +61,7 @@ export function WeatherPanel() {
   return (
     <HudPanel label="Clima" code={w ? w.city.toUpperCase() : "OFFLINE"} className="@container">
       {!w ? (
-        <p className="text-sm text-gray-500">Sem dados de clima agora. Confira WEATHER_CITY no .env.local.</p>
+        <p className="text-sm text-gray-500">Sem dados de clima agora. Confira a cidade em Integrações.</p>
       ) : (
         <div className="space-y-4">
           <div className="flex items-center gap-4">

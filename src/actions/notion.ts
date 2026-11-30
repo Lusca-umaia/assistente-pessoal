@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { parseNotionId } from "@/lib/notion-id";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/session";
+import { setEnabled } from "@/services/integrations/settings";
 import { getNotionConfig, notionFetch } from "@/services/notion/client";
 import { syncNotionTasks } from "@/services/notion/sync";
 import { describeNotionDatabase, listNotionDatabases, setNotionTaskDone } from "@/services/notion/tasks";
@@ -97,6 +98,7 @@ export async function connectNotionAction(input: { token: string; database: stri
       }),
     ]);
 
+    await setEnabled(user.id, "notion", true);
     const sync = await syncNotionTasks(user.id, { force: true });
     revalidatePath("/", "layout");
     if (!sync.ok) return { ok: false, error: sync.error ?? "Falha na primeira sincronização." };
@@ -104,17 +106,4 @@ export async function connectNotionAction(input: { token: string; database: stri
   } catch (error) {
     return fail(error);
   }
-}
-
-/** Remove a conexão salva e as tarefas sincronizadas. */
-export async function disconnectNotionAction() {
-  const user = await requireUser();
-  await prisma.$transaction([
-    prisma.notionTask.deleteMany({ where: { userId: user.id } }),
-    prisma.user.update({
-      where: { id: user.id },
-      data: { notionToken: null, notionDatabaseId: null, notionDatabaseTitle: null, notionSyncedAt: null, notionSyncError: null },
-    }),
-  ]);
-  revalidatePath("/", "layout");
 }

@@ -40,13 +40,13 @@ function subscribeSession(onChange: () => void) {
 }
 
 /** Luz de status da barra superior. */
-function Dot({ tone }: { tone: "green" | "gold" | "red" | "cyan" }) {
+function Dot({ tone }: { tone: "green" | "off" | "red" | "cyan" }) {
   return (
     <span
       className={cn(
         "size-1.5 shrink-0 rounded-full",
         tone === "green" && "bg-hud-green",
-        tone === "gold" && "bg-hud-gold",
+        tone === "off" && "bg-gray-400",
         tone === "red" && "bg-hud-red",
         tone === "cyan" && "animate-pulse bg-hud-cyan",
       )}
@@ -60,12 +60,12 @@ function StatusBar() {
   const busy = isSyncing || isSyncingNotion;
 
   const notion = !data.notion.configured
-    ? { tone: "gold" as const, text: "Notion não conectado" }
+    ? { tone: "off" as const, text: "Notion desconectado" }
     : data.notion.error
       ? { tone: "red" as const, text: "Notion com erro" }
       : { tone: "green" as const, text: "Notion" };
   const gmail = !data.email.connected
-    ? { tone: "gold" as const, text: "Gmail não conectado" }
+    ? { tone: "off" as const, text: "Gmail desconectado" }
     : data.email.error
       ? { tone: "red" as const, text: "Gmail com erro" }
       : { tone: "green" as const, text: "Gmail" };
@@ -73,7 +73,9 @@ function StatusBar() {
     ? { tone: "cyan" as const, text: run?.log.split("\n").at(-1)?.replace(/^\[[^\]]+\] /, "") ?? "Atualizando…" }
     : run?.status === "error"
       ? { tone: "red" as const, text: `Agenda com erro: ${run.error}` }
-      : { tone: "green" as const, text: "Agenda e reuniões" };
+      : data.calendar.connected
+        ? { tone: "green" as const, text: "Agenda" }
+        : { tone: "off" as const, text: "Agenda desconectada" };
 
   return (
     <div className="jarvis-fade mb-6 flex flex-wrap items-center gap-x-6 gap-y-3 border-b border-hud-cyan/10 pb-4">
@@ -84,9 +86,9 @@ function StatusBar() {
             <Dot tone={s.tone} /> {s.text}
           </Link>
         ))}
-        <span className="flex min-w-0 items-center gap-2">
+        <Link href="/integracoes" className="flex min-w-0 items-center gap-2 hover:text-hud-cyan">
           <Dot tone={google.tone} /> <span className="max-w-80 truncate">{google.text}</span>
-        </span>
+        </Link>
       </div>
       <HudButton onClick={() => startSync("manual")} disabled={busy}>
         {busy ? <Loader2Icon className="animate-spin" /> : <RefreshCwIcon />}
@@ -96,18 +98,32 @@ function StatusBar() {
   );
 }
 
-/** Espaço de cada seção no layout final (grade de 12 colunas no desktop). */
-const SPAN: Record<SectionId, string> = {
-  nucleo: "md:col-span-2 xl:col-span-5",
-  clima: "xl:col-span-4",
-  mercado: "xl:col-span-3",
-  tarefas: "md:col-span-2 xl:col-span-7",
-  agenda: "md:col-span-2 xl:col-span-5",
-  semana: "md:col-span-2 xl:col-span-12",
-  email: "md:col-span-2 xl:col-span-5",
-  noticias: "md:col-span-2 xl:col-span-12",
-  motivacao: "md:col-span-2 xl:col-span-12 order-last",
-};
+const FULL = "md:col-span-2 xl:col-span-12";
+
+/** Espaço de cada seção no layout final (12 colunas no desktop); o que está desligado não deixa buraco. */
+function spanOf(id: SectionId, shown: SectionId[]) {
+  const has = (other: SectionId) => shown.includes(other);
+  switch (id) {
+    case "nucleo":
+      if (has("clima") && has("mercado")) return "md:col-span-2 xl:col-span-5";
+      if (has("clima")) return "md:col-span-2 xl:col-span-7";
+      return has("mercado") ? "md:col-span-2 xl:col-span-9" : FULL;
+    case "clima":
+      return has("mercado") ? "xl:col-span-4" : "md:col-span-2 xl:col-span-5";
+    case "mercado":
+      return has("clima") ? "xl:col-span-3" : "md:col-span-2 xl:col-span-3";
+    case "tarefas":
+      return has("agenda") ? "md:col-span-2 xl:col-span-7" : FULL;
+    case "agenda":
+      return has("tarefas") ? "md:col-span-2 xl:col-span-5" : FULL;
+    case "email":
+      return "md:col-span-2 xl:col-span-5";
+    case "motivacao":
+      return `${FULL} order-last`;
+    default:
+      return FULL;
+  }
+}
 
 /** Central do Jarvis: a apresentação monta a tela, seção por seção. */
 export function JarvisView() {
@@ -262,7 +278,7 @@ export function JarvisView() {
               data-flip={id}
               className={cn(
                 "jarvis-enter min-w-0 *:h-full transition-opacity duration-700",
-                activeSection === id ? "order-first col-span-full mx-auto w-full max-w-5xl" : SPAN[id],
+                activeSection === id ? "order-first col-span-full mx-auto w-full max-w-5xl" : spanOf(id, sections),
                 activeSection && activeSection !== id && "opacity-40 hover:opacity-100",
               )}
             >
@@ -273,9 +289,11 @@ export function JarvisView() {
         {/* O que não é narrado entra no fim */}
         {phase === "done" && presented !== null && (
           <>
-            <div data-flip="analise" className={cn("jarvis-enter min-w-0 *:h-full md:col-span-2", data.email.connected ? "xl:col-span-7" : "xl:col-span-12")}>
-              <SuggestionPanel />
-            </div>
+            {data.ai.enabled && (
+              <div data-flip="analise" className={cn("jarvis-enter min-w-0 *:h-full md:col-span-2", data.email.connected ? "xl:col-span-7" : "xl:col-span-12")}>
+                <SuggestionPanel />
+              </div>
+            )}
             <div data-flip="areas" className="jarvis-enter min-w-0 *:h-full xl:col-span-4">
               <AreasPanel />
             </div>

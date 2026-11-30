@@ -107,7 +107,7 @@ function Settings({ voice, listener }: { voice: Voice; listener: Listener }) {
           <span className="w-16">Voz</span>
           <select value={voice.engine} onChange={(e) => voice.setEngine(e.target.value as VoiceEngine)} className={cn(selectClass, "flex-1")}>
             <option value="piper" disabled={!voice.piperAvailable}>
-              Jarvis local{voice.piperAvailable ? "" : " (não instalada)"}
+              Jarvis local{voice.piperAvailable ? "" : " (indisponível)"}
             </option>
             <option value="browser">Navegador</option>
           </select>
@@ -133,7 +133,7 @@ function Settings({ voice, listener }: { voice: Voice; listener: Listener }) {
           {voice.engine === "piper"
             ? "Gerada no seu computador, sem internet."
             : !voice.piperAvailable
-              ? "Para a voz local, rode npm run voice:install."
+              ? "A voz local está desligada ou não instalada. Veja em Integrações."
               : voice.hasNaturalVoices
                 ? "As vozes (natural) são as neurais do Microsoft Edge."
                 : "No Microsoft Edge aparecem vozes neurais mais realistas."}

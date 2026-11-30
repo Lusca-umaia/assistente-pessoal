@@ -64,7 +64,7 @@ export function CorePanel({ voice }: { voice: Voice }) {
           <div className="mt-5 grid grid-cols-2 gap-4 @2xl:grid-cols-4">
             <Stat value={data.tasks.today.filter((t) => t.statusGroup !== "done").length} label="hoje" />
             <Stat value={data.tasks.overdue.length} label="atrasadas" tone={data.tasks.overdue.length ? "red" : "cyan"} />
-            <Stat value={data.agenda.length} label="eventos" />
+            {data.calendar.connected && <Stat value={data.agenda.length} label="eventos" />}
             {data.email.connected ? (
               <Stat value={data.email.unread} label="e-mails" />
             ) : (

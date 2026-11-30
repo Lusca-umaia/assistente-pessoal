@@ -2,17 +2,16 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowUpRightIcon, CheckIcon, DatabaseIcon, KeyRoundIcon, Loader2Icon, RefreshCwIcon, SearchIcon, UnplugIcon } from "lucide-react";
+import { ArrowUpRightIcon, CheckIcon, DatabaseIcon, KeyRoundIcon, Loader2Icon, RefreshCwIcon, SearchIcon } from "lucide-react";
 import { toast } from "sonner";
 import {
   connectNotionAction,
-  disconnectNotionAction,
   listNotionDatabasesAction,
   syncNotionAction,
 } from "@/actions/notion";
 import { cn } from "@/lib/utils";
 import type { NotionDatabaseInfo } from "@/services/notion/tasks";
-import { HudButton, HudPanel } from "../_components/jarvis/hud";
+import { HudButton } from "../_components/jarvis/hud";
 
 export interface NotionStatus {
   connected: boolean;
@@ -23,9 +22,8 @@ export interface NotionStatus {
   databaseTitle: string | null;
   checkError: string | null;
   syncedAt: string | null;
-  syncError: string | null;
-  taskCount: number;
   envDatabaseId: string | null;
+  timeZone: string;
 }
 
 const MAPPING_LABELS: Record<keyof NotionDatabaseInfo["mapping"], { label: string; required?: boolean }> = {
@@ -41,14 +39,13 @@ const MAPPING_LABELS: Record<keyof NotionDatabaseInfo["mapping"], { label: strin
 const inputClass =
   "h-10 w-full rounded-sm border border-hud-cyan/20 bg-black px-3 font-mono text-sm text-gray-800 placeholder:font-sans placeholder:text-gray-400 focus:border-hud-cyan/60 focus:outline-none";
 
-const time = (iso: string) => new Date(iso).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
+const time = (iso: string, timeZone: string) =>
+  new Date(iso).toLocaleString("pt-BR", { timeZone, dateStyle: "short", timeStyle: "short" });
 
-/** Situação atual da conexão. */
+/** Base conectada e o que foi encontrado nela. */
 function ConnectionSummary({ status, onEdit }: { status: NotionStatus; onEdit: () => void }) {
   const router = useRouter();
   const [syncing, startSync] = useTransition();
-  const [confirming, setConfirming] = useState(false);
-  const [disconnecting, startDisconnect] = useTransition();
   const db = status.database;
 
   const sync = () =>
@@ -59,64 +56,46 @@ function ConnectionSummary({ status, onEdit }: { status: NotionStatus; onEdit: (
       router.refresh();
     });
 
-  const disconnect = () =>
-    startDisconnect(async () => {
-      await disconnectNotionAction();
-      setConfirming(false);
-      toast.success("Notion desconectado.");
-      router.refresh();
-    });
-
-  const error = status.checkError ?? status.syncError;
-
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-start gap-4">
-        <span
-          className={cn(
-            "flex size-11 items-center justify-center rounded-sm border",
-            error ? "border-hud-red/40 text-hud-red" : "border-hud-green/40 text-hud-green",
+      <div>
+        <p className="font-display text-lg font-semibold text-gray-900">
+          {status.databaseTitle ?? "Base do Notion"}
+          {db && (
+            <a href={db.url} target="_blank" rel="noreferrer" className="ml-2 inline-flex text-gray-500 hover:text-hud-cyan" title="Abrir no Notion">
+              <ArrowUpRightIcon className="size-4" />
+            </a>
           )}
-        >
-          {error ? <UnplugIcon className="size-5" /> : <CheckIcon className="size-5" />}
-        </span>
-        <div className="min-w-0 flex-1">
-          <p className="font-display text-lg font-semibold text-gray-900">
-            {status.databaseTitle ?? "Base do Notion"}
-            {db && (
-              <a href={db.url} target="_blank" rel="noreferrer" className="ml-2 inline-flex text-gray-500 hover:text-hud-cyan" title="Abrir no Notion">
-                <ArrowUpRightIcon className="size-4" />
-              </a>
-            )}
-          </p>
-          <p className="mt-0.5 text-xs text-gray-500">
-            {status.source === "env" ? "Configurado pelo arquivo .env" : "Conectado pela interface"} · token {status.tokenMasked}
-            {" · "}
-            {status.taskCount} tarefas{status.syncedAt && ` · sincronizado ${time(status.syncedAt)}`}
-          </p>
-        </div>
+        </p>
+        <p className="mt-0.5 text-sm text-gray-500">
+          Token {status.tokenMasked}
+          {status.source === "env" && ", configurado no arquivo .env"}
+          {status.syncedAt && `. Sincronizado em ${time(status.syncedAt, status.timeZone)}`}
+        </p>
       </div>
 
-      {error && <p className="rounded-sm border border-hud-red/30 bg-hud-red/5 px-3 py-2 text-sm text-hud-red">{error}</p>}
+      {status.checkError && (
+        <p className="rounded-sm border border-hud-red/30 bg-hud-red/5 px-3 py-2 text-sm text-hud-red">{status.checkError}</p>
+      )}
 
       {db && (
         <div>
-          <p className="hud-label mb-2">Propriedades encontradas</p>
+          <p className="mb-2 text-sm text-gray-600">Propriedades encontradas</p>
           <dl className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
             {(Object.keys(MAPPING_LABELS) as (keyof typeof MAPPING_LABELS)[]).map((key) => {
               const value = db.mapping[key];
               const { label, required } = MAPPING_LABELS[key];
               return (
                 <div key={key} className="rounded-sm border border-hud-cyan/10 px-3 py-2">
-                  <dt className="text-[11px] tracking-wide text-gray-500 uppercase">{label}</dt>
+                  <dt className="text-xs text-gray-500">{label}</dt>
                   <dd className={cn("truncate text-sm", value ? "text-gray-800" : required ? "text-hud-red" : "text-gray-400")}>
-                    {value ?? (required ? "não encontrada" : "—")}
+                    {value ?? (required ? "não encontrada" : "não usada")}
                   </dd>
                 </div>
               );
             })}
           </dl>
-          <p className="mt-2 text-[11px] text-gray-400">
+          <p className="mt-2 text-xs text-gray-500">
             Detectadas pelo tipo e pelo nome. Se alguma estiver errada, defina NOTION_PROP_* no .env.local.
           </p>
         </div>
@@ -127,26 +106,7 @@ function ConnectionSummary({ status, onEdit }: { status: NotionStatus; onEdit: (
           {syncing ? <Loader2Icon className="animate-spin" /> : <RefreshCwIcon />} Sincronizar agora
         </HudButton>
         <HudButton onClick={onEdit}>Trocar base ou token</HudButton>
-        {status.source === "app" &&
-          (confirming ? (
-            <>
-              <HudButton variant="danger" onClick={disconnect} disabled={disconnecting}>
-                {disconnecting ? <Loader2Icon className="animate-spin" /> : <UnplugIcon />} Confirmar
-              </HudButton>
-              <HudButton onClick={() => setConfirming(false)}>Cancelar</HudButton>
-            </>
-          ) : (
-            <HudButton variant="danger" onClick={() => setConfirming(true)}>
-              <UnplugIcon /> Desconectar
-            </HudButton>
-          ))}
       </div>
-      {confirming && (
-        <p className="text-xs text-gray-500">
-          Remove o token salvo e as tarefas copiadas para cá. Nada é apagado no Notion.
-          {status.envDatabaseId && " Se o .env tiver um token, ele volta a ser usado."}
-        </p>
-      )}
     </div>
   );
 }
@@ -294,20 +254,10 @@ function ConnectForm({ status, onCancel }: { status: NotionStatus; onCancel?: ()
   );
 }
 
-export function NotionConnect({ status }: { status: NotionStatus }) {
+/** Ajustes do Notion: a base conectada ou o formulário para conectar. */
+export function NotionSettings({ status, onClose }: { status: NotionStatus; onClose: () => void }) {
   const [editing, setEditing] = useState(false);
 
-  return (
-    <HudPanel
-      label="Notion"
-      code={status.connected ? (status.checkError || status.syncError ? "ERRO" : "CONECTADO") : "DESCONECTADO"}
-      bodyClassName="p-5"
-    >
-      {status.connected && !editing ? (
-        <ConnectionSummary status={status} onEdit={() => setEditing(true)} />
-      ) : (
-        <ConnectForm status={status} onCancel={status.connected ? () => setEditing(false) : undefined} />
-      )}
-    </HudPanel>
-  );
+  if (status.connected && !editing) return <ConnectionSummary status={status} onEdit={() => setEditing(true)} />;
+  return <ConnectForm status={status} onCancel={status.connected ? () => setEditing(false) : onClose} />;
 }
