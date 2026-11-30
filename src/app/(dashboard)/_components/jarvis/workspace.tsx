@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import Link from "next/link";
 import { CalendarRangeIcon, MailIcon, MoonIcon, NewspaperIcon, RefreshCwIcon, TrendingUpIcon, TriangleAlertIcon, XIcon } from "lucide-react";
+import { plural } from "@/lib/speech-text";
 import { unreadLabel } from "@/lib/unread";
 import { cn } from "@/lib/utils";
 import type { DrawerId } from "@/services/jarvis/commands";
@@ -45,7 +46,8 @@ function TopBar({ voice, open, onToggle, onOpenClosing }: {
   onToggle: (id: DrawerId) => void;
   onOpenClosing: () => void;
 }) {
-  const { data, isSyncing, isSyncingNotion, startSync, run } = useDashboard();
+  const { data, isSyncing, isSyncingNotion, startSync, run, digest, loadDigest } = useDashboard();
+  useEffect(() => loadDigest(), [loadDigest]);
   const now = useNow();
   const reactor = useVoiceLevel<HTMLDivElement>(voice);
   const alerts = useAlerts();
@@ -76,7 +78,13 @@ function TopBar({ voice, open, onToggle, onOpenClosing }: {
     });
   }
   if (data.email.connected) {
-    chips.push({ id: "email", label: unreadLabel(data.email.unread), title: "E-mails não lidos", icon: <MailIcon /> });
+    const useful = digest?.useful.length ?? 0;
+    chips.push({
+      id: "email",
+      label: useful > 0 ? plural(useful, "e-mail útil", "e-mails úteis") : unreadLabel(data.email.unread),
+      title: `E-mail: ${unreadLabel(data.email.unread)} não lidos`,
+      icon: <MailIcon />,
+    });
   }
   if (data.news.length > 0) chips.push({ id: "noticias", label: "Notícias", title: "Notícias de hoje", icon: <NewspaperIcon /> });
   chips.push({ id: "semana", label: planned > 0 ? `Semana, ${planned}` : "Semana", title: "Próximos dias", icon: <CalendarRangeIcon /> });

@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   CloudDrizzleIcon,
@@ -24,6 +25,7 @@ import { unreadCount } from "@/lib/unread";
 import { cn } from "@/lib/utils";
 import { useDashboard } from "../../context";
 import type { EmailSummary, NewsCard, NewsTopic, PersonalTask, WeatherDay } from "../../types";
+import type { UsefulEmail } from "@/services/jarvis/emails";
 import { TOPIC_LABELS } from "@/services/news/topics";
 import { areaColor, AreaChip, HudButton, HudPanel } from "./hud";
 import { TaskRow } from "./task-row";
@@ -435,14 +437,15 @@ export function BacklogPanel() {
 
 // --- E-mail ---------------------------------------------------------------------
 
-function EmailRow({ email, timeZone, today }: { email: EmailSummary; timeZone: string; today: string }) {
-  const received = new Date(email.receivedAt);
-  const day = received.toLocaleDateString("sv-SE", { timeZone });
-  const when =
-    day === today
-      ? received.toLocaleTimeString("pt-BR", { timeZone, hour: "2-digit", minute: "2-digit" })
-      : received.toLocaleDateString("pt-BR", { timeZone, day: "2-digit", month: "2-digit" });
+/** "14:20" hoje; "29/11" nos outros dias. */
+function receivedLabel(receivedAt: string, timeZone: string, today: string) {
+  const received = new Date(receivedAt);
+  return received.toLocaleDateString("sv-SE", { timeZone }) === today
+    ? received.toLocaleTimeString("pt-BR", { timeZone, hour: "2-digit", minute: "2-digit" })
+    : received.toLocaleDateString("pt-BR", { timeZone, day: "2-digit", month: "2-digit" });
+}
 
+function EmailRow({ email, timeZone, today }: { email: EmailSummary; timeZone: string; today: string }) {
   return (
     <li>
       <a
@@ -459,7 +462,7 @@ function EmailRow({ email, timeZone, today }: { email: EmailSummary; timeZone: s
             {email.from}
           </span>
           <time dateTime={email.receivedAt} className="shrink-0 text-xs text-gray-500 tabular-nums">
-            {when}
+            {receivedLabel(email.receivedAt, timeZone, today)}
           </time>
         </div>
         <p className="truncate text-sm text-gray-700">{email.subject}</p>
@@ -469,9 +472,39 @@ function EmailRow({ email, timeZone, today }: { email: EmailSummary; timeZone: s
   );
 }
 
+/** E-mail que o Jarvis considerou útil, já resumido. */
+function UsefulRow({ email, timeZone, today }: { email: UsefulEmail; timeZone: string; today: string }) {
+  return (
+    <li>
+      <a
+        href={email.url}
+        target="_blank"
+        rel="noreferrer"
+        className="group block py-3 outline-none focus-visible:ring-2 focus-visible:ring-hud-cyan/60"
+      >
+        <div className="flex items-baseline gap-3">
+          <span className="min-w-0 flex-1 truncate text-sm text-gray-600 group-hover:text-hud-cyan">{email.from}</span>
+          <time dateTime={email.receivedAt} className="shrink-0 text-xs text-gray-500 tabular-nums">
+            {receivedLabel(email.receivedAt, timeZone, today)}
+          </time>
+        </div>
+        <p className="mt-0.5 max-w-prose text-[15px] leading-6 text-gray-900">{email.summary}</p>
+        {email.action && <p className="mt-0.5 text-sm text-hud-gold">{email.action}</p>}
+      </a>
+    </li>
+  );
+}
+
 export function EmailPanel() {
-  const { data } = useDashboard();
+  const { data, digest, loadDigest } = useDashboard();
+  const [showOthers, setShowOthers] = useState(false);
   const { items, unread, error } = data.email;
+  useEffect(() => loadDigest(), [loadDigest]);
+
+  const useful = digest?.useful ?? [];
+  const others = digest ? items.filter((e) => !useful.some((u) => u.id === e.id)) : items;
+  // Sem triagem (IA desligada ou fora do ar), a lista aparece inteira.
+  const listed = digest === null || showOthers;
 
   return (
     <HudPanel label="E-mail" code={`${unreadCount(unread)} NÃO LIDOS`}>
@@ -485,11 +518,39 @@ export function EmailPanel() {
       ) : items.length === 0 ? (
         <p className="text-sm text-gray-500">Nada novo na caixa principal.</p>
       ) : (
-        <ul className="-my-2.5 divide-y divide-hud-cyan/[0.07]">
-          {items.map((e) => (
-            <EmailRow key={e.id} email={e} timeZone={data.timeZone} today={data.today} />
-          ))}
-        </ul>
+        <div className="space-y-3">
+          {digest === undefined && (
+            <p className="flex items-center gap-2 text-sm text-gray-500" role="status">
+              <span className="size-1.5 animate-pulse rounded-full bg-hud-cyan" aria-hidden />
+              Lendo os {items.length} mais recentes para separar os úteis
+            </p>
+          )}
+          {digest && useful.length === 0 && <p className="text-sm text-gray-600">Dos {digest.read} mais recentes, nenhum pede a sua atenção.</p>}
+          {useful.length > 0 && (
+            <ul className="-mt-3 divide-y divide-hud-cyan/[0.07]">
+              {useful.map((e) => (
+                <UsefulRow key={e.id} email={e} timeZone={data.timeZone} today={data.today} />
+              ))}
+            </ul>
+          )}
+          {digest !== null && others.length > 0 && (
+            <button
+              type="button"
+              aria-expanded={showOthers}
+              onClick={() => setShowOthers((v) => !v)}
+              className="text-sm text-gray-500 underline underline-offset-2 outline-none hover:text-hud-cyan focus-visible:ring-2 focus-visible:ring-hud-cyan/60"
+            >
+              {showOthers ? "Esconder a lista" : digest ? `Ver os outros ${others.length}` : `Ver os ${others.length} sem resumo`}
+            </button>
+          )}
+          {listed && (
+            <ul className="-mb-2.5 divide-y divide-hud-cyan/[0.07]">
+              {others.map((e) => (
+                <EmailRow key={e.id} email={e} timeZone={data.timeZone} today={data.today} />
+              ))}
+            </ul>
+          )}
+        </div>
       )}
     </HudPanel>
   );

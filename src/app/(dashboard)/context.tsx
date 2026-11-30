@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import type { EmailDigest } from "@/services/jarvis/emails";
 import type { SyncRunView } from "@/services/sync/types";
 import { syncNotionAction } from "@/actions/notion";
 import { getLatestRunAction, saveNoteAction, startSyncAction } from "./actions";
@@ -22,6 +23,9 @@ interface DashboardContextValue {
   // Notion
   isSyncingNotion: boolean;
   syncNotion: (options?: { force?: boolean; silent?: boolean }) => Promise<void>;
+  // E-mails úteis: undefined enquanto a IA lê; null se não foi possível.
+  digest: EmailDigest | null | undefined;
+  loadDigest: () => void;
   // Observações do dia
   note: string;
   setNote: (value: string) => void;
@@ -63,6 +67,21 @@ export function DashboardProvider({ data, children }: { data: DashboardData; chi
     },
     [data.notion.configured, router],
   );
+
+  // Triagem dos e-mails: refeita só quando chega algo novo.
+  const inboxKey = data.ai.enabled ? data.email.items.map((e) => e.id).join() : "";
+  const [digestState, setDigest] = useState<{ key: string; value: EmailDigest | null } | null>(null);
+  const digestRequest = useRef("");
+  const loadDigest = useCallback(() => {
+    if (!inboxKey || digestRequest.current === inboxKey) return;
+    digestRequest.current = inboxKey;
+    void fetch("/api/jarvis/emails")
+      .then((r) => (r.ok ? (r.json() as Promise<EmailDigest | null>) : null))
+      .catch(() => null)
+      .then((value) => digestRequest.current === inboxKey && setDigest({ key: inboxKey, value }));
+  }, [inboxKey]);
+  // Enquanto relê, continua mostrando a triagem anterior.
+  const digest = !inboxKey ? null : (digestState?.value ?? (digestState?.key === inboxKey ? null : undefined));
 
   const startSync = useCallback(
     async (trigger: "manual" | "auto" = "manual") => {
@@ -134,6 +153,8 @@ export function DashboardProvider({ data, children }: { data: DashboardData; chi
         allowAutoSync,
         isSyncingNotion,
         syncNotion,
+        digest,
+        loadDigest,
         note,
         setNote,
         noteSaved: note === savedNote,
