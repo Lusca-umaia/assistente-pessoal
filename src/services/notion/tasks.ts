@@ -267,6 +267,18 @@ export async function setNotionTaskDone({ token, databaseId }: NotionConfig, pag
   return { status: name, statusGroup: (done ? "done" : "todo") as StatusGroup };
 }
 
+/** Muda o dia em que a tarefa será feita ("Quando"). Null limpa a data. */
+export async function setNotionTaskDate({ token, databaseId }: NotionConfig, pageId: string, date: string | null) {
+  const schema = await notionFetch<DatabaseSchema>(token, `/databases/${databaseId}`);
+  const { scheduled } = detectMapping(schema);
+  if (!scheduled) throw new Error('A base do Notion não tem uma data do tipo "Quando" para remarcar a tarefa.');
+
+  await notionFetch(token, `/pages/${pageId}`, {
+    method: "PATCH",
+    body: { properties: { [scheduled]: { date: date === null ? null : { start: date } } } },
+  });
+}
+
 // --- Conexão pela interface ---------------------------------------------------
 
 const plain = (rich: { plain_text: string }[] | undefined) => (rich ?? []).map((t) => t.plain_text).join("").trim();

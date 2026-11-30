@@ -29,7 +29,7 @@ const GOALS: Record<Exclude<SectionId, "noticias">, string> = {
   nucleo: "Cumprimente a pessoa, diga o horário e a data e antecipe em uma frase como está o dia.",
   clima: "Conte como está o tempo agora e o que esperar do dia. Se a chance de chuva for alta, lembre do guarda-chuva.",
   mercado: "Informe as cotações, começando pelo dólar. Não interprete nem explique os movimentos.",
-  tarefas: "Apresente as tarefas, começando pelas atrasadas e pelas de prioridade alta.",
+  tarefas: "Apresente as tarefas, começando pelas atrasadas. Se houver sugestão de por onde começar, termine com ela e o motivo.",
   agenda: "Apresente os compromissos que a pessoa ainda tem hoje. Quem participa é ela, não você.",
   semana: "Dê uma visão da semana: os dias mais cheios e os prazos.",
   email: "Resuma os e-mails não lidos, dizendo quais parecem pedir atenção.",

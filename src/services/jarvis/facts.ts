@@ -1,5 +1,7 @@
 import type { DashboardData, NewsCard, PersonalTask } from "@/app/(dashboard)/types";
 import { spokenMoney } from "@/lib/speech-text";
+import { spokenUnread } from "@/lib/unread";
+import { buildDayPlan, reasonSentence } from "@/services/focus/plan";
 import { sectionOf, type StepId, topicOf } from "./steps";
 
 /**
@@ -61,7 +63,7 @@ function core(data: DashboardData, now: Date) {
     data.notion.configured && `${plural(today, "tarefa", "tarefas")} para hoje`,
     data.tasks.overdue.length > 0 && `${plural(data.tasks.overdue.length, "tarefa atrasada", "tarefas atrasadas")}`,
     data.calendar.connected && `${plural(upcoming(data, now).length, "compromisso", "compromissos")} pela frente`,
-    data.email.connected && plural(data.email.unread, "e-mail não lido", "e-mails não lidos"),
+    data.email.connected && spokenUnread(data.email.unread),
   ].filter((s): s is string => Boolean(s));
 
   return [
@@ -96,7 +98,14 @@ function markets(data: DashboardData) {
   });
 }
 
-function tasks(data: DashboardData) {
+/** Por onde começar, com o motivo. */
+function focusFact(data: DashboardData, now: Date) {
+  const { focus } = buildDayPlan(data, now);
+  if (!focus || focus.optional) return null;
+  return `Sugestão de por onde começar: ${focus.task.title}. ${reasonSentence(focus.reasons)}`;
+}
+
+function tasks(data: DashboardData, now: Date) {
   if (!data.notion.configured && data.tasks.today.length + data.tasks.overdue.length === 0) {
     return ["O Notion ainda não está conectado, então não há tarefas para mostrar.", "A conexão é feita na tela Integrações."];
   }
@@ -110,6 +119,8 @@ function tasks(data: DashboardData) {
   const urgent = [...overdue, ...open].filter((t) => /alta|high/i.test(t.priority ?? ""));
   if (urgent.length) facts.push(`Prioridade alta: ${titles(urgent)}.`);
   if (doing.length) facts.push(`Em andamento: ${titles(doing)}.`);
+  const focus = focusFact(data, now);
+  if (focus) facts.push(focus);
   return facts;
 }
 
@@ -146,7 +157,7 @@ function email(data: DashboardData) {
   if (error) return ["Não foi possível ler o Gmail agora.", error];
   if (items.length === 0) return ["Não há e-mails novos na caixa principal."];
   return [
-    `${plural(unread, "e-mail não lido", "e-mails não lidos")} na caixa principal.`,
+    `Há ${spokenUnread(unread)} na caixa principal.`,
     ...items.slice(0, 5).map((e) => `De ${e.from}: ${e.subject}${e.important ? " (marcado como importante)" : ""}.`),
   ];
 }
@@ -169,7 +180,7 @@ export function factsFor(step: StepId, data: DashboardData, now = new Date()): s
     case "mercado":
       return markets(data);
     case "tarefas":
-      return tasks(data);
+      return tasks(data, now);
     case "agenda":
       return agenda(data, now);
     case "semana":

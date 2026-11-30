@@ -1,13 +1,14 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { day, isDateKey, today } from "@/lib/date";
 import { parseNotionId } from "@/lib/notion-id";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/session";
 import { setEnabled } from "@/services/integrations/settings";
 import { getNotionConfig, notionFetch } from "@/services/notion/client";
 import { syncNotionTasks } from "@/services/notion/sync";
-import { describeNotionDatabase, listNotionDatabases, setNotionTaskDone } from "@/services/notion/tasks";
+import { describeNotionDatabase, listNotionDatabases, setNotionTaskDate, setNotionTaskDone } from "@/services/notion/tasks";
 
 type Result<T> = { ok: true; data: T } | { ok: false; error: string };
 
@@ -45,6 +46,36 @@ export async function setNotionTaskDoneAction(taskId: number, done: boolean) {
   const status = await setNotionTaskDone(config, task.notionPageId, done);
   await prisma.notionTask.update({ where: { id: task.id }, data: status });
   revalidatePath("/");
+}
+
+/** Muda a data no Notion e no banco local. Devolve a anterior, para desfazer. */
+async function moveTask(taskId: number, date: string | null): Promise<Result<{ previous: string | null }>> {
+  const user = await requireUser();
+  try {
+    const [task, config] = await Promise.all([
+      prisma.notionTask.findFirst({ where: { id: taskId, userId: user.id } }),
+      getNotionConfig(user.id),
+    ]);
+    if (!task || !config) return { ok: false, error: "Tarefa não encontrada." };
+
+    await setNotionTaskDate(config, task.notionPageId, date);
+    await prisma.notionTask.update({ where: { id: task.id }, data: { scheduledDate: date } });
+    revalidatePath("/");
+    return { ok: true, data: { previous: task.scheduledDate } };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+/** Adia para amanhã no Notion. */
+export async function postponeTaskAction(taskId: number) {
+  return moveTask(taskId, day(today()).add(1, "day").format("YYYY-MM-DD"));
+}
+
+/** Volta a tarefa para a data que tinha antes de adiar. */
+export async function restoreTaskDateAction(taskId: number, date: string | null) {
+  if (date !== null && !isDateKey(date)) return { ok: false as const, error: "Data inválida." };
+  return moveTask(taskId, date);
 }
 
 /** Lista as bases que a integração enxerga, para escolher na tela. */
