@@ -26,6 +26,8 @@ export const env = {
     contextSize: Number(process.env.AI_CONTEXT_SIZE ?? 16384),
     maxChunkChars: Number(process.env.AI_MAX_CHUNK_CHARS ?? 30000),
     timeoutMs: Number(process.env.AI_TIMEOUT_MS ?? 10 * 60 * 1000),
+    /** Liga o Ollama deste computador quando ele estiver desligado. */
+    autoStart: process.env.OLLAMA_AUTOSTART !== "0",
   },
 
   notion: {

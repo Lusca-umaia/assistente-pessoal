@@ -1,6 +1,7 @@
 import axios from "axios";
 import { z } from "zod";
 import { env } from "@/lib/env";
+import { ensureOllama } from "./ollama";
 import type { ChatMessage } from "./types";
 
 /**
@@ -64,14 +65,18 @@ function buildRequest(messages: ChatMessage[], { temperature = 0.2, maxTokens, j
 
 const offline = () => new Error(`IA indisponível em ${env.ai.baseUrl}. O Ollama está rodando?`);
 
-async function callModel(messages: ChatMessage[], options: ModelOptions = {}): Promise<string> {
+async function callModel(messages: ChatMessage[], options: ModelOptions = {}, canStart = true): Promise<string> {
   const { path, body } = buildRequest(messages, options);
   try {
     const { data } = await http.post(path, body);
     return String(data?.message?.content ?? data?.choices?.[0]?.message?.content ?? "");
   } catch (error) {
     if (axios.isAxiosError(error)) {
-      if (error.code === "ECONNREFUSED") throw offline();
+      if (error.code === "ECONNREFUSED") {
+        // Desligado: liga o Ollama e tenta de novo, uma vez.
+        if (canStart && (await ensureOllama())) return callModel(messages, options, false);
+        throw offline();
+      }
       const detail = error.response?.data?.error;
       throw new Error(`Erro na IA: ${typeof detail === "string" ? detail : (detail?.message ?? error.message)}`);
     }
@@ -91,13 +96,20 @@ export async function* streamText(
 ): AsyncGenerator<string> {
   const { path, body } = buildRequest(messages, { ...options, stream: true });
 
-  let response: Response;
-  try {
-    response = await fetch(new URL(path, env.ai.baseUrl), {
+  const request = () =>
+    fetch(new URL(path, env.ai.baseUrl), {
       method: "POST",
       headers: { "Content-Type": "application/json", ...headers },
       body: JSON.stringify(body),
       signal: options.signal,
+    });
+
+  let response: Response;
+  try {
+    response = await request().catch(async (error) => {
+      const refused = error instanceof TypeError && !options.signal?.aborted;
+      if (refused && (await ensureOllama())) return request();
+      throw error;
     });
   } catch (error) {
     if (options.signal?.aborted) return;
