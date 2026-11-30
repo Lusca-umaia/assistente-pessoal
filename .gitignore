@@ -48,3 +48,6 @@ next-env.d.ts
 
 # client gerado pelo Prisma (npm run db:generate)
 /src/generated/
+
+# voz local do Jarvis (npm run voice:install)
+/.voice/

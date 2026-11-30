@@ -9,6 +9,7 @@
     "lint": "eslint",
     "models": "tsx scripts/models.ts",
     "sync": "tsx scripts/sync.ts",
+    "voice:install": "tsx scripts/voice.ts",
     "db:migrate": "prisma migrate dev",
     "db:generate": "prisma generate",
     "db:studio": "prisma studio",
