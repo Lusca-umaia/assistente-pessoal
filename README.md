@@ -30,6 +30,11 @@ anteriores se reposicionam. Visual em preto AMOLED.
   onde parou. O Jarvis responde com os dados do seu dia, a matéria da notícia, o Google
   Notícias, a Wikipédia e os seus e-mails, e mostra as fontes. O reconhecimento de fala é
   do navegador (Chrome e Edge) e processa o áudio na nuvem deles.
+- **Comandos por voz ou texto:** "conclui essa", "conclui o relatório", "adia para sexta",
+  "troca de tarefa", "desfaz", "mostra as notícias", "fecha", "abre o planejar", "sincroniza",
+  "repete a apresentação" e, durante ela, "pula", "para" e "continua". São reconhecidos por
+  regra (`src/services/jarvis/commands.ts`), sem IA; o que não é comando vira pergunta. Se o
+  nome servir para mais de uma tarefa, o Jarvis pergunta qual delas antes de mudar algo.
 - **Gmail (opcional, somente leitura):** ative a Gmail API no mesmo projeto do Google Cloud
   e conecte em **Integrações**. Na tela de consentimento em modo de teste, seu e-mail
   precisa estar em *Usuários de teste*.
@@ -96,7 +101,7 @@ src/
   services/google/             Calendar, Drive, Gmail e OAuth
   services/focus/              foco agora e encaixe das tarefas no dia
   services/integrations/       o que está ligado e a situação de cada conexão
-  services/jarvis/             roteiro falado, chat e buscas
+  services/jarvis/             roteiro falado, chat, comandos e buscas
   services/news/               notícias por tema (RSS)
   services/dashboard/          dados da central (página, roteiro e chat)
   services/ai/                 chamada ao modelo, prompts e schemas da resposta
