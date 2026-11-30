@@ -54,7 +54,8 @@ Next.js 16 · TypeScript · Tailwind CSS 4 · shadcn/ui · Prisma + SQLite · da
 1. `npm install` (já gera o client do Prisma)
 2. Copie `.env.example` para `.env.local` e preencha.
 3. `npm run db:migrate` para criar o banco em `.data/assistente.db`.
-4. Ollama rodando com o modelo do `AI_MODEL` (`npm run models` ajuda a instalar).
+4. Ollama instalado com o modelo do `AI_MODEL` (`npm run models` ajuda a instalar). Se
+   estiver desligado, o app o liga sozinho (`OLLAMA_AUTOSTART=0` desativa).
 5. `npm run dev` e acesse http://localhost:3000.
 
 No primeiro acesso você faz o **pré-cadastro** (nome, apelidos, cargo, time,
