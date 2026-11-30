@@ -18,7 +18,7 @@ function List({ title, items }: { title: string; items: string[] }) {
 export function SuggestionContent({ suggestion }: { suggestion: DailySuggestion }) {
   return (
     <div className="space-y-6">
-      <blockquote className="rounded-xl border-l-4 border-xor-lime bg-xor-lime/10 p-4 text-[15px] leading-7 text-gray-800">
+      <blockquote className="rounded-sm border-l-2 border-xor-lime bg-xor-lime/[0.06] p-4 text-[15px] leading-7 text-gray-800">
         {suggestion.overview}
       </blockquote>
 
@@ -28,7 +28,7 @@ export function SuggestionContent({ suggestion }: { suggestion: DailySuggestion 
           <ol className="mt-3 space-y-3">
             {suggestion.priorities.map((p, i) => (
               <li key={i} className="flex gap-3">
-                <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-xor-lime text-xs font-bold text-xor-navy">
+                <span className="flex size-6 shrink-0 items-center justify-center rounded-sm bg-xor-lime text-xs font-bold text-black">
                   {i + 1}
                 </span>
                 <div className="text-sm">

@@ -17,9 +17,9 @@ const badgeVariants = cva(
           "border-border text-foreground [a&]:hover:bg-accent [a&]:hover:text-accent-foreground",
         ghost: "[a&]:hover:bg-accent [a&]:hover:text-accent-foreground",
         link: "text-primary underline-offset-4 [a&]:hover:underline",
-        // Acento do XOR: verde-limão com texto azul-marinho.
-        lime: "rounded-md bg-xor-lime font-semibold text-xor-navy",
-        warning: "rounded-md bg-amber-50 text-amber-700 ring-1 ring-amber-200 ring-inset",
+        // Acento: dourado com texto preto.
+        lime: "rounded-md bg-xor-lime font-semibold text-black",
+        warning: "rounded-md bg-hud-gold/10 text-hud-gold ring-1 ring-hud-gold/30 ring-inset",
       },
     },
     defaultVariants: {

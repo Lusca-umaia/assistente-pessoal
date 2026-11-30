@@ -10,6 +10,7 @@ import {
   LogOutIcon,
   PanelLeftCloseIcon,
   PanelLeftOpenIcon,
+  PlugIcon,
   UserRoundIcon,
 } from "lucide-react";
 import { logout } from "@/actions/auth";
@@ -25,8 +26,9 @@ import { cn } from "@/lib/utils";
 import { LogoMark } from "./logo";
 
 const ITEMS = [
-  { href: "/", label: "Hoje", icon: HouseIcon },
+  { href: "/", label: "Central", icon: HouseIcon },
   { href: "/reunioes", label: "Histórico", icon: HistoryIcon },
+  { href: "/integracoes", label: "Integrações", icon: PlugIcon },
 ];
 
 const STORAGE_KEY = "assistente:sidebar:recolhida";
@@ -71,7 +73,7 @@ function UserAvatar({ user, className }: { user: UserInfo; className?: string })
   return (
     <Avatar className={cn("size-8", className)}>
       {user.picture && <AvatarImage src={user.picture} alt="" referrerPolicy="no-referrer" />}
-      <AvatarFallback className="bg-xor-navy text-xs font-semibold text-white">
+      <AvatarFallback className="bg-xor-navy text-xs font-semibold text-black">
         {user.name.slice(0, 2).toUpperCase()}
       </AvatarFallback>
     </Avatar>
@@ -121,7 +123,7 @@ export function Sidebar({ user }: { user: UserInfo }) {
       <nav
         aria-label="Menu principal"
         className={cn(
-          "sticky top-0 flex h-screen shrink-0 flex-col border-r border-gray-100 bg-white transition-[width] duration-200 max-lg:hidden",
+          "sticky top-0 flex h-screen shrink-0 flex-col border-r border-border bg-black transition-[width] duration-200 max-lg:hidden",
           collapsed ? "w-17" : "w-64",
         )}
       >
@@ -153,7 +155,7 @@ export function Sidebar({ user }: { user: UserInfo }) {
             </button>
           )}
           {!collapsed && (
-            <p className="px-2.5 pb-1 text-[11px] font-semibold tracking-wide text-gray-400 uppercase">Reuniões</p>
+            <p className="px-2.5 pb-1 text-[11px] font-semibold tracking-wide text-gray-400 uppercase">Jarvis</p>
           )}
           {ITEMS.map(({ href, label, icon: Icon }) => {
             const active = isActive(pathname, href);
@@ -166,7 +168,7 @@ export function Sidebar({ user }: { user: UserInfo }) {
                 className={cn(
                   "relative flex h-9 items-center gap-2.5 rounded-lg text-sm font-medium transition-colors",
                   collapsed ? "justify-center" : "px-2.5",
-                  active ? "bg-xor-navy/5 text-xor-navy" : "text-gray-600 hover:bg-gray-50 hover:text-gray-900",
+                  active ? "bg-xor-navy/10 text-xor-navy" : "text-gray-600 hover:bg-gray-100 hover:text-gray-900",
                 )}
               >
                 {active && (
@@ -179,7 +181,7 @@ export function Sidebar({ user }: { user: UserInfo }) {
           })}
         </div>
 
-        <div className="shrink-0 border-t border-gray-100 p-3">
+        <div className="shrink-0 border-t border-border p-3">
           <DropdownMenu>
             <DropdownMenuTrigger
               title={collapsed ? user.name : undefined}
@@ -207,7 +209,7 @@ export function Sidebar({ user }: { user: UserInfo }) {
       </nav>
 
       {/* Celular */}
-      <header className="sticky top-0 z-30 flex h-14 items-center gap-4 border-b border-gray-100 bg-white px-4 lg:hidden">
+      <header className="sticky top-0 z-30 flex h-14 items-center gap-4 border-b border-border bg-black/90 px-4 backdrop-blur lg:hidden">
         <Link href="/" aria-label="Tela inicial">
           <LogoMark />
         </Link>
@@ -218,7 +220,7 @@ export function Sidebar({ user }: { user: UserInfo }) {
               href={href}
               className={cn(
                 "rounded-lg px-3 py-1.5 text-sm font-medium",
-                isActive(pathname, href) ? "bg-xor-navy/5 text-xor-navy" : "text-gray-600",
+                isActive(pathname, href) ? "bg-xor-navy/10 text-xor-navy" : "text-gray-600",
               )}
             >
               {label}

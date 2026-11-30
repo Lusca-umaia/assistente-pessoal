@@ -13,10 +13,10 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
     <Card className="w-full max-w-md">
       <CardContent className="space-y-6 py-4">
         <div className="space-y-2 text-center">
-          <h1 className="text-2xl font-bold tracking-tight">Entre na sua conta</h1>
+          <h1 className="hud-glow font-display text-2xl font-semibold tracking-[0.4em] text-hud-cyan">J.A.R.V.I.S.</h1>
           <p className="text-sm text-muted-foreground">
-            Conecte sua conta Google para ver a agenda, as transcrições e os resumos gerados pela
-            IA local.
+            Conecte sua conta Google para ver a agenda, as reuniões e as tarefas do dia na sua
+            central pessoal.
           </p>
         </div>
 

@@ -100,7 +100,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
                       className={cn(
                         "relative flex items-center justify-between rounded-lg px-2.5 py-1.5 text-sm font-medium",
                         d.date === date
-                          ? "bg-xor-navy/5 text-xor-navy"
+                          ? "bg-xor-navy/10 text-xor-navy"
                           : "text-gray-600 hover:bg-gray-50 hover:text-gray-900",
                       )}
                     >

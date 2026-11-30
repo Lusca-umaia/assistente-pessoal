@@ -1,7 +1,7 @@
 import { Sidebar } from "@/components/sidebar";
 import { requireOnboardedUser } from "@/lib/session";
 
-/** Estrutura das páginas logadas: menu lateral + conteúdo. */
+/** Estrutura das páginas logadas: menu lateral + conteúdo sobre o fundo do HUD. */
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const user = await requireOnboardedUser();
 
@@ -14,8 +14,8 @@ export default async function DashboardLayout({ children }: { children: React.Re
           picture: user.picture,
         }}
       />
-      <main className="min-w-0 flex-1">
-        <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">{children}</div>
+      <main className="hud-backdrop min-w-0 flex-1">
+        <div className="mx-auto max-w-[1480px] px-4 py-6 sm:px-6 lg:px-8">{children}</div>
       </main>
     </div>
   );
