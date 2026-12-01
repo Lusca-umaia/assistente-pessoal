@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { DashboardData, PersonalTask } from "@/app/(dashboard)/types";
+import type { DashboardData, PersonalTask } from "@/services/dashboard/types";
 import type { User } from "@/generated/prisma/client";
 import { day, today as getToday } from "@/lib/date";
 import { prisma } from "@/lib/prisma";

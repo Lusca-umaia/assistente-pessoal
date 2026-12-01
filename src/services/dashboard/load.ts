@@ -1,4 +1,4 @@
-import type { AreaSummary, DashboardData, NewsCard, PersonalTask, WeekDay } from "@/app/(dashboard)/types";
+import type { AreaSummary, DashboardData, NewsCard, PersonalTask, WeekDay } from "./types";
 import type { NotionTask, Task, User } from "@/generated/prisma/client";
 import { findConflicts } from "@/lib/agenda";
 import { day, formatDayLong, toDateKey, today as getToday } from "@/lib/date";

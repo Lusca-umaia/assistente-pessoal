@@ -1,4 +1,4 @@
-import type { DashboardData, PersonalTask } from "@/app/(dashboard)/types";
+import type { DashboardData, PersonalTask } from "@/services/dashboard/types";
 import { joinList, plural, spokenMoney } from "@/lib/speech-text";
 import { spokenUnread } from "@/lib/unread";
 import { buildDayPlan, clockLabel, durationLabel, minutesOfDay, reasonSentence } from "@/services/focus/plan";

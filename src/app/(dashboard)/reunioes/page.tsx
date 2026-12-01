@@ -2,7 +2,7 @@ import Link from "next/link";
 import { CalendarDaysIcon, CalendarSearchIcon, SparklesIcon, UsersIcon } from "lucide-react";
 import { CardHeading } from "@/components/card-heading";
 import { EmptyState } from "@/components/empty-state";
-import { MeetingCard } from "@/components/meeting-card";
+import { MeetingCard } from "@/features/meetings/meeting-card";
 import { PageHeader } from "@/components/page-header";
 import { SuggestionContent } from "@/components/suggestion-content";
 import { Button } from "@/components/ui/button";

@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import type { DashboardData, NewsCard } from "@/app/(dashboard)/types";
+import type { DashboardData, NewsCard } from "@/services/dashboard/types";
 import type { User } from "@/generated/prisma/client";
 import { memo, peek, put } from "@/lib/memo";
 import { inventedNumbers, splitSentences } from "@/lib/speech-text";

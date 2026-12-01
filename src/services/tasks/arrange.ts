@@ -1,4 +1,4 @@
-import type { DashboardData, PersonalTask, WeekDay } from "@/app/(dashboard)/types";
+import type { DashboardData, PersonalTask, WeekDay } from "@/services/dashboard/types";
 import { joinList } from "@/lib/speech-text";
 import type { UpcomingEvent } from "@/services/focus/closing";
 import { estimate, rankTasks } from "@/services/focus/plan";

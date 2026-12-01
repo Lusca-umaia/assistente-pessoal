@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeftIcon, FileTextIcon } from "lucide-react";
 import { CardHeading } from "@/components/card-heading";
-import { MeetingCard } from "@/components/meeting-card";
+import { MeetingCard } from "@/features/meetings/meeting-card";
 import { Card, CardContent } from "@/components/ui/card";
 import { formatDayShort } from "@/lib/date";
 import { meetingInclude, toMeetingView } from "@/lib/meetings";

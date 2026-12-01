@@ -1,4 +1,4 @@
-import type { DashboardData, PersonalTask } from "@/app/(dashboard)/types";
+import type { DashboardData, PersonalTask } from "@/services/dashboard/types";
 
 /**
  * Decide por onde começar e encaixa as tarefas nos horários livres.

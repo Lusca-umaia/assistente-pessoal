@@ -1,9 +1,9 @@
 import Link from "next/link";
 import { Card, CardContent } from "@/components/ui/card";
 import { requireUser } from "@/lib/session";
-import { ProfileFormProvider } from "./context";
-import { ProfileForm } from "./profile-form";
-import type { ProfileValues } from "./types";
+import { ProfileFormProvider } from "@/features/settings/profile/context";
+import { ProfileForm } from "@/features/settings/profile/profile-form";
+import type { ProfileValues } from "@/features/settings/profile/types";
 
 /** Pré-cadastro no primeiro acesso; depois, edição do perfil. */
 export default async function CadastroPage() {

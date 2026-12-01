@@ -1,4 +1,4 @@
-import type { DashboardData, NewsTopic } from "@/app/(dashboard)/types";
+import type { DashboardData, NewsTopic } from "@/services/dashboard/types";
 import { NEWS_TOPICS } from "@/services/news/topics";
 
 /** Seções da apresentação, na ordem em que o Jarvis fala. */

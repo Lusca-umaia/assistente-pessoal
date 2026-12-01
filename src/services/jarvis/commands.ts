@@ -1,4 +1,4 @@
-import type { PersonalTask } from "@/app/(dashboard)/types";
+import type { PersonalTask } from "@/services/dashboard/types";
 import type { ArrangeScope } from "@/services/tasks/arrange";
 
 /**

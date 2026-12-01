@@ -1,4 +1,4 @@
-import type { DashboardData, NewsCard, NewsTopic, PersonalTask } from "@/app/(dashboard)/types";
+import type { DashboardData, NewsCard, NewsTopic, PersonalTask } from "@/services/dashboard/types";
 import { joinList, spokenMoney } from "@/lib/speech-text";
 import { buildDayPlan, durationLabel, reasonSentence } from "@/services/focus/plan";
 import { newsFor } from "./facts";

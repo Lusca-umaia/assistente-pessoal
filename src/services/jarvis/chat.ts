@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { DashboardData } from "@/app/(dashboard)/types";
+import type { DashboardData } from "@/services/dashboard/types";
 import type { User } from "@/generated/prisma/client";
 import { withTimeout } from "@/lib/memo";
 import { generateJson, streamText } from "@/services/ai/llm";

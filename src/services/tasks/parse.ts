@@ -1,4 +1,4 @@
-import type { PersonalTask } from "@/app/(dashboard)/types";
+import type { PersonalTask } from "@/services/dashboard/types";
 import { DATE_SOURCE, parseDate } from "./dates";
 import { MAX_TITLE, type TaskFields, type TaskOptions } from "./proposal";
 

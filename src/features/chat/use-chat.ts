@@ -1,0 +1,167 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { SentenceBuffer, splitSentences } from "@/lib/speech-text";
+import type { ChatEvent, ChatSource } from "@/services/jarvis/chat";
+import type { Proposal } from "@/services/tasks/proposal";
+import type { Voice } from "@/features/voice/use-voice";
+
+export interface ChatMessageView {
+  id: number;
+  role: "user" | "assistant";
+  content: string;
+  sources: ChatSource[];
+  error?: boolean;
+  /** Traz conteúdo de e-mail. */
+  private?: boolean;
+}
+
+/** Cada modelo usa até onde dá conta. */
+const MAX_TURNS = 24;
+
+/** Fila em que as frases entram conforme são escritas e saem conforme são faladas. */
+class SentenceQueue implements AsyncIterable<string> {
+  private items: string[] = [];
+  private closed = false;
+  private wake: (() => void) | null = null;
+
+  push(items: string[]) {
+    this.items.push(...items);
+    this.wake?.();
+  }
+
+  close() {
+    this.closed = true;
+    this.wake?.();
+  }
+
+  async *[Symbol.asyncIterator]() {
+    while (true) {
+      const next = this.items.shift();
+      if (next !== undefined) yield next;
+      else if (this.closed) return;
+      else await new Promise<void>((resolve) => (this.wake = resolve));
+    }
+  }
+}
+
+/** Conversa com o Jarvis: a resposta aparece e é falada enquanto é escrita. */
+export function useChat({ voice, silent, onProposal }: { voice: Voice; silent: boolean; onProposal: (proposal: Proposal) => void }) {
+  const [messages, setMessages] = useState<ChatMessageView[]>([]);
+  const [status, setStatus] = useState<string | null>(null);
+  const abort = useRef<AbortController | null>(null);
+  const history = useRef<ChatMessageView[]>([]);
+  const counter = useRef(0);
+
+  const update = useCallback((change: (list: ChatMessageView[]) => ChatMessageView[]) => {
+    history.current = change(history.current);
+    setMessages(history.current);
+  }, []);
+
+  const stop = useCallback(() => {
+    abort.current?.abort();
+    abort.current = null;
+    setStatus(null);
+    voice.stop();
+  }, [voice]);
+
+  /** Pergunta e fala a resposta. Devolve true se foi até o fim. */
+  const ask = useCallback(
+    async (question: string) => {
+      stop();
+      const controller = new AbortController();
+      abort.current = controller;
+      const { signal } = controller;
+
+      const answerId = ++counter.current;
+      update((list) => [
+        ...list,
+        { id: ++counter.current, role: "user", content: question, sources: [] },
+        { id: answerId, role: "assistant", content: "", sources: [] },
+      ]);
+      const patch = (change: (m: ChatMessageView) => ChatMessageView) =>
+        update((list) => list.map((m) => (m.id === answerId ? change(m) : m)));
+
+      setStatus("Entendendo a pergunta");
+      const sentences = new SentenceBuffer();
+      const queue = new SentenceQueue();
+      const speech = silent ? Promise.resolve(true) : voice.say(queue);
+
+      const onEvent = (event: ChatEvent) => {
+        if (event.type === "status") setStatus(event.text);
+        else if (event.type === "sources") patch((m) => ({ ...m, sources: event.items }));
+        else if (event.type === "proposal") onProposal(event.proposal);
+        else if (event.type === "private") patch((m) => ({ ...m, private: true }));
+        else if (event.type === "delta") {
+          setStatus(null);
+          patch((m) => ({ ...m, content: m.content + event.text }));
+          queue.push(sentences.push(event.text));
+        } else throw new Error(event.text);
+      };
+
+      try {
+        const turns = history.current
+          .filter((m) => m.content && !m.error)
+          .slice(-MAX_TURNS)
+          .map(({ role, content, private: isPrivate }) => ({ role, content, private: isPrivate }));
+        const response = await fetch("/api/jarvis/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ messages: turns }),
+          signal,
+        });
+        if (!response.ok || !response.body) throw new Error(await response.text());
+
+        const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+        let pending = "";
+        for (let part = await reader.read(); !part.done; part = await reader.read()) {
+          pending += part.value;
+          const lines = pending.split("\n");
+          pending = lines.pop() ?? "";
+          for (const line of lines) if (line) onEvent(JSON.parse(line) as ChatEvent);
+        }
+        queue.push(sentences.flush());
+      } catch (error) {
+        if (signal.aborted) return false;
+        const text = error instanceof Error ? error.message : "Não foi possível responder.";
+        patch((m) => ({ ...m, content: text, error: true }));
+        queue.push([text]);
+      } finally {
+        queue.close();
+        if (!signal.aborted) setStatus(null);
+      }
+
+      const completed = await speech;
+      return completed && !signal.aborted;
+    },
+    [onProposal, silent, stop, update, voice],
+  );
+
+  /** Resposta pronta (de um comando): mostra e fala, sem passar pela IA. */
+  const answer = useCallback(
+    async (question: string, text: string) => {
+      stop();
+      const controller = new AbortController();
+      abort.current = controller;
+      update((list) => [
+        ...list,
+        { id: ++counter.current, role: "user", content: question, sources: [] },
+        { id: ++counter.current, role: "assistant", content: text, sources: [] },
+      ]);
+      const completed = silent || (await voice.say(splitSentences(text)));
+      return completed && !controller.signal.aborted;
+    },
+    [silent, stop, update, voice],
+  );
+
+  const clear = useCallback(() => {
+    stop();
+    update(() => []);
+  }, [stop, update]);
+
+  useEffect(() => () => abort.current?.abort(), []);
+
+  return { messages, status, ask, answer, stop, clear };
+}
+
+export type Chat = ReturnType<typeof useChat>;
