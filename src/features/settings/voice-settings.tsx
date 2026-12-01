@@ -6,11 +6,13 @@ import { setTreatmentAction } from "@/actions/day";
 import { Choice, Field, Select, Toggle } from "@/components/form";
 import { Section } from "@/components/section";
 import { DIRECT_KEY } from "@/features/chat/use-commands";
-import { HANDS_FREE_KEY, useListenSupport } from "@/features/voice/use-listen";
+import { VOICE_FX } from "@/features/voice/audio";
+import { HANDS_FREE_KEY, useListener } from "@/features/voice/use-listen";
 import { useVoice, type VoiceEngine } from "@/features/voice/use-voice";
 import { useStored } from "@/lib/hooks";
 import type { Treatment } from "@/services/integrations/settings";
 import { useConnection } from "./use-connection";
+import { ListenerField } from "./listener-field";
 import { VoiceList } from "./voice-list";
 
 const COMMANDS: [string, string][] = [
@@ -56,14 +58,17 @@ interface Props {
   /** Voz local escolhida, se há alguma instalada. */
   model: string | null;
   treatment: Treatment;
+  /** O reconhecimento de fala deste computador está instalado. */
+  listener: boolean;
   /** O Gemini está escolhido e com chave. */
   gemini: boolean;
 }
 
-export function VoiceSettings({ enabled, model, treatment, gemini }: Props) {
+export function VoiceSettings({ enabled, model, treatment, listener, gemini }: Props) {
   const voice = useVoice({ piperAvailable: enabled && model !== null, model });
   const connection = useConnection("voz", "Voz local");
-  const canListen = useListenSupport();
+  const listening = useListener(listener);
+  const canListen = listening.supported;
   const [handsFree, setHandsFree] = useStored(HANDS_FREE_KEY, "0");
   const [direct, setDirect] = useStored(DIRECT_KEY, "0");
   const [wanted, setWanted] = useState<VoiceEngine | null>(null);
@@ -96,7 +101,26 @@ export function VoiceSettings({ enabled, model, treatment, gemini }: Props) {
           {engine === "piper" ? (
             <>
               <VoiceList gemini={gemini} />
-              <Toggle label="Efeito metálico" hint="Um leve tratamento no som, só nas vozes deste computador." checked={voice.fx} onChange={(on) => voice.setFx(on ? "1" : "0")} />
+              <div className="grid max-w-xl gap-6 sm:grid-cols-2">
+                <Field label="Tratamento do som" hint="Estúdio deixa a voz menos abafada.">
+                  <Select value={voice.fx} onChange={(e) => voice.setFx(e.target.value)}>
+                    {Object.entries(VOICE_FX).map(([id, name]) => (
+                      <option key={id} value={id}>
+                        {name}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+                <Field label="Ritmo" hint="Só nas vozes do Kokoro.">
+                  <Select value={voice.speed} onChange={(e) => voice.setSpeed(e.target.value)}>
+                    <option value="0.9">Bem calmo</option>
+                    <option value="0.95">Calmo</option>
+                    <option value="1">Normal</option>
+                    <option value="1.05">Ágil</option>
+                    <option value="1.1">Bem ágil</option>
+                  </Select>
+                </Field>
+              </div>
             </>
           ) : (
             <Field label="Timbre" className="max-w-sm">
@@ -115,12 +139,15 @@ export function VoiceSettings({ enabled, model, treatment, gemini }: Props) {
       <Section title="Conversa">
         <div className="space-y-6 pt-1">
           <TreatmentField initial={treatment} />
+          <ListenerField local={listening.local} onChoose={listening.choose} />
           <Toggle
             label="Responder quando eu disser “Jarvis”"
             hint={
-              canListen
-                ? "O microfone fica aberto. O reconhecimento é do navegador: no Chrome e no Edge, o áudio é processado na nuvem deles."
-                : "Este navegador não reconhece fala. Use o Chrome ou o Edge."
+              !canListen
+                ? "Este navegador não reconhece fala. Use o Chrome ou o Edge."
+                : listening.local
+                  ? "O microfone fica aberto, e o áudio não sai deste computador."
+                  : "O microfone fica aberto. No Chrome e no Edge, o áudio é processado na nuvem deles."
             }
             checked={canListen && handsFree === "1"}
             disabled={!canListen}

@@ -1,4 +1,4 @@
-/** Áudio do Jarvis: timbre da voz, medidor de nível e sons de interface, tudo sintetizado na hora. */
+/** Áudio do Jarvis: tratamento da voz, medidor de nível e sons de interface, tudo sintetizado na hora. */
 
 /**
  * Cadeia que dá o timbre de "IA" à voz local: corta graves, realça presença,
@@ -34,6 +34,33 @@ function createVoiceFx(ctx: AudioContext) {
   return { input, output };
 }
 
+/** Acabamento de estúdio: tira o abafado, firma o volume e dá um pouco de ambiente. */
+function createVoiceStudio(ctx: AudioContext) {
+  const input = new BiquadFilterNode(ctx, { type: "highpass", frequency: 75 });
+  const output = ctx.createGain();
+  const body = new BiquadFilterNode(ctx, { type: "peaking", frequency: 320, Q: 0.9, gain: -2.5 });
+  const presence = new BiquadFilterNode(ctx, { type: "peaking", frequency: 3400, Q: 0.8, gain: 2.5 });
+  const air = new BiquadFilterNode(ctx, { type: "highshelf", frequency: 8000, gain: 2.5 });
+  const compressor = new DynamicsCompressorNode(ctx, { threshold: -24, ratio: 3, attack: 0.005, release: 0.15, knee: 8 });
+  input.connect(body).connect(presence).connect(air).connect(compressor).connect(output);
+
+  const response = ctx.createBuffer(2, Math.ceil(ctx.sampleRate * 0.35), ctx.sampleRate);
+  for (let side = 0; side < response.numberOfChannels; side++) {
+    const channel = response.getChannelData(side);
+    for (let i = 0; i < channel.length; i++) channel[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ctx.sampleRate * 0.06));
+  }
+  compressor.connect(new ConvolverNode(ctx, { buffer: response })).connect(new GainNode(ctx, { gain: 0.1 })).connect(output);
+
+  return { input, output };
+}
+
+/** Tratamento do som nas vozes deste computador. */
+export const VOICE_FX = { "0": "Nenhum", "2": "Estúdio", "1": "Metálico" } as const;
+export type VoiceFx = keyof typeof VOICE_FX;
+export const FX_KEY = "jarvis:efeito";
+export const DEFAULT_FX: VoiceFx = "1";
+export const isVoiceFx = (value: string): value is VoiceFx => Object.hasOwn(VOICE_FX, value);
+
 export type SoundName = "reveal" | "detail" | "listen" | "sent" | "done";
 
 /** Escala pentatônica: qualquer sequência de seções soa afinada. */
@@ -41,10 +68,8 @@ const SCALE = [523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.66, 1318.51];
 
 export class JarvisAudio {
   readonly ctx = new AudioContext();
-  /** Entrada da voz com timbre de IA. */
-  readonly voiceFx: AudioNode;
-  /** Entrada da voz sem efeito. */
-  readonly voiceDry: AudioNode;
+  /** Entrada da voz, por tratamento. */
+  private readonly voices: Record<VoiceFx, AudioNode>;
   private readonly sfx: GainNode;
   private readonly analyser: AnalyserNode;
   private readonly samples: Uint8Array<ArrayBuffer>;
@@ -55,14 +80,18 @@ export class JarvisAudio {
     this.samples = new Uint8Array(this.analyser.fftSize);
     this.analyser.connect(ctx.destination);
 
-    const fx = createVoiceFx(ctx);
-    fx.output.connect(this.analyser);
-    this.voiceFx = fx.input;
-    this.voiceDry = new GainNode(ctx);
-    this.voiceDry.connect(this.analyser);
+    const metal = createVoiceFx(ctx);
+    const studio = createVoiceStudio(ctx);
+    const plain = new GainNode(ctx);
+    for (const output of [metal.output, studio.output, plain]) output.connect(this.analyser);
+    this.voices = { "0": plain, "1": metal.input, "2": studio.input };
 
     this.sfx = new GainNode(ctx, { gain: 0.5 });
     this.sfx.connect(ctx.destination);
+  }
+
+  voice(fx: string) {
+    return this.voices[isVoiceFx(fx) ? fx : DEFAULT_FX];
   }
 
   /** Volume atual da voz, de 0 a 1. */

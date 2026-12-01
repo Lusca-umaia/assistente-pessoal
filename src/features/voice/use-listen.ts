@@ -2,29 +2,13 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useStored } from "@/lib/hooks";
+import { canRecord, LocalRecognition, type Recognition } from "./local-recognition";
 
-// O TypeScript não traz os tipos do reconhecimento de fala; só o que usamos.
-interface RecognitionResult {
-  readonly isFinal: boolean;
-  readonly 0: { readonly transcript: string };
-}
-interface RecognitionEvent extends Event {
-  readonly resultIndex: number;
-  readonly results: ArrayLike<RecognitionResult>;
-}
-interface Recognition {
-  lang: string;
-  continuous: boolean;
-  interimResults: boolean;
-  onresult: ((event: RecognitionEvent) => void) | null;
-  onerror: ((event: Event & { error: string }) => void) | null;
-  onend: (() => void) | null;
-  start(): void;
-  abort(): void;
-}
 type RecognitionClass = new () => Recognition;
 
-function recognitionClass(): RecognitionClass | null {
+/** `local`: o reconhecimento deste computador, em vez do navegador. */
+function recognitionClass(local: boolean): RecognitionClass | null {
+  if (local) return canRecord() ? LocalRecognition : null;
   const w = window as unknown as { SpeechRecognition?: RecognitionClass; webkitSpeechRecognition?: RecognitionClass };
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
 }
@@ -33,13 +17,17 @@ const ERRORS: Record<string, string> = {
   "not-allowed": "O microfone está bloqueado. Libere o acesso no cadeado ao lado do endereço.",
   "service-not-allowed": "Este navegador não permite o reconhecimento de fala. Use o Chrome ou o Edge.",
   network: "O reconhecimento de fala precisa de internet e só funciona no Chrome e no Edge. Você pode digitar a pergunta.",
-  "audio-capture": "Nenhum microfone encontrado.",
+  "audio-capture": "Nenhum microfone disponível.",
+  local: "O reconhecimento deste computador falhou. Tente de novo ou use o do navegador, em Ajustes.",
 };
+
+/** Começos que o reconhecimento separa: "adia a tarefa" vira "a dia a tarefa". */
+const tidy = (text: string) => text.replace(/^a dia/i, "Adia");
 
 /** "Jarvis, vai chover?" → "vai chover?". Null se não chamou pelo nome. */
 function afterWakeWord(text: string) {
-  const match = text.match(/\b(?:j[aá]rvis|jarves|djarvis|jarbas)\b[\s,.!?]*(.*)$/i);
-  return match ? match[1].trim() : null;
+  const match = text.match(/\b(?:d?j[aá]rvi[sz]|jarves|javis|jarbas)\b[\s,.!?]*(.*)$/i) ?? text.match(/^(?:e[iu],?\s+)?j[aá] vii?s\b[\s,.!?]*(.*)$/i);
+  return match ? tidy(match[1].trim()) : null;
 }
 
 const noopSubscribe = () => () => {};
@@ -47,17 +35,26 @@ const noopSubscribe = () => () => {};
 /** Responder quando alguém disser "Jarvis". */
 export const HANDS_FREE_KEY = "jarvis:maos-livres";
 
-/** O navegador reconhece fala? */
-export const useListenSupport = () =>
-  useSyncExternalStore(
+/** Quem reconhece a fala: "local" (este computador) ou "browser". */
+export const LISTENER_KEY = "jarvis:escuta";
+
+/** A escuta escolhida, se dá para usá-la aqui. `installed`: a deste computador está instalada. */
+export function useListener(installed: boolean) {
+  const [stored, setStored] = useStored(LISTENER_KEY, "local");
+  const local = installed && stored === "local";
+  const supported = useSyncExternalStore(
     noopSubscribe,
-    () => recognitionClass() !== null,
+    () => recognitionClass(local) !== null,
     () => false,
   );
+  return { local, supported, choose: setStored };
+}
 
 const RESTART_MS = 400;
 
 interface Options {
+  /** O reconhecimento deste computador está instalado. */
+  installed: boolean;
   onQuestion: (text: string) => void;
   /** Começou a ouvir uma pergunta: quem fala se cala. */
   onListen: () => void;
@@ -66,12 +63,12 @@ interface Options {
 }
 
 /**
- * Escuta do microfone pelo reconhecimento de fala do navegador.
+ * Escuta do microfone pelo reconhecimento de fala deste computador ou do navegador.
  * - `listen()`: ouve uma pergunta.
  * - mãos livres: espera alguém dizer "Jarvis".
  */
-export function useListen({ onQuestion, onListen, onCancel }: Options) {
-  const supported = useListenSupport();
+export function useListen({ installed, onQuestion, onListen, onCancel }: Options) {
+  const { local, supported } = useListener(installed);
   const [storedHandsFree, setHandsFree] = useStored(HANDS_FREE_KEY, "0");
   const [listening, setListening] = useState(false);
   const [transcript, setTranscript] = useState("");
@@ -98,7 +95,7 @@ export function useListen({ onQuestion, onListen, onCancel }: Options) {
   }, []);
 
   const listen = useCallback(() => {
-    const Class = recognitionClass();
+    const Class = recognitionClass(local);
     if (!Class) return setError(ERRORS["service-not-allowed"]);
     release();
     setError(null);
@@ -121,7 +118,7 @@ export function useListen({ onQuestion, onListen, onCancel }: Options) {
       current.current = null;
       setListening(false);
       setTranscript("");
-      const question = afterWakeWord(heard) || heard;
+      const question = afterWakeWord(heard) || tidy(heard);
       if (question) callbacks.current.onQuestion(question);
       else callbacks.current.onCancel();
     };
@@ -135,7 +132,7 @@ export function useListen({ onQuestion, onListen, onCancel }: Options) {
       setError("Não foi possível abrir o microfone. Tente de novo.");
       callbacks.current.onCancel();
     }
-  }, [fail, release]);
+  }, [fail, local, release]);
 
   const cancel = useCallback(() => {
     release();
@@ -148,10 +145,11 @@ export function useListen({ onQuestion, onListen, onCancel }: Options) {
   const handsFree = storedHandsFree === "1" && supported;
   useEffect(() => {
     if (!handsFree || listening) return;
-    const Class = recognitionClass();
+    const Class = recognitionClass(local);
     if (!Class) return;
     let timer: ReturnType<typeof setTimeout>;
     let alive = true;
+    let mine: Recognition | null = null;
 
     const open = () => {
       if (!alive || current.current) return;
@@ -177,7 +175,7 @@ export function useListen({ onQuestion, onListen, onCancel }: Options) {
         current.current = null;
         if (alive) timer = setTimeout(open, RESTART_MS);
       };
-      current.current = recognition;
+      current.current = mine = recognition;
       try {
         recognition.start();
       } catch {
@@ -189,8 +187,10 @@ export function useListen({ onQuestion, onListen, onCancel }: Options) {
     return () => {
       alive = false;
       clearTimeout(timer);
+      // Quem começou a ouvir uma pergunta já trocou a escuta.
+      if (mine && current.current === mine) release();
     };
-  }, [fail, handsFree, listen, listening, release, setHandsFree]);
+  }, [fail, handsFree, listen, listening, local, release, setHandsFree]);
 
   useEffect(() => release, [release]);
 

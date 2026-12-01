@@ -2,10 +2,13 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { speakable } from "@/lib/speech-text";
-import { JarvisAudio, type SoundName } from "./audio";
+import { DEFAULT_FX, FX_KEY, JarvisAudio, type SoundName } from "./audio";
 import { useStored } from "@/lib/hooks";
 
 export type VoiceEngine = "piper" | "browser";
+
+/** Velocidade da fala; só o Kokoro obedece. */
+export const SPEED_KEY = "jarvis:ritmo";
 
 /**
  * Vozes do navegador preferidas, em ordem. As "Online (Natural)" são as vozes
@@ -48,7 +51,7 @@ async function* iterate(lines: Iterable<string> | AsyncIterable<string>) {
 
 /**
  * Fala do Jarvis, frase por frase.
- * - "piper": voz local (servidor), com efeito de IA via Web Audio.
+ * - "piper": voz deste computador (servidor), com tratamento via Web Audio.
  * - "browser": Web Speech API (no Edge, vozes neurais "Natural").
  * Se a voz local falhar, continua com a do navegador.
  */
@@ -56,7 +59,8 @@ export function useVoice({ piperAvailable, model }: { piperAvailable: boolean; m
   const voices = useSyncExternalStore(subscribeVoices, getPortugueseVoices, () => EMPTY);
   const [voiceURI, setVoiceURI] = useStored("jarvis:voz", "");
   const [storedEngine, setEngine] = useStored("jarvis:motor", "piper");
-  const [storedFx, setFx] = useStored("jarvis:efeito", "1");
+  const [fx, setFx] = useStored(FX_KEY, DEFAULT_FX);
+  const [speed, setSpeed] = useStored(SPEED_KEY, "1");
   const [speaking, setSpeaking] = useState(false);
 
   const session = useRef(0);
@@ -75,7 +79,6 @@ export function useVoice({ piperAvailable, model }: { piperAvailable: boolean; m
   );
 
   const engine: VoiceEngine = storedEngine === "piper" && piperAvailable ? "piper" : "browser";
-  const fx = storedFx === "1";
 
   const voice = useMemo(
     () =>
@@ -107,12 +110,12 @@ export function useVoice({ piperAvailable, model }: { piperAvailable: boolean; m
   /** Áudio de uma frase na voz local; guarda para não sintetizar duas vezes. */
   const load = useCallback(
     (text: string) => {
-      const key = `${model}|${text}`; // trocou de voz: sintetiza de novo
+      const key = `${model}|${speed}|${text}`; // trocou de voz ou de ritmo: sintetiza de novo
       const cached = prepared.current.get(key);
       if (cached) return cached;
 
       const ctx = unlock().ctx;
-      const job = fetch("/api/tts", { method: "POST", body: JSON.stringify({ text: speakable(text) }), signal: waiting.current.signal }).then(async (r) => {
+      const job = fetch("/api/tts", { method: "POST", body: JSON.stringify({ text: speakable(text), speed: Number(speed) }), signal: waiting.current.signal }).then(async (r) => {
         if (!r.ok) throw new Error(await r.text());
         return ctx.decodeAudioData(await r.arrayBuffer());
       });
@@ -121,7 +124,7 @@ export function useVoice({ piperAvailable, model }: { piperAvailable: boolean; m
       prepared.current.set(key, job);
       return job;
     },
-    [model, unlock],
+    [model, speed, unlock],
   );
 
   /** Adianta a síntese das próximas frases, para a fala começar sem espera. */
@@ -138,7 +141,7 @@ export function useVoice({ piperAvailable, model }: { piperAvailable: boolean; m
       new Promise<void>((resolve) => {
         const a = unlock();
         const node = new AudioBufferSourceNode(a.ctx, { buffer });
-        node.connect(fx ? a.voiceFx : a.voiceDry);
+        node.connect(a.voice(fx));
         node.onended = () => resolve();
         source.current = node;
         node.start();
@@ -253,6 +256,8 @@ export function useVoice({ piperAvailable, model }: { piperAvailable: boolean; m
     piperAvailable,
     fx,
     setFx,
+    speed,
+    setSpeed,
     voices,
     voice,
     hasNaturalVoices: voices.some((v) => /natural/i.test(v.name)),

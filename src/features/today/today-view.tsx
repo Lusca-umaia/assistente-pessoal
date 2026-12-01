@@ -114,6 +114,7 @@ export function TodayView() {
   );
 
   const listener = useListen({
+    installed: data.voice.listener,
     onQuestion: (text) => void handleAsk(text),
     onListen: () => {
       voice.unlock();

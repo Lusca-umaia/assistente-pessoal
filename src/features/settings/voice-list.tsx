@@ -7,10 +7,12 @@ import { PlayIcon, SquareIcon, Trash2Icon } from "lucide-react";
 import { toast } from "sonner";
 import type { VoiceView } from "@/app/api/voices/route";
 import { Button, IconButton } from "@/components/button";
-import { JarvisAudio } from "@/features/voice/audio";
+import { DEFAULT_FX, FX_KEY, JarvisAudio } from "@/features/voice/audio";
+import { SPEED_KEY } from "@/features/voice/use-voice";
 import { useStored } from "@/lib/hooks";
+import { cn } from "@/lib/utils";
 
-const SAMPLE = "Bom dia. Hoje você tem três compromissos, e a chance de chuva é de quarenta por cento.";
+const SAMPLE = "Bom dia. Jarvis à disposição. Hoje você tem três compromissos, e a chance de chuva é de quarenta por cento.";
 const POLL_MS = 800;
 
 /** 1650 → "1,7 GB"; 63 → "63 MB". */
@@ -28,7 +30,8 @@ export function VoiceList({ gemini }: Props) {
   const [failed, setFailed] = useState(false);
   const [playing, setPlaying] = useState<string | null>(null);
   const [loading, setLoading] = useState<string | null>(null);
-  const [storedFx] = useStored("jarvis:efeito", "1");
+  const [fx] = useStored(FX_KEY, DEFAULT_FX);
+  const [speed] = useStored(SPEED_KEY, "1");
   const audio = useRef<JarvisAudio | null>(null);
   const source = useRef<AudioBufferSourceNode | null>(null);
   const request = useRef(0);
@@ -88,17 +91,18 @@ export function VoiceList({ gemini }: Props) {
 
     const id = ++request.current;
     audio.current ??= new JarvisAudio();
-    const { ctx, voiceFx, voiceDry } = audio.current;
+    const { ctx } = audio.current;
+    const output = audio.current.voice(fx);
     void ctx.resume();
     setLoading(voice.id);
     try {
-      const response = await fetch("/api/tts", { method: "POST", body: JSON.stringify({ text: SAMPLE, voice: voice.id }) });
+      const response = await fetch("/api/tts", { method: "POST", body: JSON.stringify({ text: SAMPLE, voice: voice.id, speed: Number(speed) }) });
       if (!response.ok) throw new Error(await response.text());
       const buffer = await ctx.decodeAudioData(await response.arrayBuffer());
       if (request.current !== id) return;
 
       const node = new AudioBufferSourceNode(ctx, { buffer });
-      node.connect(storedFx === "1" ? voiceFx : voiceDry);
+      node.connect(output);
       node.onended = () => {
         if (request.current === id) setPlaying(null);
       };
@@ -136,15 +140,16 @@ export function VoiceList({ gemini }: Props) {
 
   return (
     <ul className="divide-y">
-      {voices.map((v) => (
+      {voices.map((v, i) => (
         <li key={v.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
+          {v.engine !== voices[i - 1]?.engine && <h3 className={cn("w-full text-sm text-ink-3", i > 0 && "mt-5")}>{v.engine}</h3>}
           <div className="min-w-0 flex-1 basis-52">
             <p className="text-[15px] text-ink">
               {v.name}
               {v.active && <span className="ml-3 text-sm text-arc">em uso</span>}
             </p>
             <p className="text-sm text-ink-3">
-              {v.description}, {sizeLabel(v.sizeMb)}, {v.license}
+              {v.engine === "Kokoro" && v.installed ? `${v.description}, ${v.license}` : `${v.description}, ${sizeLabel(v.sizeMb)}, ${v.license}`}
             </p>
             {v.advanced && (
               <p className="mt-1 max-w-prose text-sm leading-5 text-ink-3">
