@@ -13,6 +13,7 @@ interface PropertySchema {
   type: string;
   status?: { options: Option[]; groups: { name: string; option_ids: string[] }[] };
   select?: { options: Option[] };
+  multi_select?: { options: Option[] };
 }
 
 export interface DatabaseSchema {
@@ -110,6 +111,10 @@ export function detectMapping(schema: DatabaseSchema): TaskMapping {
     recurrence: recurrence?.name ?? null,
   };
 }
+
+/** As áreas como estão na base. */
+export const areaOptions = (schema: DatabaseSchema, area: NonNullable<TaskMapping["area"]>): Option[] =>
+  schema.properties[area.name]?.[area.type]?.options ?? [];
 
 export const fetchSchema = ({ token, databaseId }: Pick<NotionConfig, "token" | "databaseId">) =>
   notionFetch<DatabaseSchema>(token, `/databases/${databaseId}`);

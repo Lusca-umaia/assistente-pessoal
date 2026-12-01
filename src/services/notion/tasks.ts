@@ -1,7 +1,7 @@
 import { toDateKey } from "@/lib/date";
 import type { TaskFields, TaskOptions } from "@/services/tasks/proposal";
 import { type NotionConfig, notionFetch } from "./client";
-import { type DatabaseSchema, detectMapping, fetchSchema, groupForName, type Option, type StatusGroup, type TaskMapping } from "./schema";
+import { areaOptions, type DatabaseSchema, detectMapping, fetchSchema, groupForName, type StatusGroup, type TaskMapping } from "./schema";
 
 interface PropertyValue {
   type: string;
@@ -169,11 +169,10 @@ export async function setNotionTaskDate({ token, databaseId }: NotionConfig, pag
 }
 
 /** As opções de cada campo, do jeito que estão na base. */
-function optionsOf(schema: DatabaseSchema): TaskOptions {
+export function optionsOf(schema: DatabaseSchema): TaskOptions {
   const m = detectMapping(schema);
-  const list = (name: string | null | undefined) => (name ? (schema.properties[name]?.select?.options ?? []) : []);
-  const area = m.area && schema.properties[m.area.name];
-  const areas = (area as { multi_select?: { options: Option[] } } | null)?.multi_select?.options ?? list(m.area?.name);
+  const list = (name: string | null) => (name ? (schema.properties[name]?.select?.options ?? []) : []);
+  const areas = m.area ? areaOptions(schema, m.area) : [];
   return {
     areas: areas.map(({ name, color }) => ({ name, color })),
     priorities: list(m.priority).map((o) => o.name),
