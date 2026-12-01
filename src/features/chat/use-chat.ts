@@ -6,7 +6,7 @@ import type { ChatEvent, ChatSource } from "@/services/jarvis/chat";
 import type { Proposal } from "@/services/tasks/proposal";
 import type { Voice } from "@/features/voice/use-voice";
 
-export interface ChatMessageView {
+interface ChatMessageView {
   id: number;
   role: "user" | "assistant";
   content: string;

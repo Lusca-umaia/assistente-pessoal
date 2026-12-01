@@ -14,7 +14,7 @@ import type { Desk } from "@/features/today/use-desk";
 import type { Show } from "@/features/show/use-show";
 
 /** O que fazer com o que foi dito. */
-export type Outcome =
+type Outcome =
   /** Responde em voz alta e, se havia apresentação, continua (`stay`: não continua). */
   | { kind: "reply"; text: string; stay?: boolean; after?: () => void }
   /** Já foi feito e não precisa de resposta. */
@@ -30,20 +30,19 @@ const SILENT: Outcome = { kind: "silent" };
 const reply = (text: string, extra: { stay?: boolean; after?: () => void } = {}): Outcome => ({ kind: "reply", text, ...extra });
 
 const HELP =
-  "Você pode dizer: cria uma tarefa, organiza a semana, remarca as atrasadas, conclui essa, adia para sexta, troca de tarefa, desfaz, mostra as notícias, abre o planejar, fecha o dia, sincroniza e repete a apresentação. O resto eu respondo como pergunta.";
+  "Você pode dizer: cria uma tarefa, organiza a semana, remarca as atrasadas, conclui essa, adia para sexta, troca de tarefa, desfaz, mostra as notícias, abre as tarefas, fecha o dia, sincroniza e repete a apresentação. O resto eu respondo como pergunta.";
 
 const DRAWER_TEXT: Record<DrawerId, { open: string; missing: string }> = {
   clima: { open: "Aqui está o clima.", missing: "O clima está desconectado." },
   mercado: { open: "Aqui estão as cotações.", missing: "As cotações estão desconectadas." },
   email: { open: "Aqui estão os seus e-mails.", missing: "O Gmail está desconectado." },
   noticias: { open: "Aqui estão as notícias.", missing: "As notícias estão desconectadas." },
-  semana: { open: "Aqui está a sua semana.", missing: "" },
 };
 
 type TaskCommand = Extract<Command, { type: "complete" | "postpone" | "place" }>;
 
 /** O que foi dito, já interpretado. */
-export type Intent =
+type Intent =
   | { kind: "create"; request: string }
   | { kind: "command"; command: Command } | { kind: "choice"; command: TaskCommand; task: PersonalTask } | { kind: "refusal" };
 
@@ -56,19 +55,6 @@ export function useCommands({ desk, show, openClosing }: { desk: Desk; show: Sho
   /** Comando que espera saber qual tarefa ("qual delas?"). */
   const pending = useRef<{ command: TaskCommand; options: PersonalTask[] } | null>(null);
 
-  /** Tarefas em aberto que podem ser citadas pelo nome. */
-  const openTasks = useCallback(() => {
-    const { today, overdue, doing, backlog } = data.tasks;
-    const all = [...overdue, ...today, ...doing, ...data.week.flatMap((d) => [...d.tasks, ...d.deadlines]), ...backlog];
-    return [...new Map(all.filter((t) => t.statusGroup !== "done").map((t) => [t.key, t])).values()];
-  }, [data]);
-
-  /** Tarefas da base, para seguir os nomes e as áreas de costume. */
-  const knownTasks = useCallback(() => {
-    const { today, overdue, doing, backlog, recurring, doneToday } = data.tasks;
-    return [...overdue, ...today, ...doing, ...data.week.flatMap((d) => [...d.tasks, ...d.deadlines]), ...backlog, ...recurring, ...doneToday];
-  }, [data]);
-
   /** A tarefa do comando, ou a resposta quando não dá para saber qual é. */
   const resolve = useCallback(
     (command: TaskCommand): { task: PersonalTask } | { outcome: Outcome } => {
@@ -78,7 +64,7 @@ export function useCommands({ desk, show, openClosing }: { desk: Desk; show: Sho
         const task = desk.plan?.focus?.task;
         return task ? { task } : { outcome: reply("Não há uma tarefa em foco agora. Diga o nome dela.") };
       }
-      const match = findTask(said, openTasks());
+      const match = findTask(said, data.tasks.open);
       if (match.kind === "one") return { task: match.task };
       if (match.kind === "many") {
         const options = match.tasks.slice(0, MAX_OPTIONS);
@@ -87,7 +73,7 @@ export function useCommands({ desk, show, openClosing }: { desk: Desk; show: Sho
       }
       return { outcome: strict ? reply(`Não encontrei nenhuma tarefa em aberto parecida com “${said}”.`) : CHAT };
     },
-    [desk.plan, openTasks],
+    [data.tasks.open, desk.plan],
   );
 
   const apply = useCallback(
@@ -107,11 +93,11 @@ export function useCommands({ desk, show, openClosing }: { desk: Desk; show: Sho
   /** "Cria uma tarefa…": monta a proposta; grava direto se a pessoa preferir e nada faltar. */
   const create = useCallback(
     async (request: string): Promise<Outcome> => {
-      if (!data.taskOptions) return reply("O Notion está desconectado. Conecte em Integrações para eu criar tarefas.");
+      if (!data.taskOptions) return reply("O Notion está desconectado. Conecte em Ajustes para eu criar tarefas.");
       if (show.phase !== "done") show.finish();
       desk.setDrawer(null);
       desk.closing.close();
-      const { fields, guessedArea } = parseNewTask(request, data.today, data.taskOptions, knownTasks());
+      const { fields, guessedArea } = parseNewTask(request, data.today, data.taskOptions, [...data.tasks.open, ...data.tasks.doneToday]);
       const items = [createItem(fields)];
       const proposal = { origin: "pessoa" as const, message: describe(items, data.today), items };
       if (readStored(DIRECT_KEY) === "1" && !guessedArea && problemOf(items[0], data.taskOptions) === null) {
@@ -121,7 +107,7 @@ export function useCommands({ desk, show, openClosing }: { desk: Desk; show: Sho
       if (!fields.title) return reply("Qual é a tarefa?", { stay: true });
       return reply(guessedArea ? `${proposal.message} A área eu deduzi.` : proposal.message, { stay: true });
     },
-    [data, desk, knownTasks, show],
+    [data, desk, show],
   );
 
   const swap = useCallback((): Outcome => {
@@ -165,10 +151,9 @@ export function useCommands({ desk, show, openClosing }: { desk: Desk; show: Sho
             mercado: Boolean(data.quotes?.length),
             email: data.email.connected,
             noticias: data.news.length > 0,
-            semana: true,
           };
           const text = DRAWER_TEXT[command.drawer];
-          if (!available[command.drawer]) return reply(`${text.missing} Você pode conectar em Integrações.`);
+          if (!available[command.drawer]) return reply(`${text.missing} Dá para conectar em Ajustes.`);
           if (show.phase !== "done") show.finish();
           desk.setDrawer(command.drawer);
           return reply(text.open, { stay: true });
@@ -185,7 +170,7 @@ export function useCommands({ desk, show, openClosing }: { desk: Desk; show: Sho
           openClosing();
           return SILENT;
         case "arrange": {
-          if (!data.taskOptions) return reply("O Notion está desconectado. Conecte em Integrações para eu remarcar tarefas.");
+          if (!data.taskOptions) return reply("O Notion está desconectado. Conecte em Ajustes para eu remarcar tarefas.");
           const area = command.area === null ? null : data.taskOptions.areas.find((a) => normalize(a.name) === command.area);
           if (area === undefined) return CHAT; // não é o nome de uma área
           if (show.phase !== "done") show.finish();

@@ -23,7 +23,7 @@ export async function getLatestRunAction() {
   return toSyncRunView(run);
 }
 
-/** Salva as observações do dia (entram na sugestão da IA). */
+/** Salva a anotação do dia, que o Jarvis leva em conta na conversa. */
 export async function saveNoteAction(content: string) {
   const user = await requireUser();
   const date = today();
@@ -81,5 +81,5 @@ export async function setTreatmentAction(treatment: string) {
   const user = await requireUser();
   if (!isTreatment(treatment)) return;
   await updateAi(user.id, { treatment });
-  revalidatePath("/");
+  revalidatePath("/", "layout");
 }

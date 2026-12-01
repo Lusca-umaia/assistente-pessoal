@@ -7,7 +7,7 @@ import type { ArrangeScope } from "@/services/tasks/arrange";
  * O que não é comando vira pergunta para o chat.
  */
 
-export type DrawerId = "clima" | "mercado" | "email" | "noticias" | "semana";
+export type DrawerId = "clima" | "mercado" | "email" | "noticias";
 
 export type Command =
   /** `target` null: a tarefa em foco. `strict`: é comando mesmo sem achar a tarefa. */
@@ -49,13 +49,18 @@ const DRAWERS: [RegExp, DrawerId][] = [
   [/\b(clima|tempo|previsao)\b/, "clima"],
   [/\b(mercado|cotac\w+|dolar|euro|bitcoin)\b/, "mercado"],
   [/\b(e ?mails?|gmail|caixa de entrada)\b/, "email"],
-  [/\b(semana|proximos dias)\b/, "semana"],
 ];
 
 const PAGES: [RegExp, string, string][] = [
-  [/\b(planejar|planejamento)\b/, "/planejar", "Planejar"],
-  [/\b(historico|reunioes)\b/, "/reunioes", "Histórico"],
-  [/\b(integracoes|integracao)\b/, "/integracoes", "Integrações"],
+  [/\bvoz\b/, "/ajustes/voz", "as opções de voz"],
+  [/\b(inteligencia|gemini)\b/, "/ajustes/inteligencia", "as opções de inteligência"],
+  [/\b(perfil|cadastro)\b/, "/ajustes/perfil", "o seu perfil"],
+  [/\b(ajustes|configuracoes|integracoes|conexoes)\b/, "/ajustes", "os ajustes"],
+  [/\b(reuniao|reunioes|historico)\b/, "/reunioes", "as reuniões"],
+  [/\bareas\b/, "/tarefas?ver=areas", "as tarefas por área"],
+  [/\bsem (data|dia)\b/, "/tarefas?ver=sem-data", "as tarefas sem data"],
+  [/\brecorrentes\b/, "/tarefas?ver=recorrentes", "as recorrentes"],
+  [/\b(tarefas|semana|proximos dias|planejar|planejamento)\b/, "/tarefas", "as suas tarefas"],
 ];
 
 const WEEKDAYS = ["domingo", "segunda", "terca", "quarta", "quinta", "sexta", "sabado"];
@@ -98,7 +103,7 @@ export function parseCommand(text: string, today: string): Command | null {
   while (ENDING.test(said)) said = said.replace(ENDING, "");
   if (!said) return null;
 
-  // --- Voz e apresentação ---
+  // Voz e apresentação
   if (/^(para|pare|parar|chega|silencio|quieto|cala a boca|fica quieto|para de falar|pare de falar)$/.test(said)) return { type: "quiet" };
   if (/^(continua|continue|continuar|retoma|retomar|segue|pode continuar)( a apresentacao)?$/.test(said)) return { type: "resume" };
   if (/^(pula|pular|pule|proxima secao|avanca|avancar)( (essa|esta|a) (secao|parte))?$/.test(said)) return { type: "next" };
@@ -107,11 +112,11 @@ export function parseCommand(text: string, today: string): Command | null {
   if (/^(ajuda|comandos|o que voce (sabe|pode) fazer|quais (sao )?os comandos|lista de comandos)$/.test(said)) return { type: "help" };
   if (/^(sincroniza|sincronizar|sincronize|atualiza|atualizar|atualize)( tudo| o notion| a agenda| as tarefas)?$/.test(said)) return { type: "sync" };
 
-  // --- Fechamento do dia (antes de "finaliza", que conclui tarefa) ---
+  // Fechamento do dia (antes de "finaliza", que conclui tarefa)
   if (/^(fecha|fechar|feche|encerra|encerrar|encerre|finaliza|finalizar|finalize|termina|terminar|termine|vamos (fechar|encerrar)|faz|fazer|faca|abre|mostra)( o)? ((fechamento|resumo) do )?dia$|^fechamento do dia$/.test(said)) return { type: "closing" };
   if (/^(confirma|confirmar|confirme|confirmo|confirmado|pode (fechar|confirmar|mudar)|sim|sim pode|isso|pode|esta bom( assim)?|ta bom( assim)?|perfeito)$/.test(said)) return { type: "confirm" };
 
-  // --- Calendário (antes de "remarca X", que muda uma tarefa só) ---
+  // Calendário (antes de "remarca X", que muda uma tarefa só)
   if (/^(remarca|remarcar|remarque|reagenda|reagendar|reorganiza|reorganizar|distribui|distribuir|encaixa|encaixar)( todas)?( as)?( tarefas?)? (atrasadas|que ficaram para tras)( .*)?$/.test(said)) return { type: "arrange", scope: "overdue", area: null };
   if (/^(organiza|organizar|organize|reorganiza|reorganizar|reorganize|planeja|planejar|planeje|arruma|arrumar)( a| o| minha| meu)*( semana| calendario| tarefas| agenda de tarefas)$/.test(said)) return { type: "arrange", scope: "week", area: null };
   if (/^(encaixa|encaixar|encaixe|distribui|distribuir|distribua|marca|marcar)( todas)?( as)? tarefas sem (data|dia)( .*)?$/.test(said)) return { type: "arrange", scope: "undated", area: null };
@@ -120,7 +125,7 @@ export function parseCommand(text: string, today: string): Command | null {
   const place = said.match(/^(?:encaixa|encaixar|encaixe)\s+(.*?)(?:\s+(?:no calendario|na semana|na agenda|em algum dia))?$/);
   if (place) return { type: "place", target: target(place[1]) };
 
-  // --- Tarefa em foco ---
+  // Tarefa em foco
   if (/^(troca|trocar|troque)( (de|a|essa|esta))*( (tarefa|foco))?$|^(outra|proxima)( tarefa)?$/.test(said)) return { type: "swap" };
 
   const marked = said.match(/^marca(?:r)?\s+(.*?)\s*como\s+(?:feit[ao]|concluid[ao]|pront[ao])$/);
@@ -142,7 +147,7 @@ export function parseCommand(text: string, today: string): Command | null {
   const when = move && splitDate(` ${move[2]}`, today);
   if (when) return { type: "postpone", target: target(when.rest.trim()), date: when.date, label: when.label, strict: false };
 
-  // --- Telas ---
+  // Telas
   if (/^(fecha|fechar|feche|esconde|esconder|recolhe)( (isso|tudo|a|o|as|os|noticias|clima|mercado|emails?|e mails?|semana|painel|gaveta))*$/.test(said)) return { type: "close" };
   const show = said.match(/^(mostra|mostrar|mostre|abre|abrir|abra|exibe|exibir|ver|vai para|vai pra|ir para|quero ver)(?: me)?\s+(.*)$/);
   // Pedido curto: "mostra as notícias" abre; "mostra as notícias sobre o dólar de ontem" é pergunta.
@@ -152,8 +157,6 @@ export function parseCommand(text: string, today: string): Command | null {
   }
   return null;
 }
-
-// --- Qual tarefa? -------------------------------------------------------------------
 
 const NUMBERS: Record<string, string> = { um: "1", uma: "1", dois: "2", duas: "2", tres: "3", quatro: "4", cinco: "5", seis: "6", sete: "7", oito: "8", nove: "9", dez: "10" };
 const STOPWORDS = new Set(["a", "o", "as", "os", "de", "do", "da", "dos", "das", "e", "em", "no", "na", "para", "pra", "com", "tarefa", "um", "uma"]);
@@ -192,7 +195,7 @@ export function chooseTask(said: string, options: PersonalTask[]): PersonalTask 
 
 export const isRefusal = (said: string) => /^(nenhum[ao]?|nao|deixa|deixa pra la|esquece|cancela)( delas)?$/.test(normalize(said));
 
-export type TaskMatch = { kind: "one"; task: PersonalTask } | { kind: "many"; tasks: PersonalTask[] } | { kind: "none" };
+type TaskMatch = { kind: "one"; task: PersonalTask } | { kind: "many"; tasks: PersonalTask[] } | { kind: "none" };
 
 /** Acha a tarefa pelo que foi dito. Na dúvida entre duas, devolve as duas em vez de escolher. */
 export function findTask(said: string, tasks: PersonalTask[]): TaskMatch {

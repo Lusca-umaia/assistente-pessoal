@@ -1,12 +1,12 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useRef, useState, useTransition } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import type { EmailDigest } from "@/services/jarvis/emails";
 import type { SyncRunView } from "@/services/sync/types";
 import { syncNotionAction } from "@/actions/notion";
-import { getLatestRunAction, saveNoteAction, startSyncAction } from "@/actions/day";
+import { getLatestRunAction, startSyncAction } from "@/actions/day";
 import type { DashboardData } from "@/services/dashboard/types";
 
 const POLL_MS = 2500;
@@ -14,35 +14,24 @@ const NOTION_POLL_MS = 5 * 60_000;
 
 interface DashboardContextValue {
   data: DashboardData;
-  // Atualização (sync)
   run: SyncRunView | null;
   isSyncing: boolean;
   startSync: (trigger?: "manual" | "auto") => Promise<void>;
   /** Libera a atualização automática (a IA fica livre para a apresentação até lá). */
   allowAutoSync: () => void;
-  // Notion
   isSyncingNotion: boolean;
   syncNotion: (options?: { force?: boolean; silent?: boolean }) => Promise<void>;
-  // E-mails úteis: undefined enquanto a IA lê; null se não foi possível.
+  /** E-mails úteis: undefined enquanto a IA lê; null se não foi possível. */
   digest: EmailDigest | null | undefined;
   loadDigest: () => void;
-  // Observações do dia
-  note: string;
-  setNote: (value: string) => void;
-  noteSaved: boolean;
-  isSavingNote: boolean;
-  saveNote: (options?: { andSync?: boolean }) => void;
 }
 
 const DashboardContext = createContext<DashboardContextValue | null>(null);
 
-/** Estado e ações da página "Hoje". */
+/** Os dados do dia e o que os atualiza. */
 export function DashboardProvider({ data, children }: { data: DashboardData; children: React.ReactNode }) {
   const router = useRouter();
   const [run, setRun] = useState(data.latestRun);
-  const [note, setNote] = useState(data.note);
-  const [savedNote, setSavedNote] = useState(data.note);
-  const [isSavingNote, startSaving] = useTransition();
   const autoStarted = useRef(false);
   const [autoSyncAllowed, setAutoSyncAllowed] = useState(false);
   const allowAutoSync = useCallback(() => setAutoSyncAllowed(true), []);
@@ -97,7 +86,7 @@ export function DashboardProvider({ data, children }: { data: DashboardData; chi
     [syncNotion],
   );
 
-  // Com a central aberta o dia todo, o Notion é conferido periodicamente.
+  // Com a página aberta o dia todo, o Notion é conferido periodicamente.
   useEffect(() => {
     if (!data.notion.configured) return;
     const timer = setInterval(() => void syncNotion({ force: false, silent: true }), NOTION_POLL_MS);
@@ -116,7 +105,7 @@ export function DashboardProvider({ data, children }: { data: DashboardData; chi
       if (latest.status !== "running") {
         router.refresh();
         if (latest.status === "error") toast.error(`A atualização falhou: ${latest.error}`);
-        else toast.success("Dashboard atualizado.");
+        else toast.success("Tudo atualizado.");
       }
     }, POLL_MS);
 
@@ -131,18 +120,6 @@ export function DashboardProvider({ data, children }: { data: DashboardData; chi
     }
   }, [autoSyncAllowed, data.shouldAutoSync, isSyncing, startSync]);
 
-  const saveNote = ({ andSync = false } = {}) =>
-    startSaving(async () => {
-      try {
-        await saveNoteAction(note);
-        setSavedNote(note);
-        toast.success("Observações salvas.");
-        if (andSync) await startSync("manual");
-      } catch {
-        toast.error("Não foi possível salvar as observações.");
-      }
-    });
-
   return (
     <DashboardContext.Provider
       value={{
@@ -155,11 +132,6 @@ export function DashboardProvider({ data, children }: { data: DashboardData; chi
         syncNotion,
         digest,
         loadDigest,
-        note,
-        setNote,
-        noteSaved: note === savedNote,
-        isSavingNote,
-        saveNote,
       }}
     >
       {children}

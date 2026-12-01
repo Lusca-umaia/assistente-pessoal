@@ -11,7 +11,7 @@ import type { Voice } from "@/features/voice/use-voice";
  * - paused: interrompido por uma pergunta; continua de onde parou
  * - done: todas as seções na tela
  */
-export type ShowPhase = "idle" | "running" | "paused" | "done";
+type ShowPhase = "idle" | "running" | "paused" | "done";
 
 const REVEAL_MS = 700; // tempo da animação de entrada antes de falar
 const BREATH_MS = 350; // respiro entre seções

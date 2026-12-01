@@ -1,14 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ArcReactor } from "@/features/voice/reactor";
+import { Reactor } from "@/features/voice/reactor";
 
 const LEAVE_MS = 700;
 
-/**
- * Antes de começar só existe o reator. O navegador exige um clique ou uma tecla
- * para liberar o som, então é ele que liga o Jarvis; depois a tela fica vazia.
- */
+/** O navegador só libera som depois de um clique ou tecla: é ele que liga o Jarvis. */
 export function BootOverlay({ onStart }: { onStart: (withVoice: boolean) => void }) {
   const button = useRef<HTMLButtonElement>(null);
   const [leaving, setLeaving] = useState(false);
@@ -28,25 +25,12 @@ export function BootOverlay({ onStart }: { onStart: (withVoice: boolean) => void
       className={`fixed inset-0 z-50 flex flex-col items-center justify-center bg-black transition-opacity ${leaving ? "opacity-0" : ""}`}
       style={{ transitionDuration: `${LEAVE_MS}ms` }}
     >
-      <button
-        ref={button}
-        type="button"
-        onClick={() => begin(true)}
-        className="group flex flex-col items-center rounded-full p-6 outline-none"
-      >
-        <ArcReactor
-          className={`w-56 transition duration-700 ${leaving ? "scale-0" : "group-hover:scale-105 group-focus-visible:scale-105"}`}
-        />
-        <span className="mt-10 font-display text-lg font-medium text-gray-700 transition group-hover:text-hud-cyan group-focus-visible:text-hud-cyan">
-          Iniciar Jarvis
-        </span>
+      <button ref={button} type="button" onClick={() => begin(true)} className="group flex flex-col items-center rounded-full p-8 outline-none">
+        <Reactor className={`w-48 transition-transform duration-700 ${leaving ? "scale-0" : "group-hover:scale-105 group-focus-visible:scale-105"}`} />
+        <span className="wide mt-10 text-xl">Iniciar o dia</span>
       </button>
-      <button
-        type="button"
-        onClick={() => begin(false)}
-        className="mt-2 rounded-sm px-3 py-1.5 text-sm text-gray-500 outline-none hover:text-gray-700 focus-visible:ring-2 focus-visible:ring-hud-cyan/60"
-      >
-        Abrir sem voz
+      <button type="button" onClick={() => begin(false)} className="rounded-md px-3 py-2 text-[15px] text-ink-3 hover:text-ink">
+        Entrar sem voz
       </button>
     </div>
   );

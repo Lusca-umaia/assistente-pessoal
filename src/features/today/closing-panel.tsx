@@ -2,37 +2,20 @@
 
 import { useTransition } from "react";
 import Link from "next/link";
-import { CheckIcon, Loader2Icon, MoonIcon, XIcon } from "lucide-react";
-import { durationLabel } from "@/services/focus/plan";
+import { XIcon } from "lucide-react";
+import { Area } from "@/components/area";
+import { Button, IconButton } from "@/components/button";
+import { CheckButton } from "@/components/check-button";
+import { Select } from "@/components/form";
+import { Empty, Section } from "@/components/section";
+import { useDashboard } from "@/features/dashboard/context";
+import type { TaskActions } from "@/features/tasks/use-task-actions";
 import { plural } from "@/lib/speech-text";
 import { cn } from "@/lib/utils";
-import { useDashboard } from "@/features/dashboard/context";
-import { AreaChip, HudButton, HudPanel } from "@/components/hud";
+import { durationLabel } from "@/services/focus/plan";
 import type { Closing } from "./use-closing";
-import type { TaskActions } from "@/features/tasks/use-task-actions";
 
 const capital = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
-
-function Done({ closing }: { closing: Closing }) {
-  const { done } = closing;
-  return (
-    <HudPanel label="Feito hoje" code={String(done.length).padStart(2, "0")}>
-      {done.length === 0 ? (
-        <p className="text-sm text-gray-500">Nenhuma tarefa marcada como concluída hoje.</p>
-      ) : (
-        <ul className="space-y-2">
-          {done.map((t) => (
-            <li key={t.key} className="flex items-start gap-2.5 text-sm text-gray-700">
-              <CheckIcon className="mt-0.5 size-4 shrink-0 text-hud-cyan" aria-hidden />
-              <span className="min-w-0 flex-1">{t.title}</span>
-              {t.area && <AreaChip name={t.area} color={t.areaColor} />}
-            </li>
-          ))}
-        </ul>
-      )}
-    </HudPanel>
-  );
-}
 
 /** O que sobrou: concluir agora ou escolher o dia. */
 function Pending({ closing, actions }: { closing: Closing; actions: TaskActions }) {
@@ -40,39 +23,30 @@ function Pending({ closing, actions }: { closing: Closing; actions: TaskActions 
   const { items, moves, options, choose, saving } = closing;
 
   return (
-    <HudPanel label="Ficou em aberto" code={String(items.length).padStart(2, "0")}>
+    <Section title="Ficou em aberto">
       {items.length === 0 ? (
-        <p className="text-sm text-gray-500">Nada ficou em aberto.</p>
+        <Empty>Nada.</Empty>
       ) : (
-        <ul className="divide-y divide-hud-cyan/[0.07]">
+        <ul className="divide-y">
           {items.map(({ task, movable, suggestion, note }) => (
-            <li key={task.key} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-2.5 first:pt-0 last:pb-0">
-              <button
-                type="button"
+            <li key={task.key} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
+              <CheckButton
+                done={false}
+                title={task.title}
                 disabled={pending || saving}
-                onClick={() =>
-                  startTransition(async () => {
-                    await actions.complete(task);
-                  })
-                }
-                aria-label={`Concluir "${task.title}"`}
-                title="Concluir"
-                className="size-4.5 shrink-0 rounded-[3px] border border-hud-cyan/40 outline-none hover:border-hud-cyan hover:bg-hud-cyan/10 focus-visible:ring-2 focus-visible:ring-hud-cyan/60 disabled:opacity-40"
+                onClick={() => startTransition(async () => void (await actions.complete(task)))}
               />
               <div className="min-w-0 flex-1 basis-40">
-                <p className="text-sm text-gray-800">{task.title}</p>
-                {note && <p className={cn("mt-0.5 text-xs", movable ? "text-hud-gold" : "text-gray-500")}>{note}</p>}
+                <p className="text-[15px] text-ink">{task.title}</p>
+                {note && <p className={cn("text-sm", movable ? "text-due" : "text-ink-3")}>{note}</p>}
               </div>
-              {movable ? (
-                <select
+              {movable && (
+                <Select
                   value={moves[task.key] ?? ""}
                   disabled={saving}
                   onChange={(e) => choose(task.key, e.target.value || null)}
                   aria-label={`Dia de "${task.title}"`}
-                  className={cn(
-                    "h-9 rounded-sm border bg-black px-2 text-sm outline-none focus:border-hud-cyan/60",
-                    moves[task.key] ? "border-hud-cyan/40 text-hud-cyan" : "border-hud-cyan/15 text-gray-600",
-                  )}
+                  className="w-auto"
                 >
                   <option value="">Deixar como está</option>
                   {options.map((o) => (
@@ -81,46 +55,65 @@ function Pending({ closing, actions }: { closing: Closing; actions: TaskActions 
                       {o.date === suggestion?.date && " (sugestão)"}
                     </option>
                   ))}
-                </select>
-              ) : (
-                <span className="text-xs text-gray-500">Continua em aberto</span>
+                </Select>
               )}
             </li>
           ))}
         </ul>
       )}
-    </HudPanel>
+    </Section>
+  );
+}
+
+function Done({ closing }: { closing: Closing }) {
+  return (
+    <Section title="Feito hoje">
+      {closing.done.length === 0 ? (
+        <Empty>Nenhuma tarefa marcada como concluída.</Empty>
+      ) : (
+        <ul className="divide-y">
+          {closing.done.map((t) => (
+            <li key={t.key} className="flex flex-wrap justify-between gap-x-6 py-2.5 text-[15px]">
+              <span className="text-ink">{t.title}</span>
+              {t.area && (
+                <span className="text-sm text-ink-3">
+                  <Area name={t.area} color={t.areaColor} />
+                </span>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </Section>
   );
 }
 
 function Next({ closing }: { closing: Closing }) {
   const { next, startWith, setStartWith, withoutAgenda, loading } = closing;
-  const summary = [
+  const load = [
     next.taskMinutes > 0 && `${durationLabel(next.taskMinutes)} de tarefas`,
     next.eventMinutes > 0 && `${durationLabel(next.eventMinutes)} de compromissos`,
   ].filter(Boolean);
 
   return (
-    <HudPanel label={capital(next.label)} bodyClassName="space-y-4">
+    <Section title={capital(next.label)}>
       {loading ? (
-        <p className="flex items-center gap-2 text-sm text-gray-500" role="status">
-          <Loader2Icon className="size-4 animate-spin" /> Consultando a agenda
-        </p>
+        <p role="status" className="py-2 text-[15px] text-ink-3">Consultando a agenda…</p>
       ) : withoutAgenda ? (
-        <p className="text-sm text-gray-500">
-          Sem os compromissos: a Google Agenda não respondeu ou está desconectada.{" "}
-          <Link href="/integracoes" className="text-gray-700 underline underline-offset-2 hover:text-hud-cyan">
-            Ver em Integrações
+        <Empty>
+          A Google Agenda não respondeu ou está desconectada.{" "}
+          <Link href="/ajustes" className="underline underline-offset-4 hover:text-ink">
+            Ver em Ajustes
           </Link>
-        </p>
+        </Empty>
       ) : next.events.length === 0 ? (
-        <p className="text-sm text-gray-500">Nenhum compromisso marcado.</p>
+        <Empty>Nenhum compromisso marcado.</Empty>
       ) : (
-        <ol className="space-y-1.5">
+        <ol className="mb-8 divide-y">
           {next.events.map((e, i) => (
-            <li key={`${e.time}-${i}`} className="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-2 text-sm">
-              <span className="text-gray-500 tabular-nums">{e.time ?? "Dia todo"}</span>
-              <span className="text-gray-800">{e.title}</span>
+            <li key={`${e.time}-${i}`} className="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-3 py-2.5 text-[15px]">
+              <span className="narrow text-ink-3">{e.time ?? "o dia todo"}</span>
+              <span className="text-ink">{e.title}</span>
             </li>
           ))}
         </ol>
@@ -128,31 +121,24 @@ function Next({ closing }: { closing: Closing }) {
 
       {next.tasks.length > 0 ? (
         <fieldset>
-          <legend className="mb-1 text-sm text-gray-600">Começar por</legend>
+          <legend className="mb-1 text-sm text-ink-3">Começar por</legend>
           {next.tasks.map(({ task, minutes }) => (
-            <label key={task.key} className="flex cursor-pointer items-center gap-3 py-1.5 text-sm">
-              <input
-                type="radio"
-                name="comecar"
-                checked={startWith === task.key}
-                onChange={() => setStartWith(task.key)}
-                className="size-4 shrink-0 accent-hud-cyan"
-              />
-              <span className={cn("min-w-0 flex-1", startWith === task.key ? "text-gray-900" : "text-gray-600")}>{task.title}</span>
-              <span className="shrink-0 text-xs text-gray-500 tabular-nums">{durationLabel(minutes)}</span>
+            <label key={task.key} className="flex items-center gap-3 py-2 text-[15px]">
+              <input type="radio" name="comecar" checked={startWith === task.key} onChange={() => setStartWith(task.key)} className="size-4 shrink-0 accent-arc" />
+              <span className={cn("min-w-0 flex-1", startWith === task.key ? "text-ink" : "text-ink-2")}>{task.title}</span>
+              <span className="narrow text-sm text-ink-3">{durationLabel(minutes)}</span>
             </label>
           ))}
         </fieldset>
       ) : (
-        <p className="text-sm text-gray-500">Nenhuma tarefa marcada.</p>
+        <Empty>Nenhuma tarefa marcada.</Empty>
       )}
-
-      {summary.length > 0 && (
-        <p className={cn("text-sm", next.heavy ? "text-hud-gold" : "text-gray-500")}>
-          Cerca de {summary.join(" e ")}.{next.heavy && " É bastante: talvez valha espalhar mais."}
+      {load.length > 0 && (
+        <p className={cn("mt-3 text-sm", next.heavy ? "text-due" : "text-ink-3")}>
+          Cerca de {load.join(" e ")}.{next.heavy && " É bastante: talvez valha espalhar mais."}
         </p>
       )}
-    </HudPanel>
+    </Section>
   );
 }
 
@@ -163,43 +149,25 @@ export function ClosingPanel({ closing, actions, onClose }: { closing: Closing; 
   const moving = Object.values(moves).filter(Boolean).length;
 
   return (
-    <section aria-label="Fechamento do dia" className="jarvis-enter space-y-5">
-      <div className="flex items-center gap-3">
-        <h2 className="font-display text-2xl font-semibold text-gray-900 sm:text-3xl">Fechar o dia</h2>
-        <button
-          type="button"
-          onClick={onClose}
-          disabled={saving}
-          className="ml-auto flex size-9 items-center justify-center rounded-sm text-gray-600 outline-none hover:text-hud-cyan focus-visible:ring-2 focus-visible:ring-hud-cyan/60 disabled:opacity-40"
-          aria-label="Voltar para a mesa"
-          title="Voltar para a mesa (Esc)"
-        >
-          <XIcon className="size-4.5" />
-        </button>
+    <section aria-label="Fechamento do dia" className="appear">
+      <div className="mb-8 flex items-center">
+        <h2 className="wide text-4xl">Fechar o dia</h2>
+        <IconButton label="Voltar" onClick={onClose} disabled={saving} className="ml-auto">
+          <XIcon />
+        </IconButton>
       </div>
-
-      <div className="grid items-start gap-5 lg:grid-cols-2">
-        <div className="min-w-0 space-y-5">
+      <div className="grid gap-x-20 gap-y-12 lg:grid-cols-2">
+        <div className="min-w-0 space-y-12">
           <Pending closing={closing} actions={actions} />
           <Done closing={closing} />
         </div>
         <Next closing={closing} />
       </div>
-
-      <div className="flex flex-wrap items-center gap-3">
-        <HudButton
-          variant="primary"
-          disabled={saving || loading}
-          onClick={() =>
-            startTransition(async () => {
-              await confirm();
-            })
-          }
-        >
-          {saving ? <Loader2Icon className="animate-spin" /> : <MoonIcon />}
+      <div className="mt-10 flex flex-wrap items-center gap-4">
+        <Button variant="primary" busy={saving} disabled={loading} onClick={() => startTransition(async () => void (await confirm()))}>
           {moving > 0 ? `Mudar ${moving} e fechar` : "Fechar o dia"}
-        </HudButton>
-        <p className="text-sm text-gray-500">
+        </Button>
+        <p className="text-sm text-ink-3">
           {moving > 0 ? `${plural(moving, "tarefa muda", "tarefas mudam")} de data no Notion. Dá para desfazer.` : "Nenhuma tarefa muda de data."}
         </p>
       </div>
@@ -207,22 +175,21 @@ export function ClosingPanel({ closing, actions, onClose }: { closing: Closing; 
   );
 }
 
-/** Convite discreto, depois do fim do expediente. */
+/** Convite depois do fim do expediente. */
 export function ClosingInvite({ onOpen, onDismiss }: { onOpen: () => void; onDismiss: () => void }) {
   const { data } = useDashboard();
   const done = data.tasks.doneToday.length;
   const open = data.tasks.overdue.length + data.tasks.today.filter((t) => t.statusGroup !== "done").length;
 
   return (
-    <aside aria-label="Convite para fechar o dia" className="jarvis-fade flex flex-wrap items-center gap-x-4 gap-y-2 rounded-md border border-hud-cyan/15 px-4 py-3">
-      <MoonIcon className="size-4 shrink-0 text-hud-cyan" aria-hidden />
-      <p className="min-w-0 flex-1 basis-56 text-sm text-gray-700">
-        O expediente acabou: {plural(done, "concluída", "concluídas")} e {open} em aberto.
+    <aside aria-label="Convite para fechar o dia" className="flex flex-wrap items-center gap-x-5 gap-y-3 border-y py-4">
+      <p className="min-w-0 flex-1 basis-60 text-[15px]">
+        O expediente acabou, com {plural(done, "tarefa feita", "tarefas feitas")} e {open} em aberto.
       </p>
-      <HudButton variant="primary" onClick={onOpen}>
-        Fechar o dia
-      </HudButton>
-      <HudButton onClick={onDismiss}>Hoje não</HudButton>
+      <Button onClick={onOpen}>Fechar o dia</Button>
+      <button type="button" onClick={onDismiss} className="text-sm text-ink-3 underline underline-offset-4 hover:text-ink">
+        Hoje não
+      </button>
     </aside>
   );
 }
