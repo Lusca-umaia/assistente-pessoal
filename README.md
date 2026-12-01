@@ -57,6 +57,10 @@ Recorrência. "Hoje" vale pelo Quando ou pelo Prazo, como nas visões de lá. No
 criadas por modelo do Notion não são tocadas. Criar e remarcar passa sempre por uma proposta, e dá para
 desfazer. Comandos e dias são resolvidos por regra (`services/tasks/parse.ts` e `arrange.ts`).
 
+**Áreas** (`services/notion/areas.ts`). Dá para criar e apagar na própria criação de tarefas e em *Por
+área*. Apagar pede para onde vão as tarefas, contando as concluídas, e não tem volta. Só a pessoa faz
+isso, pela tela: a voz leva até lá e a IA não tem acesso.
+
 **Limites da IA nas tarefas** (`services/tasks/planner.ts`). Ela só propõe criar e mudar o Quando, entre
 opções de uma lista fechada, e não calcula datas. O servidor confere de novo. Há um limite diário de
 pedidos ao Gemini e de mudanças vindas da IA.
