@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { CalendarPlusIcon, PlusIcon } from "lucide-react";
 import { AreaDot } from "@/components/area";
@@ -8,6 +9,7 @@ import { Empty, PageTitle, Section } from "@/components/section";
 import { useDashboard } from "@/features/dashboard/context";
 import { cn } from "@/lib/utils";
 import type { PersonalTask } from "@/services/dashboard/types";
+import { AreaManager } from "./area-manager";
 import { ProposalProvider } from "./proposal-context";
 import { ProposalPanel } from "./proposal-panel";
 import { TaskRow } from "./task-row";
@@ -49,30 +51,43 @@ function Week() {
   );
 }
 
-function Areas() {
+function Areas({ editing, newName }: { editing: boolean; newName: string }) {
   const { data } = useDashboard();
+  const [managing, setManaging] = useState(editing);
   const groups = new Map<string, PersonalTask[]>();
   for (const t of data.tasks.open) groups.set(t.area ?? "Sem área", [...(groups.get(t.area ?? "Sem área") ?? []), t]);
   const sorted = [...groups.entries()].sort(([, a], [, b]) => b.length - a.length);
 
   return (
-    <div className="gap-x-12 lg:columns-2">
-      {sorted.map(([name, tasks]) => (
-        <section key={name} className="mb-10 break-inside-avoid">
-          <h2 className="mb-1 flex items-center gap-2.5 text-[15px] font-semibold text-ink">
-            <AreaDot color={tasks[0].areaColor} />
-            {name}
-            <span className="narrow font-normal text-ink-3">{tasks.length}</span>
-          </h2>
-          <List tasks={tasks} showDay hideArea />
-        </section>
-      ))}
-    </div>
+    <>
+      {data.taskOptions &&
+        (managing ? (
+          <div className="mb-12">
+            <AreaManager initialName={newName} onClose={() => setManaging(false)} />
+          </div>
+        ) : (
+          <Button onClick={() => setManaging(true)} className="mb-8">
+            Criar ou apagar áreas
+          </Button>
+        ))}
+      <div className="gap-x-12 lg:columns-2">
+        {sorted.map(([name, tasks]) => (
+          <section key={name} className="mb-10 break-inside-avoid">
+            <h2 className="mb-1 flex items-center gap-2.5 text-[15px] font-semibold text-ink">
+              <AreaDot color={tasks[0].areaColor} />
+              {name}
+              <span className="narrow font-normal text-ink-3">{tasks.length}</span>
+            </h2>
+            <List tasks={tasks} showDay hideArea />
+          </section>
+        ))}
+      </div>
+    </>
   );
 }
 
 /** Tudo o que há para fazer, por dia, por área ou à espera de um dia. */
-export function TasksView({ view }: { view: TasksViewId }) {
+export function TasksView({ view, editAreas, newArea }: { view: TasksViewId; editAreas: boolean; newArea: string }) {
   const { data } = useDashboard();
   const proposal = useProposal(useTaskActions());
   const { backlog, recurring } = data.tasks;
@@ -136,7 +151,7 @@ export function TasksView({ view }: { view: TasksViewId }) {
       </nav>
 
       {view === "semana" && <Week />}
-      {view === "areas" && <Areas />}
+      {view === "areas" && <Areas key={newArea} editing={editAreas} newName={newArea} />}
       {view === "sem-data" &&
         (backlog.length > 0 ? <List tasks={backlog} placeable /> : <Empty>Nenhuma tarefa sem data. Tudo tem um dia marcado.</Empty>)}
       {view === "recorrentes" &&

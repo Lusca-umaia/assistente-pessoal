@@ -7,13 +7,13 @@ import { loadDashboard } from "@/services/dashboard/load";
 
 export const metadata: Metadata = { title: "Tarefas" };
 
-export default async function TasksPage({ searchParams }: { searchParams: Promise<{ ver?: string }> }) {
+export default async function TasksPage({ searchParams }: { searchParams: Promise<{ ver?: string; editar?: string; nova?: string }> }) {
   const user = await requireOnboardedUser();
-  const [{ ver }, data] = await Promise.all([searchParams, loadDashboard(user)]);
+  const [{ ver, editar, nova }, data] = await Promise.all([searchParams, loadDashboard(user)]);
 
   return (
     <DashboardProvider data={data}>
-      <TasksView view={isTasksView(ver) ? ver : "semana"} />
+      <TasksView view={isTasksView(ver) ? ver : "semana"} editAreas={editar === "1"} newArea={typeof nova === "string" ? nova.slice(0, 40) : ""} />
     </DashboardProvider>
   );
 }

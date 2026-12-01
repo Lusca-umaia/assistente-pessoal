@@ -98,7 +98,22 @@ function target(text: string) {
   return rest || null;
 }
 
+/** "cria uma área Saúde", "apaga a área Saúde": leva para a tela das áreas, com o nome já escrito. */
+function areaCommand(text: string): Command | null {
+  const match = text
+    .trim()
+    .replace(/[.!?]+$/, "")
+    .match(/^(?:jarvis[\s,]+)?(cri[ae]r?|adicion[ae]r?|nova|apag(?:a|ar|ue)|exclu[ií]r?|remov(?:e|er|a)|edit(?:a|ar|e)|gerenci(?:a|ar|e))\s+(?:uma\s+|a\s+|as\s+|minhas\s+)?(?:nova\s+)?([áa]reas?|frentes?)(?:\s+(?:chamada|de nome)?\s*(.*))?$/i);
+  if (!match) return null;
+  const name = /^(cri|adicion|nova)/i.test(match[1]) ? (match[3] ?? "").trim() : "";
+  const query = name ? `&nova=${encodeURIComponent(name.charAt(0).toUpperCase() + name.slice(1))}` : "";
+  return { type: "go", path: `/tarefas?ver=areas&editar=1${query}`, label: "as áreas. Confira na tela e confirme por lá" };
+}
+
 export function parseCommand(text: string, today: string): Command | null {
+  const area = areaCommand(text);
+  if (area) return area;
+
   let said = normalize(text).replace(OPENING, "");
   while (ENDING.test(said)) said = said.replace(ENDING, "");
   if (!said) return null;

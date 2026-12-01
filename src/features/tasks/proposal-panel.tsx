@@ -1,6 +1,6 @@
 "use client";
 
-import { useTransition } from "react";
+import { useState, useTransition } from "react";
 import { PlusIcon, XIcon } from "lucide-react";
 import { AreaDot } from "@/components/area";
 import { Button, IconButton } from "@/components/button";
@@ -10,6 +10,7 @@ import { plural } from "@/lib/speech-text";
 import { cn } from "@/lib/utils";
 import { dateLabel } from "@/services/tasks/dates";
 import { type CreateItem, MAX_TITLE, type MoveItem, problemOf, type TaskFields } from "@/services/tasks/proposal";
+import { AreaManager } from "./area-manager";
 import type { ProposalState } from "./use-proposal";
 
 function Pick({ label, value, options, onChange, disabled, empty = "—" }: {
@@ -57,6 +58,7 @@ function CreateRow({ item, state, alone }: { item: CreateItem; state: ProposalSt
   const { fields } = item;
   const set = (change: Partial<TaskFields>) => patch(item.id, change);
   const problem = showProblems ? problemOf(item, options) : null;
+  const [editingAreas, setEditingAreas] = useState(false);
 
   return (
     <li className="space-y-4 py-5 first:pt-0">
@@ -86,6 +88,20 @@ function CreateRow({ item, state, alone }: { item: CreateItem; state: ProposalSt
         <Pick label="Esforço" value={fields.effort} options={options?.efforts ?? []} onChange={(effort) => set({ effort })} disabled={saving} />
         <Pick label="Recorrência" value={fields.recurrence} options={options?.recurrences ?? []} onChange={(recurrence) => set({ recurrence })} disabled={saving} />
       </div>
+      {editingAreas ? (
+        <AreaManager
+          onCreated={(area) => {
+            set({ area });
+            setEditingAreas(false);
+          }}
+          onRemoved={state.dropArea}
+          onClose={() => setEditingAreas(false)}
+        />
+      ) : (
+        <button type="button" onClick={() => setEditingAreas(true)} disabled={saving} className="text-sm text-ink-3 underline underline-offset-4 hover:text-ink">
+          Criar ou apagar áreas
+        </button>
+      )}
       {(problem || item.note) && <p className={cn("text-sm", problem ? "text-late" : "text-due")}>{problem ?? item.note}</p>}
     </li>
   );

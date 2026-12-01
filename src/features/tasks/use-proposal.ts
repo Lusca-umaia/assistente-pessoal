@@ -83,6 +83,11 @@ export function useProposal(actions: TaskActions) {
       change((items) => items.map((i) => (i.id === id && i.kind === "create" ? { ...i, fields: { ...i.fields, ...fields } } : i))),
     [change],
   );
+  /** A área deixou de existir: quem a usava precisa escolher outra. */
+  const dropArea = useCallback(
+    (area: string) => change((items) => items.map((i) => (i.kind === "create" && i.fields.area === area ? { ...i, fields: { ...i.fields, area: null } } : i))),
+    [change],
+  );
   const setDay = useCallback((id: string, to: string | null) => change((items) => items.map((i) => (i.id === id && i.kind === "move" ? { ...i, to } : i))), [change]);
   const remove = useCallback((id: string) => change((items) => items.filter((i) => i.id !== id)), [change]);
   const addBlank = useCallback(() => change((items) => (items.length < MAX_ITEMS ? [...items, createItem({})] : items)), [change]);
@@ -142,8 +147,8 @@ export function useProposal(actions: TaskActions) {
   );
 
   return useMemo(
-    () => ({ proposal, saving, arranging, showProblems, open, close, openBlank, openFromMeeting, openArrange, openPlace, patch, setDay, remove, addBlank, apply, confirm }),
-    [addBlank, apply, arranging, close, confirm, open, openArrange, openBlank, openFromMeeting, openPlace, patch, proposal, remove, saving, setDay, showProblems],
+    () => ({ proposal, saving, arranging, showProblems, open, close, openBlank, openFromMeeting, openArrange, openPlace, patch, dropArea, setDay, remove, addBlank, apply, confirm }),
+    [addBlank, apply, arranging, close, confirm, dropArea, open, openArrange, openBlank, openFromMeeting, openPlace, patch, proposal, remove, saving, setDay, showProblems],
   );
 }
 
