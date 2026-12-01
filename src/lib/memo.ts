@@ -39,18 +39,6 @@ export async function memo<T>(key: string, ttlMs: number, load: () => Promise<T>
   return job;
 }
 
-/** O valor guardado, se ainda vale; sem buscar. */
-export function peek<T>(key: string): T | undefined {
-  const hit = store.get(key);
-  return hit && hit.expires > Date.now() ? (hit.value as T) : undefined;
-}
-
-/** Guarda um valor já pronto. */
-export function put(key: string, ttlMs: number, value: unknown) {
-  if (store.size >= MAX_ENTRIES) store.delete(store.keys().next().value!);
-  store.set(key, { value, expires: Date.now() + ttlMs });
-}
-
 /** Descarta um valor guardado (ex.: ao desconectar uma integração). */
 export const forget = (key: string) => void store.delete(key);
 

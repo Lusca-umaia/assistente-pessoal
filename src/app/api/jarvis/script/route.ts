@@ -1,15 +1,11 @@
 import { getCurrentUser } from "@/lib/session";
 import { loadDashboard } from "@/services/dashboard/load";
-import { scriptFor } from "@/services/jarvis/script";
-import { isStepId } from "@/services/jarvis/steps";
+import { buildBriefing } from "@/services/jarvis/briefing";
 
-/** Fala de um passo da apresentação, escrita pela IA. */
-export async function POST(request: Request) {
+/** Roteiro completo da apresentação: as falas de todas as seções. */
+export async function GET() {
   const user = await getCurrentUser();
   if (!user) return new Response("Não autenticado.", { status: 401 });
 
-  const { step } = (await request.json().catch(() => ({}))) as { step?: unknown };
-  if (!isStepId(step)) return new Response("Passo desconhecido.", { status: 400 });
-
-  return Response.json(await scriptFor(user, step, await loadDashboard(user)));
+  return Response.json(await buildBriefing(user, await loadDashboard(user)));
 }

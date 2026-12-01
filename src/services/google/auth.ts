@@ -16,7 +16,6 @@ const SCOPES = [
 export const GOOGLE_SERVICES = {
   agenda: "https://www.googleapis.com/auth/calendar.readonly",
   drive: "https://www.googleapis.com/auth/drive.readonly",
-  gmail: "https://www.googleapis.com/auth/gmail.readonly",
 } as const;
 export type GoogleService = keyof typeof GOOGLE_SERVICES;
 
@@ -76,7 +75,6 @@ export async function exchangeCode(code: string, codeVerifier: string) {
 const API_NAMES: Record<GoogleService, string> = {
   agenda: "Google Calendar API",
   drive: "Google Drive API",
-  gmail: "Gmail API",
 };
 
 /** Erros comuns do Google em linguagem de quem usa. */

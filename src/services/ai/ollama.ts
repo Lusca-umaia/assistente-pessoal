@@ -43,7 +43,7 @@ async function start() {
   let failed: Error | null = null;
 
   // Independente do servidor: continua rodando se o `next dev` for encerrado.
-  const child = spawn(executable(), ["serve"], {
+  const child = spawn(/*turbopackIgnore: true*/ executable(), ["serve"], {
     detached: true,
     stdio: "ignore",
     windowsHide: true,
@@ -72,7 +72,7 @@ const state = ((globalThis as unknown as { ollamaStart?: { job: Promise<boolean>
 
 /** Garante que o Ollama está no ar. Devolve false se não deu (ou não é o caso). */
 export async function ensureOllama(): Promise<boolean> {
-  if (!env.ai.autoStart || env.ai.provider !== "ollama" || !isLocal()) return false;
+  if (!env.ai.autoStart || !isLocal()) return false;
   if (state.job) return state.job;
   if (Date.now() - state.failedAt < RETRY_AFTER_MS) return isOllamaUp();
 

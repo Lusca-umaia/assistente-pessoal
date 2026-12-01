@@ -12,17 +12,13 @@ import {
 } from "@/lib/date";
 import { env } from "@/lib/env";
 import { prisma } from "@/lib/prisma";
-import { getModel } from "@/services/ai/model";
 import { analyzeMeeting, suggestDay } from "@/services/ai/prompts";
 import type { UserProfile } from "@/services/ai/types";
 import { getGoogleClient } from "@/services/google/auth";
 import { getSettings } from "@/services/integrations/settings";
-import { getNotionConfig } from "@/services/notion/client";
-import { syncNotionTasks } from "@/services/notion/sync";
-import { listEvents } from "@/services/google/calendar";
+import { getEvent, listEvents } from "@/services/google/calendar";
 import { exportDocumentText, getFile, GOOGLE_DOC_MIME, searchDocuments } from "@/services/google/drive";
 import type { CalendarEvent, DriveFile } from "@/services/google/types";
-import type { UpcomingEvent } from "@/services/focus/closing";
 import type { SyncRunView, SyncStats, SyncTrigger } from "./types";
 
 /** Nomes de arquivo que indicam transcrição ou anotações do Meet/Gemini. */
@@ -126,20 +122,6 @@ type Log = (line: string) => Promise<void>;
 const isCommitment = (e: CalendarEvent) =>
   e.status !== "cancelled" && e.selfResponse !== "declined" && !IGNORED_EVENT_TYPES.includes(e.eventType ?? "");
 
-/** Compromissos dos próximos dias, só para consulta: não ficam guardados no histórico. */
-export async function listUpcoming(userId: number, days: number): Promise<UpcomingEvent[]> {
-  const auth = await getGoogleClient(userId);
-  const tomorrow = day(getToday()).add(1, "day").startOf("day");
-  const events = await listEvents(auth, tomorrow.format(), tomorrow.add(days, "day").format(), env.timeZone);
-
-  return events.filter(isCommitment).map((e) => ({
-    title: e.title,
-    date: e.allDay ? e.start : toDateKey(e.start),
-    time: e.allDay ? null : formatTime(e.start),
-    minutes: e.allDay ? 0 : Math.round((Date.parse(e.end) - Date.parse(e.start)) / 60_000),
-  }));
-}
-
 /** Traz a agenda do último dia útil até hoje (rápido: só o Calendar, sem IA). */
 export async function refreshAgenda(userId: number) {
   const auth = await getGoogleClient(userId);
@@ -175,13 +157,6 @@ async function syncDay(userId: number, log: Log): Promise<SyncStats> {
   const today = getToday();
   const from = previousBusinessDay(today);
   const stats: SyncStats = { meetings: 0, transcripts: 0, analyzed: 0, unchanged: 0, failed: 0, suggestion: "unchanged" };
-
-  // 0. Tarefas do Notion (entram na sugestão do dia).
-  if (await getNotionConfig(userId)) {
-    await log("Sincronizando a Central de Tarefas do Notion...");
-    const notion = await syncNotionTasks(userId, { force: true });
-    await log(notion.ok ? `${notion.count} tarefas do Notion.` : `Notion: ${notion.error}`);
-  }
 
   // 1. Agenda: do último dia útil até o fim de hoje.
   let agenda: Awaited<ReturnType<typeof refreshAgenda>> | null = null;
@@ -313,20 +288,18 @@ async function analyzeIfChanged(user: User, profile: UserProfile, meeting: Meeti
     orderBy: { id: "asc" },
   });
 
-  const model = await getModel(user.id, "reunioes");
   const hash = sha256(
-    [model.name, JSON.stringify(profile), ...transcripts.map((t) => t.contentHash)].join("|"),
+    [env.ai.model, JSON.stringify(profile), ...transcripts.map((t) => t.contentHash)].join("|"),
   );
   if (meeting.analysisHash === hash) return false;
 
-  await log(`Analisando "${meeting.title}" com ${model.name}...`);
+  await log(`Analisando "${meeting.title}" com ${env.ai.model}...`);
 
   const text = transcripts
     .map((t) => (transcripts.length > 1 ? `### ${t.title}\n${t.content}` : t.content))
     .join("\n\n");
 
   const result = await analyzeMeeting(
-    model,
     profile,
     { title: meeting.title, date: meeting.date, participants: participantNames(meeting.participants) },
     text,
@@ -347,7 +320,7 @@ async function analyzeIfChanged(user: User, profile: UserProfile, meeting: Meeti
         topics: result.topics,
         decisions: result.decisions,
         pendingItems: result.pendingItems,
-        analysisModel: model.name,
+        analysisModel: env.ai.model,
         analysisHash: hash,
         analyzedAt: new Date(),
       },
@@ -369,6 +342,33 @@ async function analyzeIfChanged(user: User, profile: UserProfile, meeting: Meeti
   return true;
 }
 
+/**
+ * Uma reunião só: busca a transcrição no Drive e, se houver, gera o resumo.
+ * `forceSummary` refaz o resumo mesmo que a transcrição não tenha mudado.
+ */
+export async function processMeeting(userId: number, meetingId: number, { forceSummary = false } = {}) {
+  const meeting = await prisma.meeting.findFirst({ where: { id: meetingId, userId } });
+  if (!meeting) throw new Error("Reunião não encontrada.");
+  if (meeting.endAt > new Date()) throw new Error("A reunião ainda não terminou.");
+
+  const { enabled } = await getSettings(userId);
+  if (!enabled.drive) throw new Error("Conecte o Google Drive em Configurações para buscar transcrições.");
+
+  const auth = await getGoogleClient(userId);
+  // O evento traz os anexos; se ele sumiu da agenda, ainda dá para procurar no Drive pelo título.
+  const event = await getEvent(auth, meeting.googleEventId).catch(() => ({ attachments: [] }) as unknown as CalendarEvent);
+
+  const transcripts = await syncTranscripts(auth, meeting, event);
+  if (transcripts === 0) return { transcripts, summarized: false };
+
+  if (!enabled.ia) throw new Error("Transcrição encontrada, mas a IA está desligada em Configurações.");
+  const user = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
+  const target = forceSummary ? { ...meeting, analysisHash: null } : meeting;
+  await analyzeIfChanged(user, toUserProfile(user), target, async (line) => console.log(`[reunião ${meetingId}] ${line}`));
+
+  return { transcripts, summarized: true };
+}
+
 /** Gera a sugestão do dia quando os dados de entrada mudaram. */
 async function suggestIfChanged(
   user: User,
@@ -378,8 +378,7 @@ async function suggestIfChanged(
   withAgenda: boolean,
   log: Log,
 ) {
-  const weekEnd = day(date).add(7, "day").format("YYYY-MM-DD");
-  const [agenda, previous, openTasks, note, notionTasks] = await Promise.all([
+  const [agenda, previous, openTasks, note] = await Promise.all([
     withAgenda ? prisma.meeting.findMany({ where: { userId: user.id, date }, orderBy: { startAt: "asc" } }) : [],
     prisma.meeting.findMany({
       where: { userId: user.id, date: { gte: previousDate, lte: date }, summary: { not: null } },
@@ -390,16 +389,6 @@ async function suggestIfChanged(
       include: { meeting: { select: { title: true } } },
     }),
     prisma.dailyNote.findUnique({ where: { userId_date: { userId: user.id, date } } }),
-    // Notion: em aberto com data até a próxima semana (inclui atrasadas).
-    prisma.notionTask.findMany({
-      where: {
-        userId: user.id,
-        statusGroup: { not: "done" },
-        OR: [{ scheduledDate: { lte: weekEnd } }, { dueDate: { lte: weekEnd } }],
-      },
-      orderBy: [{ dueDate: "asc" }, { scheduledDate: "asc" }],
-      take: 30,
-    }),
   ]);
 
   const input = {
@@ -416,21 +405,11 @@ async function suggestIfChanged(
       decisions: (m.decisions as string[]) ?? [],
       pendingItems: (m.pendingItems as string[]) ?? [],
     })),
-    openTasks: [
-      ...openTasks.map((t) => ({ description: t.description, dueDate: t.dueDate, meeting: t.meeting?.title ?? null })),
-      ...notionTasks.map((t) => ({
-        description: [t.title, t.area && `(${t.area})`, t.scheduledDate && `planejada para ${t.scheduledDate}`]
-          .filter(Boolean)
-          .join(" "),
-        dueDate: t.dueDate,
-        meeting: null,
-      })),
-    ],
+    openTasks: openTasks.map((t) => ({ description: t.description, dueDate: t.dueDate, meeting: t.meeting?.title ?? null })),
     notes: note?.content ?? null,
   };
 
-  const model = await getModel(user.id, "reunioes");
-  const inputHash = sha256(model.name + JSON.stringify(profile) + JSON.stringify(input));
+  const inputHash = sha256(env.ai.model + JSON.stringify(profile) + JSON.stringify(input));
   const key = { userId_date: { userId: user.id, date } };
   const current = await prisma.dailySuggestion.findUnique({ where: key });
 
@@ -440,8 +419,8 @@ async function suggestIfChanged(
   }
 
   await log("Gerando a sugestão do dia...");
-  const content = await suggestDay(model, profile, input);
-  const data = { content, model: model.name, inputHash, createdAt: new Date() };
+  const content = await suggestDay(profile, input);
+  const data = { content, model: env.ai.model, inputHash, createdAt: new Date() };
 
   await prisma.dailySuggestion.upsert({
     where: key,

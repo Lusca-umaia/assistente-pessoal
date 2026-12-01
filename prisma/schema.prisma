@@ -35,25 +35,12 @@ model User {
   workStart     String  @default("09:00")
   workEnd       String  @default("18:00")
 
-  // Notion (Central de Tarefas). Conectado pela tela Integrações; se vazio, usa o .env.
-  notionToken         String?
-  notionDatabaseId    String?
-  notionDatabaseTitle String?
-  notionSyncedAt      DateTime?
-  notionSyncError     String?
-
-  // Chave do Gemini, colada na tela Integrações. Se vazia, usa a do .env.
-  geminiApiKey String?
-
   sessions    Session[]
   meetings    Meeting[]
   tasks       Task[]
-  notionTasks NotionTask[]
   integrations IntegrationSetting[]
   notes       DailyNote[]
   suggestions DailySuggestion[]
-  closings    DailyClosing[]
-  taskChanges TaskChange[]
   syncRuns    SyncRun[]
 }
 
@@ -112,7 +99,7 @@ model Transcript {
   @@unique([meetingId, driveFileId])
 }
 
-/// Tarefas do usuário identificadas nas reuniões.
+/// Tarefas do usuário: identificadas nas reuniões (meetingId) ou cadastradas por ele.
 model Task {
   id          Int       @id @default(autoincrement())
   userId      Int
@@ -123,38 +110,12 @@ model Task {
   dueDate     String?
   done        Boolean   @default(false)
   completedAt DateTime?
-  notionPageId String?  // levada para o Notion: passa a valer a de lá
   createdAt   DateTime  @default(now())
 
   @@index([userId, done])
 }
 
-/// Tarefas pessoais sincronizadas de uma base do Notion (trabalho, faculdade, projetos...).
-model NotionTask {
-  id            Int      @id @default(autoincrement())
-  userId        Int
-  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  notionPageId  String
-  title         String
-  status        String? // nome do status no Notion ("A fazer", "Fazendo", "Feito")
-  statusGroup   String   @default("todo") // "todo" | "doing" | "done"
-  area          String? // Área / categoria
-  areaColor     String? // cor da opção no Notion
-  priority      String?
-  effort        String?
-  recurrence    String? // "Única", "Diária"...
-  scheduledDate String? // YYYY-MM-DD — quando vou fazer
-  dueDate       String? // YYYY-MM-DD — prazo
-  url           String
-  notionEditedAt DateTime
-  completedAt   DateTime? // quando vimos a tarefa passar para concluída
-  syncedAt      DateTime @default(now())
-
-  @@unique([userId, notionPageId])
-  @@index([userId, statusGroup])
-}
-
-/// Integrações ligadas ou desligadas na tela Integrações (sem linha = padrão).
+/// Integrações ligadas ou desligadas na tela Configurações (sem linha = padrão).
 model IntegrationSetting {
   userId    Int
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -183,47 +144,6 @@ model DailySuggestion {
   content   Json // DailySuggestion (src/services/ai/types.ts)
   model     String
   inputHash String
-  createdAt DateTime @default(now())
-
-  @@id([userId, date])
-}
-
-/// O que o Jarvis criou ou remarcou na Central de Tarefas. Serve para desfazer e para os limites da IA.
-model TaskChange {
-  id           Int       @id @default(autoincrement())
-  userId       Int
-  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  kind         String // "create" | "move"
-  origin       String // "pessoa" | "regra" | "ia"
-  notionPageId String
-  title        String
-  before       String? // Quando, antes de remarcar
-  after        String? // Quando, depois
-  meetingTaskId Int?
-  createdAt    DateTime  @default(now())
-  undoneAt     DateTime?
-
-  @@index([userId, createdAt])
-}
-
-/// Pedidos feitos à IA por dia, para respeitar o limite escolhido.
-model AiUsage {
-  userId Int
-  date   String
-  kind   String // "planejar"
-  count  Int    @default(0)
-
-  @@id([userId, date, kind])
-}
-
-/// Dia encerrado no fechamento.
-model DailyClosing {
-  userId    Int
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  date      String
-  done      Int // concluídas no dia
-  moved     Int // remarcadas no fechamento
-  startWith String? // tarefa escolhida para começar o próximo dia ("notion-12")
   createdAt DateTime @default(now())
 
   @@id([userId, date])

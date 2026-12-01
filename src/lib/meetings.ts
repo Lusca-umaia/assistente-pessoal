@@ -18,8 +18,24 @@ export interface TaskView {
   meetingTitle?: string | null;
 }
 
+/**
+ * Em que pé está a reunião, e portanto qual é o próximo passo:
+ * - agendada: ainda não aconteceu
+ * - sem-transcricao: já terminou, mas não achamos a transcrição no Drive
+ * - sem-resumo: a transcrição está aqui; falta gerar o resumo
+ * - resumida: pronta
+ */
+export type MeetingStatus = "agendada" | "sem-transcricao" | "sem-resumo" | "resumida";
+
+export function meetingStatus(m: { endAt: Date; summary: string | null; transcripts: unknown[] }): MeetingStatus {
+  if (m.summary) return "resumida";
+  if (m.endAt > new Date()) return "agendada";
+  return m.transcripts.length > 0 ? "sem-resumo" : "sem-transcricao";
+}
+
 export interface MeetingView {
   id: number;
+  status: MeetingStatus;
   title: string;
   date: string;
   time: string; // "10:00–11:00" ou "Dia todo"
@@ -40,6 +56,7 @@ export interface MeetingView {
 export function toMeetingView(m: MeetingWithRelations): MeetingView {
   return {
     id: m.id,
+    status: meetingStatus(m),
     title: m.title,
     date: m.date,
     time: m.allDay ? "Dia todo" : `${formatTime(m.startAt)}–${formatTime(m.endAt)}`,

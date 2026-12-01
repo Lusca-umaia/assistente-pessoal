@@ -1,23 +1,22 @@
 import type { DashboardData, NewsCard, PersonalTask } from "@/app/(dashboard)/types";
 import { joinList, plural, spokenMoney } from "@/lib/speech-text";
-import { spokenUnread } from "@/lib/unread";
-import { buildDayPlan, reasonSentence } from "@/services/focus/plan";
-import { sectionOf, type StepId, topicOf } from "./steps";
+import { buildDayPlan } from "@/services/focus/plan";
+import { CLOSING_LINES, sectionOf, type StepId, topicOf } from "./steps";
 
 /**
- * O que é verdade em cada seção, em frases prontas. É o material que a IA usa
- * para escrever a fala, e também a reserva quando ela não responde.
+ * As falas da apresentação: o que é verdade em cada seção, em frases prontas
+ * montadas com os dados. Também é o material que a IA lê para a abertura.
  */
 
 const MAX_TITLES = 6;
 
-function titles(tasks: PersonalTask[], withArea = false) {
-  const names = tasks.slice(0, MAX_TITLES).map((t) => (withArea && t.area ? `${t.title} (${t.area})` : t.title));
+function titles(tasks: PersonalTask[]) {
+  const names = tasks.slice(0, MAX_TITLES).map((t) => t.title);
   const rest = tasks.length - names.length;
   return joinList(rest > 0 ? [...names, `mais ${plural(rest, "outra", "outras")}`] : names);
 }
 
-const isOpen = (t: PersonalTask) => t.statusGroup !== "done";
+const isOpen = (t: PersonalTask) => !t.done;
 
 function clock(date: Date, timeZone: string) {
   const [hour, minute] = new Intl.DateTimeFormat("pt-BR", { timeZone, hour: "numeric", minute: "numeric", hourCycle: "h23" })
@@ -54,10 +53,9 @@ function core(data: DashboardData, now: Date) {
   const time = clock(now, data.timeZone);
   const today = data.tasks.today.filter(isOpen).length;
   const day = [
-    data.notion.configured && `${plural(today, "tarefa", "tarefas")} para hoje`,
+    today > 0 && `${plural(today, "tarefa", "tarefas")} para hoje`,
     data.tasks.overdue.length > 0 && `${plural(data.tasks.overdue.length, "tarefa atrasada", "tarefas atrasadas")}`,
     data.calendar.connected && `${plural(upcoming(data, now).length, "compromisso", "compromissos")} pela frente`,
-    data.email.connected && spokenUnread(data.email.unread),
   ].filter((s): s is string => Boolean(s));
 
   return [
@@ -96,23 +94,17 @@ function markets(data: DashboardData) {
 function focusFact(data: DashboardData, now: Date) {
   const { focus } = buildDayPlan(data, now);
   if (!focus || focus.optional) return null;
-  return `Sugestão de por onde começar: ${focus.task.title}. ${reasonSentence(focus.reasons)}`;
+  return `Sugestão de por onde começar: ${focus.task.title}. ${focus.reason}`;
 }
 
 function tasks(data: DashboardData, now: Date) {
-  if (!data.notion.configured && data.tasks.today.length + data.tasks.overdue.length === 0) {
-    return ["O Notion ainda não está conectado, então não há tarefas para mostrar.", "A conexão é feita na tela Integrações."];
-  }
-  const { today, overdue, doing } = data.tasks;
+  const { today, overdue } = data.tasks;
   const open = today.filter(isOpen);
   const facts: string[] = [];
   if (overdue.length) facts.push(`${plural(overdue.length, "tarefa atrasada", "tarefas atrasadas")}: ${titles(overdue)}.`);
-  if (open.length) facts.push(`${plural(open.length, "tarefa", "tarefas")} para hoje: ${titles(open, true)}.`);
+  if (open.length) facts.push(`${plural(open.length, "tarefa", "tarefas")} para hoje: ${titles(open)}.`);
   else if (today.length) facts.push("Tudo o que estava planejado para hoje já foi concluído.");
   else facts.push("Não há tarefas planejadas para hoje.");
-  const urgent = [...overdue, ...open].filter((t) => /alta|high/i.test(t.priority ?? ""));
-  if (urgent.length) facts.push(`Prioridade alta: ${titles(urgent)}.`);
-  if (doing.length) facts.push(`Em andamento: ${titles(doing)}.`);
   const focus = focusFact(data, now);
   if (focus) facts.push(focus);
   return facts;
@@ -141,29 +133,10 @@ function week(data: DashboardData) {
     .map((d) => ({ d, open: d.tasks.filter(isOpen).length }))
     .filter(({ open }) => open > 0)
     .map(({ d, open }) => `${onDay(d.weekdayLong).replace(/^n/, "N")}: ${plural(open, "tarefa planejada", "tarefas planejadas")}.`);
-  const deadlines = rest.flatMap((d) => d.deadlines.filter(isOpen).map((t) => `${t.title} ${onDay(d.weekdayLong)}`));
-  if (deadlines.length) facts.push(`Prazos da semana: ${joinList(deadlines.slice(0, MAX_TITLES))}.`);
-  return facts.length ? facts : ["Os próximos seis dias ainda não têm tarefas nem prazos marcados."];
+  return facts.length ? facts : ["Os próximos seis dias ainda não têm tarefas marcadas."];
 }
 
-function email(data: DashboardData) {
-  const { items, unread, error } = data.email;
-  if (error) return ["Não foi possível ler o Gmail agora.", error];
-  if (items.length === 0) return ["Não há e-mails novos na caixa principal."];
-  return [
-    `Há ${spokenUnread(unread)} na caixa principal.`,
-    ...items.slice(0, 5).map((e) => `De ${e.from}: ${e.subject}${e.important ? " (marcado como importante)" : ""}.`),
-  ];
-}
-
-export const newsFor = (data: DashboardData, step: StepId): NewsCard[] =>
-  data.news.filter((n) => n.topic === topicOf(step));
-
-/** Primeiras frases do texto original, quando não há resumo da IA. */
-export function shortExcerpt(text: string, max = 130) {
-  if (text.length <= max) return text;
-  return `${text.slice(0, max).replace(/\s+\S*$/, "")}…`;
-}
+const newsFor = (data: DashboardData, step: StepId): NewsCard[] => data.news.filter((n) => n.topic === topicOf(step));
 
 export function factsFor(step: StepId, data: DashboardData, now = new Date()): string[] {
   switch (sectionOf(step)) {
@@ -179,11 +152,9 @@ export function factsFor(step: StepId, data: DashboardData, now = new Date()): s
       return agenda(data, now);
     case "semana":
       return week(data);
-    case "email":
-      return email(data);
     case "noticias":
       return newsFor(data, step).map((n) => `${n.title}, segundo ${n.source}.`);
     case "motivacao":
-      return ["Um passo de cada vez. O que importa hoje já está na sua frente.", "Tenha um ótimo dia."];
+      return CLOSING_LINES;
   }
 }

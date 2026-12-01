@@ -1,6 +1,6 @@
 import { formatDayLong } from "@/lib/date";
 import { generateJson } from "./llm";
-import type { Model } from "./model";
+import { env } from "@/lib/env";
 import {
   dailySuggestionSchema,
   meetingAnalysisSchema,
@@ -68,18 +68,16 @@ interface MeetingInfo {
   participants: string[];
 }
 
-export async function analyzeMeeting(model: Model, profile: UserProfile, meeting: MeetingInfo, transcript: string) {
+export async function analyzeMeeting(profile: UserProfile, meeting: MeetingInfo, transcript: string) {
   const header = `Reunião: ${meeting.title}\nData: ${formatDayLong(meeting.date)} (${meeting.date})\nParticipantes: ${meeting.participants.join(", ") || "não informado"}`;
   const system = { role: "system" as const, content: meetingSystem(profile) };
-  const parts = chunk(transcript, model.profile.chunkChars);
+  const parts = chunk(transcript, env.ai.maxChunkChars);
 
   const analyze = (content: string, label = "") =>
-    generateJson(
-      model,
-      meetingAnalysisSchema,
-      [system, { role: "user", content: `${header}${label}\n\n<transcricao>\n${content}\n</transcricao>` }],
-      { kind: "analisar", background: true },
-    );
+    generateJson(meetingAnalysisSchema, [
+      system,
+      { role: "user", content: `${header}${label}\n\n<transcricao>\n${content}\n</transcricao>` },
+    ]);
 
   if (parts.length === 1) return analyze(parts[0]);
 
@@ -89,13 +87,13 @@ export async function analyzeMeeting(model: Model, profile: UserProfile, meeting
     partials.push(await analyze(part, `\n(Parte ${i + 1} de ${parts.length})`));
   }
 
-  return generateJson(model, meetingAnalysisSchema, [
+  return generateJson(meetingAnalysisSchema, [
     system,
     {
       role: "user",
       content: `${header}\n\nA transcrição foi analisada em ${parts.length} partes. Consolide as análises abaixo em uma só, sem repetições:\n\n${JSON.stringify(partials, null, 2)}`,
     },
-  ], { kind: "analisar", background: true });
+  ]);
 }
 
 // --- Sugestão do dia ----------------------------------------------------------
@@ -110,8 +108,8 @@ export interface DailyInput {
   notes: string | null;
 }
 
-export function suggestDay(model: Model, profile: UserProfile, input: DailyInput) {
-  return generateJson(model, dailySuggestionSchema, [
+export function suggestDay(profile: UserProfile, input: DailyInput) {
+  return generateJson(dailySuggestionSchema, [
     {
       role: "system",
       content: `Você é o assistente pessoal de produtividade da pessoa descrita abaixo.
@@ -140,5 +138,5 @@ ${JSON.stringify(
   2,
 )}`,
     },
-  ], { kind: "analisar", background: true });
+  ]);
 }

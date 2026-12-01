@@ -1,9 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { SentenceBuffer, splitSentences } from "@/lib/speech-text";
+import { SentenceBuffer } from "@/lib/speech-text";
 import type { ChatEvent, ChatSource } from "@/services/jarvis/chat";
-import type { Proposal } from "@/services/tasks/proposal";
 import type { Voice } from "./use-voice";
 
 export interface ChatMessageView {
@@ -12,12 +11,10 @@ export interface ChatMessageView {
   content: string;
   sources: ChatSource[];
   error?: boolean;
-  /** Traz conteúdo de e-mail. */
-  private?: boolean;
 }
 
-/** Cada modelo usa até onde dá conta. */
-const MAX_TURNS = 24;
+/** O servidor usa só as últimas; mandar mais não ajuda. */
+const MAX_TURNS = 8;
 
 /** Fila em que as frases entram conforme são escritas e saem conforme são faladas. */
 class SentenceQueue implements AsyncIterable<string> {
@@ -46,7 +43,7 @@ class SentenceQueue implements AsyncIterable<string> {
 }
 
 /** Conversa com o Jarvis: a resposta aparece e é falada enquanto é escrita. */
-export function useChat({ voice, silent, onProposal }: { voice: Voice; silent: boolean; onProposal: (proposal: Proposal) => void }) {
+export function useChat({ voice }: { voice: Voice }) {
   const [messages, setMessages] = useState<ChatMessageView[]>([]);
   const [status, setStatus] = useState<string | null>(null);
   const abort = useRef<AbortController | null>(null);
@@ -85,13 +82,11 @@ export function useChat({ voice, silent, onProposal }: { voice: Voice; silent: b
       setStatus("Entendendo a pergunta");
       const sentences = new SentenceBuffer();
       const queue = new SentenceQueue();
-      const speech = silent ? Promise.resolve(true) : voice.say(queue);
+      const speech = voice.say(queue);
 
       const onEvent = (event: ChatEvent) => {
         if (event.type === "status") setStatus(event.text);
         else if (event.type === "sources") patch((m) => ({ ...m, sources: event.items }));
-        else if (event.type === "proposal") onProposal(event.proposal);
-        else if (event.type === "private") patch((m) => ({ ...m, private: true }));
         else if (event.type === "delta") {
           setStatus(null);
           patch((m) => ({ ...m, content: m.content + event.text }));
@@ -103,7 +98,7 @@ export function useChat({ voice, silent, onProposal }: { voice: Voice; silent: b
         const turns = history.current
           .filter((m) => m.content && !m.error)
           .slice(-MAX_TURNS)
-          .map(({ role, content, private: isPrivate }) => ({ role, content, private: isPrivate }));
+          .map(({ role, content }) => ({ role, content }));
         const response = await fetch("/api/jarvis/chat", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -134,25 +129,9 @@ export function useChat({ voice, silent, onProposal }: { voice: Voice; silent: b
       const completed = await speech;
       return completed && !signal.aborted;
     },
-    [onProposal, silent, stop, update, voice],
+    [stop, update, voice],
   );
 
-  /** Resposta pronta (de um comando): mostra e fala, sem passar pela IA. */
-  const answer = useCallback(
-    async (question: string, text: string) => {
-      stop();
-      const controller = new AbortController();
-      abort.current = controller;
-      update((list) => [
-        ...list,
-        { id: ++counter.current, role: "user", content: question, sources: [] },
-        { id: ++counter.current, role: "assistant", content: text, sources: [] },
-      ]);
-      const completed = silent || (await voice.say(splitSentences(text)));
-      return completed && !controller.signal.aborted;
-    },
-    [silent, stop, update, voice],
-  );
 
   const clear = useCallback(() => {
     stop();
@@ -161,7 +140,7 @@ export function useChat({ voice, silent, onProposal }: { voice: Voice; silent: b
 
   useEffect(() => () => abort.current?.abort(), []);
 
-  return { messages, status, ask, answer, stop, clear };
+  return { messages, status, ask, stop, clear };
 }
 
 export type Chat = ReturnType<typeof useChat>;

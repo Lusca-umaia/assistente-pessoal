@@ -2,20 +2,18 @@
 
 import { useCallback, useMemo, useState } from "react";
 import { buildDayPlan } from "@/services/focus/plan";
-import type { DrawerId } from "@/services/jarvis/commands";
 import { useDashboard } from "../../context";
-import { useClosing } from "./use-closing";
 import { useMinute } from "./hooks";
-import { useProposal } from "./use-proposal";
 import { useTaskActions } from "./use-task-actions";
 
-/** Estado da mesa de trabalho: o plano do dia, a fila de foco, a gaveta aberta, o fechamento e a proposta de tarefas. */
+/** Painéis que abrem pelos chips do topo da tela Hoje. */
+export type DrawerId = "clima" | "mercado" | "noticias" | "semana";
+
+/** Estado da mesa de trabalho: o plano do dia, a fila de foco e a gaveta aberta. */
 export function useDesk() {
   const { data } = useDashboard();
   const minute = useMinute();
   const actions = useTaskActions();
-  const closing = useClosing(actions);
-  const proposal = useProposal(actions);
   const [drawer, setDrawer] = useState<DrawerId | null>(null);
   const [skipped, setSkipped] = useState<string[]>([]);
 
@@ -36,7 +34,7 @@ export function useDesk() {
     [total],
   );
 
-  return { plan, skip, drawer, setDrawer, actions, closing, proposal };
+  return { plan, skip, drawer, setDrawer, actions };
 }
 
 export type Desk = ReturnType<typeof useDesk>;

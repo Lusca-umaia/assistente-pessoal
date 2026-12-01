@@ -1,21 +1,5 @@
 import { cn } from "@/lib/utils";
 
-/** Cores das opções do Notion, ajustadas para fundo preto. */
-const NOTION_COLORS: Record<string, string> = {
-  default: "#8a9aa5",
-  gray: "#8a9aa5",
-  brown: "#c79a76",
-  orange: "#ff9d57",
-  yellow: "#ffd24d",
-  green: "#3dffa8",
-  blue: "#4cc2ff",
-  purple: "#b48cff",
-  pink: "#ff7ac6",
-  red: "#ff5c6c",
-};
-
-export const areaColor = (color: string | null | undefined) => NOTION_COLORS[color ?? "default"] ?? NOTION_COLORS.default;
-
 /** Painel do HUD com rótulo técnico e ação opcional à direita. */
 export function HudPanel({
   label,
@@ -42,20 +26,6 @@ export function HudPanel({
       </header>
       <div className={cn("flex-1 p-4", bodyClassName)}>{children}</div>
     </section>
-  );
-}
-
-/** Etiqueta de área/categoria com a cor do Notion. */
-export function AreaChip({ name, color }: { name: string; color: string | null }) {
-  const c = areaColor(color);
-  return (
-    <span
-      className="inline-flex shrink-0 items-center gap-1.5 rounded-sm border px-1.5 py-px font-display text-[10px] font-medium tracking-wider uppercase"
-      style={{ color: c, borderColor: `${c}40`, background: `${c}0f` }}
-    >
-      <span className="size-1 rounded-full" style={{ background: c }} />
-      {name}
-    </span>
   );
 }
 

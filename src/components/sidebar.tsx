@@ -6,13 +6,14 @@ import { usePathname } from "next/navigation";
 import {
   CalendarRangeIcon,
   EllipsisIcon,
-  HistoryIcon,
   HouseIcon,
+  ListChecksIcon,
   LogOutIcon,
   PanelLeftCloseIcon,
   PanelLeftOpenIcon,
-  PlugIcon,
+  SettingsIcon,
   UserRoundIcon,
+  UsersRoundIcon,
 } from "lucide-react";
 import { logout } from "@/actions/auth";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -26,11 +27,12 @@ import {
 import { cn } from "@/lib/utils";
 import { LogoMark } from "./logo";
 
+// Nomes pela tarefa de cada tela. As URLs antigas ficam: os comandos de voz usam.
 const ITEMS = [
-  { href: "/", label: "Central", icon: HouseIcon },
-  { href: "/planejar", label: "Planejar", icon: CalendarRangeIcon },
-  { href: "/reunioes", label: "Histórico", icon: HistoryIcon },
-  { href: "/integracoes", label: "Integrações", icon: PlugIcon },
+  { href: "/", label: "Hoje", icon: HouseIcon },
+  { href: "/tarefas", label: "Tarefas", icon: ListChecksIcon },
+  { href: "/reunioes", label: "Reuniões", icon: UsersRoundIcon },
+  { href: "/planejar", label: "Semana", icon: CalendarRangeIcon },
 ];
 
 const STORAGE_KEY = "assistente:sidebar:recolhida";
@@ -88,6 +90,11 @@ function UserMenuItems() {
       <DropdownMenuItem asChild>
         <Link href="/cadastro">
           <UserRoundIcon /> Meu perfil
+        </Link>
+      </DropdownMenuItem>
+      <DropdownMenuItem asChild>
+        <Link href="/integracoes">
+          <SettingsIcon /> Configurações
         </Link>
       </DropdownMenuItem>
       <DropdownMenuSeparator />

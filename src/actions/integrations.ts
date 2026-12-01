@@ -1,21 +1,17 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/session";
 import { ensureOllama } from "@/services/ai/ollama";
 import { hasScope, isGoogleService } from "@/services/google/auth";
-import { getSettings, type IntegrationKey, isIntegrationKey, setCity, setEnabled } from "@/services/integrations/settings";
+import { type IntegrationKey, isIntegrationKey, setCity, setEnabled } from "@/services/integrations/settings";
 import { forgetChecks } from "@/services/integrations/status";
-import { getNotionConfig } from "@/services/notion/client";
-import { syncNotionTasks } from "@/services/notion/sync";
 import { locate } from "@/services/world/weather";
 
 export type ConnectResult =
   | { ok: true }
-  /** Falta uma etapa: autorizar no Google ou preencher o formulário. */
+  /** Falta autorizar no Google. */
   | { ok: false; next: "redirect"; url: string }
-  | { ok: false; next: "form" }
   | { ok: false; next: "error"; error: string };
 
 function done(userId: number): ConnectResult {
@@ -36,12 +32,7 @@ export async function connectIntegrationAction(key: IntegrationKey, renew = fals
 
   await setEnabled(user.id, key, true);
 
-  if (key === "notion") {
-    // Sem base salva, falta preencher o formulário.
-    if (!(await getNotionConfig(user.id))) return { ok: false, next: "form" };
-    await syncNotionTasks(user.id, { force: true });
-  }
-  if (key === "ia" && (await getSettings(user.id)).ai.provider === "local") await ensureOllama();
+  if (key === "ia") await ensureOllama();
 
   return done(user.id);
 }
@@ -53,16 +44,6 @@ export async function disconnectIntegrationAction(key: IntegrationKey): Promise<
 
   await setEnabled(user.id, key, false);
 
-  // O Notion guarda um token e uma cópia das tarefas: os dois saem daqui.
-  if (key === "notion") {
-    await prisma.$transaction([
-      prisma.notionTask.deleteMany({ where: { userId: user.id } }),
-      prisma.user.update({
-        where: { id: user.id },
-        data: { notionToken: null, notionDatabaseId: null, notionDatabaseTitle: null, notionSyncedAt: null, notionSyncError: null },
-      }),
-    ]);
-  }
   return done(user.id);
 }
 

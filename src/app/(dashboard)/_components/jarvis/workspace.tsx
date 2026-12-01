@@ -2,23 +2,19 @@
 
 import { useEffect } from "react";
 import Link from "next/link";
-import { CalendarRangeIcon, MailIcon, MoonIcon, NewspaperIcon, PlusIcon, RefreshCwIcon, TrendingUpIcon, TriangleAlertIcon, XIcon } from "lucide-react";
-import { plural } from "@/lib/speech-text";
-import { unreadLabel } from "@/lib/unread";
+import { CalendarRangeIcon, NewspaperIcon, RefreshCwIcon, TrendingUpIcon, TriangleAlertIcon, XIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
-import type { DrawerId } from "@/services/jarvis/commands";
 import { NEWS_TOPICS } from "@/services/news/topics";
 import { useDashboard } from "../../context";
 import { ArcReactor } from "./arc-reactor";
-import { ClosingInvite, ClosingPanel } from "./closing-panel";
 import { useVoiceLevel } from "./core-panel";
 import { DayPanel } from "./day-panel";
 import { FocusCard } from "./focus-card";
-import { useNow, useStored } from "./hooks";
-import { EmailPanel, MarketsPanel, MissionsPanel, NewsPanel, WeatherIcon, WeatherPanel, WeekPanel } from "./panels";
-import { ProposalProvider } from "./proposal-context";
-import { ProposalPanel } from "./proposal-panel";
-import type { Desk } from "./use-desk";
+import { HudButton } from "./hud";
+import { useNow } from "./hooks";
+import { MarketsPanel, NewsPanel, NotesPanel, SuggestionPanel, WeatherIcon, WeatherPanel, WeekPanel } from "./panels";
+import { RecentMeetingsPanel } from "./recent-meetings";
+import type { Desk, DrawerId } from "./use-desk";
 import type { Voice } from "./use-voice";
 
 interface Chip {
@@ -32,35 +28,21 @@ interface Chip {
 const iconButton =
   "flex size-9 items-center justify-center rounded-sm text-gray-600 outline-none transition hover:text-hud-cyan focus-visible:ring-2 focus-visible:ring-hud-cyan/60 disabled:opacity-40 [&_svg]:size-4.5";
 
-/** Problemas nas fontes: só aparecem quando existem. */
-function useAlerts() {
-  const { data } = useDashboard();
-  return [
-    data.notion.error && { key: "notion", text: "Notion com erro", detail: data.notion.error },
-    data.email.error && { key: "gmail", text: "Gmail com erro", detail: data.email.error },
-  ].filter((a): a is { key: string; text: string; detail: string } => Boolean(a));
-}
-
 /** Faixa do topo: relógio e o que foi apresentado, recolhido em chips. */
-function TopBar({ voice, open, onToggle, onOpenClosing, onNewTask }: {
+function TopBar({ voice, open, onToggle }: {
   voice: Voice;
   open: DrawerId | null;
   onToggle: (id: DrawerId) => void;
-  onOpenClosing: () => void;
-  onNewTask: () => void;
 }) {
-  const { data, isSyncing, isSyncingNotion, startSync, run, digest, loadDigest } = useDashboard();
-  useEffect(() => loadDigest(), [loadDigest]);
+  const { data, isSyncing: busy, startSync, run } = useDashboard();
   const now = useNow();
   const reactor = useVoiceLevel<HTMLDivElement>(voice);
-  const alerts = useAlerts();
-  const busy = isSyncing || isSyncingNotion;
 
   const time = now
     ? new Intl.DateTimeFormat("pt-BR", { timeZone: data.timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(now)
     : "--:--";
   const usd = data.quotes?.find((q) => q.code === "USD");
-  const planned = data.week.slice(1).reduce((n, d) => n + d.tasks.filter((t) => t.statusGroup !== "done").length, 0);
+  const planned = data.week.slice(1).reduce((n, d) => n + d.tasks.filter((t) => !t.done).length, 0);
 
   const chips: Chip[] = [];
   if (data.weather) {
@@ -80,15 +62,6 @@ function TopBar({ voice, open, onToggle, onOpenClosing, onNewTask }: {
       icon: <TrendingUpIcon />,
     });
   }
-  if (data.email.connected) {
-    const useful = digest?.useful.length ?? 0;
-    chips.push({
-      id: "email",
-      label: useful > 0 ? plural(useful, "e-mail útil", "e-mails úteis") : unreadLabel(data.email.unread),
-      title: `E-mail: ${unreadLabel(data.email.unread)} não lidos`,
-      icon: <MailIcon />,
-    });
-  }
   if (data.news.length > 0) chips.push({ id: "noticias", label: "Notícias", title: "Notícias de hoje", icon: <NewspaperIcon /> });
   chips.push({ id: "semana", label: planned > 0 ? `Semana, ${planned}` : "Semana", title: "Próximos dias", icon: <CalendarRangeIcon /> });
 
@@ -104,7 +77,7 @@ function TopBar({ voice, open, onToggle, onOpenClosing, onNewTask }: {
         </div>
       </div>
 
-      <nav aria-label="Informações do dia" className="flex min-w-0 items-center gap-2 max-md:order-last max-md:w-full max-md:overflow-x-auto max-md:pb-1 md:flex-1 md:flex-wrap">
+      <nav aria-label="Informações do dia" className="order-last flex w-full min-w-0 items-center gap-2 overflow-x-auto pb-1 xl:order-none xl:w-auto xl:flex-1 xl:pb-0">
         {chips.map((chip) => (
           <button
             key={chip.id}
@@ -125,12 +98,7 @@ function TopBar({ voice, open, onToggle, onOpenClosing, onNewTask }: {
         ))}
       </nav>
 
-      <div className="ml-auto flex items-center gap-1">
-        {alerts.map((a) => (
-          <Link key={a.key} href="/integracoes" title={a.detail} className="flex h-9 items-center gap-2 px-2 text-sm text-hud-red hover:underline">
-            <TriangleAlertIcon className="size-4" aria-hidden /> {a.text}
-          </Link>
-        ))}
+      <div className="ml-auto flex items-center gap-2">
         {run?.status === "error" && !busy && (
           <button
             type="button"
@@ -141,70 +109,54 @@ function TopBar({ voice, open, onToggle, onOpenClosing, onNewTask }: {
             <TriangleAlertIcon className="size-4" aria-hidden /> Atualização falhou, tentar de novo
           </button>
         )}
-        {data.taskOptions && (
-          <button type="button" onClick={onNewTask} className={iconButton} aria-label="Nova tarefa" title="Nova tarefa">
-            <PlusIcon />
-          </button>
-        )}
-        <button type="button" onClick={onOpenClosing} className={iconButton} aria-label="Fechar o dia" title="Fechar o dia">
-          <MoonIcon />
-        </button>
-        <button
-          type="button"
-          onClick={() => startSync("manual")}
-          disabled={busy}
-          className={iconButton}
-          aria-label={busy ? "Sincronizando" : "Sincronizar"}
-          title={busy ? (run?.log.split("\n").at(-1)?.replace(/^\[[^\]]+\] /, "") ?? "Sincronizando") : "Sincronizar"}
-        >
-          <RefreshCwIcon className={cn(busy && "animate-spin")} />
-        </button>
+        <div className="flex flex-col items-end">
+          <HudButton
+            variant="primary"
+            onClick={() => startSync("manual")}
+            disabled={busy}
+            title="Busca a agenda, as transcrições das reuniões e gera os resumos"
+          >
+            <RefreshCwIcon className={cn(busy && "animate-spin")} />
+            <span className="max-sm:sr-only">{busy ? "Atualizando…" : "Atualizar"}</span>
+          </HudButton>
+          <span className="mt-1 max-w-56 truncate text-[11px] text-gray-500">
+            {busy
+              ? (run?.log.split("\n").at(-1)?.replace(/^\[[^\]]+\] /, "") ?? "Começando…")
+              : run?.finishedAt
+                ? `Atualizado às ${new Date(run.finishedAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`
+                : "Ainda não atualizado hoje"}
+          </span>
+        </div>
       </div>
     </header>
   );
 }
 
 /** Mesa de trabalho: o que fazer agora, as tarefas de hoje e o resto do dia. */
-export function Workspace({ voice, desk, summaries, onOpenClosing, onCloseClosing }: {
-  voice: Voice;
-  desk: Desk;
-  summaries: Record<string, string>;
-  onOpenClosing: () => void;
-  onCloseClosing: () => void;
-}) {
+export function Workspace({ voice, desk }: { voice: Voice; desk: Desk }) {
   const { data } = useDashboard();
-  const { plan, skip, drawer: open, setDrawer: setOpen, actions, closing, proposal } = desk;
-  const [dismissed, dismiss] = useStored("jarvis:sem-fechamento", "");
+  const { plan, skip, drawer: open, setDrawer: setOpen, actions } = desk;
 
-  const hasDay = data.tasks.today.length + data.tasks.overdue.length + data.tasks.doneToday.length > 0;
-  const invite = plan !== null && plan.now >= data.workEnd && !plan.meeting && !data.closing && hasDay && dismissed !== data.today;
-
+  // Esc fecha a gaveta aberta.
   useEffect(() => {
-    if (!open && !closing.open && !proposal.proposal) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || closing.saving || proposal.saving) return;
-      if (proposal.proposal) proposal.close();
-      else if (open) setOpen(null);
-      else onCloseClosing();
-    };
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(null);
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [closing.open, closing.saving, onCloseClosing, open, proposal, setOpen]);
+  }, [open, setOpen]);
 
   const drawer: Record<DrawerId, React.ReactNode> = {
     clima: <WeatherPanel />,
     mercado: <MarketsPanel />,
-    email: <EmailPanel />,
     noticias: (
-      <NewsPanel topics={NEWS_TOPICS.filter((t) => data.news.some((n) => n.topic === t))} active={null} summaries={summaries} />
+      <NewsPanel topics={NEWS_TOPICS.filter((t) => data.news.some((n) => n.topic === t))} active={null} />
     ),
     semana: <WeekPanel />,
   };
 
   return (
-    <ProposalProvider value={proposal}>
     <div className="col-span-full flex min-w-0 flex-col gap-5">
-      <TopBar voice={voice} open={open} onToggle={(id) => setOpen(open === id ? null : id)} onOpenClosing={onOpenClosing} onNewTask={proposal.openBlank} />
+      <TopBar voice={voice} open={open} onToggle={(id) => setOpen(open === id ? null : id)} />
 
       {open && (
         <div id="gaveta" key={open} className="jarvis-enter relative">
@@ -221,27 +173,25 @@ export function Workspace({ voice, desk, summaries, onOpenClosing, onCloseClosin
         </div>
       )}
 
-      {proposal.proposal && <ProposalPanel state={proposal} onClose={proposal.close} />}
-
-      {closing.open && <ClosingPanel closing={closing} actions={actions} onClose={onCloseClosing} />}
-
-      {plan && !closing.open && !proposal.proposal && (
+      {/* Na ordem da manhã: o que fazer agora, o dia (agenda e tarefas), as reuniões que já passaram. */}
+      {plan && (
         <>
-          {invite && <ClosingInvite onOpen={onOpenClosing} onDismiss={() => dismiss(data.today)} />}
           <div data-flip="foco" className="jarvis-enter">
             <FocusCard plan={plan} onSkip={skip} actions={actions} />
           </div>
-          <div className="grid gap-5 lg:grid-cols-2">
-            <div data-flip="tarefas" className="min-w-0">
-              <MissionsPanel showSetup={plan.focus !== null || plan.meeting !== null} />
-            </div>
-            <div data-flip="agenda" className="min-w-0">
-              <DayPanel plan={plan} />
-            </div>
+          <div data-flip="agenda" className="min-w-0">
+            <DayPanel plan={plan} />
+            <Link href="/tarefas" className="mt-2 inline-block text-sm text-hud-cyan hover:underline">
+              Ver todas as tarefas →
+            </Link>
+          </div>
+          <RecentMeetingsPanel />
+          <div className="grid items-start gap-5 *:min-w-0 lg:grid-cols-2">
+            {data.ai.enabled && <SuggestionPanel />}
+            <NotesPanel />
           </div>
         </>
       )}
     </div>
-    </ProposalProvider>
   );
 }

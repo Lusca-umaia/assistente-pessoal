@@ -155,11 +155,27 @@ export function useVoice({ piperAvailable, model }: { piperAvailable: boolean; m
         // Vozes neurais já têm boa entonação; nas outras, um tom um pouco mais grave.
         u.rate = 1.04;
         u.pitch = natural ? 0.95 : 0.9;
-        u.onstart = () => void (fakeLevel.current = 1);
-        u.onend = u.onerror = () => {
+        // Alguns navegadores (o Opera, por exemplo) aceitam a fala e nunca a tocam nem avisam
+        // que terminou. Sem estes prazos, a apresentação ficaria parada para sempre.
+        let finished = false;
+        const done = () => {
+          if (finished) return;
+          finished = true;
+          clearTimeout(noStart);
+          clearTimeout(tooLong);
           fakeLevel.current = 0;
           resolve();
         };
+        const noStart = setTimeout(() => {
+          speechSynthesis.cancel();
+          done();
+        }, 3000);
+        const tooLong = setTimeout(done, 4000 + text.split(/\s+/).length * 600);
+        u.onstart = () => {
+          clearTimeout(noStart);
+          fakeLevel.current = 1;
+        };
+        u.onend = u.onerror = done;
         speechSynthesis.speak(u);
       }),
     [voice],

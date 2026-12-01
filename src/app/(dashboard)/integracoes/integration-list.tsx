@@ -7,10 +7,8 @@ import {
   CpuIcon,
   FileTextIcon,
   GlobeIcon,
-  ListChecksIcon,
   Loader2Icon,
   type LucideIcon,
-  MailIcon,
   NewspaperIcon,
   PlugIcon,
   RefreshCwIcon,
@@ -25,8 +23,6 @@ import { cn } from "@/lib/utils";
 import type { IntegrationKey } from "@/services/integrations/settings";
 import type { IntegrationState, IntegrationView } from "@/services/integrations/status";
 import { HudButton } from "../_components/jarvis/hud";
-import { AiSettingsPanel, type AiStatus } from "./ai-settings";
-import { NotionSettings, type NotionStatus } from "./notion-connect";
 import { VoiceSettings } from "./voice-settings";
 
 interface Info {
@@ -38,9 +34,7 @@ interface Info {
 const INFO: Record<IntegrationKey, Info> = {
   agenda: { name: "Google Agenda", icon: CalendarDaysIcon, description: "Compromissos do dia no briefing e no chat." },
   drive: { name: "Google Drive", icon: FileTextIcon, description: "Transcrições das suas reuniões, para resumos e tarefas." },
-  gmail: { name: "Gmail", icon: MailIcon, description: "E-mails não lidos no briefing. Somente leitura." },
-  notion: { name: "Notion", icon: ListChecksIcon, description: "Sua base de tarefas. Concluir aqui conclui lá." },
-  ia: { name: "IA", icon: CpuIcon, description: "Escreve as falas, responde no chat e analisa as reuniões. Neste computador ou com o Gemini." },
+  ia: { name: "IA", icon: CpuIcon, description: "Resume as reuniões, abre a apresentação e responde no chat. Roda neste computador (Ollama)." },
   voz: { name: "Voz local", icon: Volume2Icon, description: "Fala do Jarvis gerada aqui. Sem ela, usa a voz do navegador." },
   clima: { name: "Clima", icon: CloudSunIcon, description: "Tempo agora e previsão da semana, do Open-Meteo." },
   cotacoes: { name: "Cotações", icon: TrendingUpIcon, description: "Dólar, euro e bitcoin, da AwesomeAPI." },
@@ -49,8 +43,7 @@ const INFO: Record<IntegrationKey, Info> = {
 };
 
 const GROUPS: { title: string; keys: IntegrationKey[] }[] = [
-  { title: "Conta Google", keys: ["agenda", "drive", "gmail"] },
-  { title: "Tarefas", keys: ["notion"] },
+  { title: "Conta Google", keys: ["agenda", "drive"] },
   { title: "Inteligência e voz", keys: ["ia", "voz"] },
   { title: "Informações da web", keys: ["clima", "cotacoes", "noticias", "busca"] },
 ];
@@ -62,7 +55,7 @@ const STATE: Record<IntegrationState, { label: string; text: string; dot: string
   missing: { label: "Não instalada", text: "text-hud-gold", dot: "bg-hud-gold" },
 };
 
-const GOOGLE: IntegrationKey[] = ["agenda", "drive", "gmail"];
+const GOOGLE: IntegrationKey[] = ["agenda", "drive"];
 
 /** Cidade usada no clima. */
 function CityForm({ city, onDone }: { city: string; onDone: () => void }) {
@@ -105,27 +98,24 @@ function CityForm({ city, onDone }: { city: string; onDone: () => void }) {
   );
 }
 
-function IntegrationRow({ view, city, notion, ai }: { view: IntegrationView; city: string; notion: NotionStatus; ai: AiStatus }) {
+function IntegrationRow({ view, city }: { view: IntegrationView; city: string }) {
   const { key, state } = view;
   const { name, icon: Icon, description } = INFO[key];
   const tone = STATE[state];
   const [open, setOpen] = useState(false);
-  const [confirming, setConfirming] = useState(false);
   const [pending, startTransition] = useTransition();
 
   const on = state === "connected" || state === "error";
-  const hasSettings = key === "notion" ? on || open : (key === "clima" || key === "voz" || key === "ia") && on;
-  const canOpen = key === "notion" || key === "clima" || key === "voz" || key === "ia";
+  // Clima (cidade) e voz local têm ajustes próprios.
+  const hasSettings = (key === "clima" || key === "voz") && on;
 
   const run = (action: () => Promise<ConnectResult>, message: string) =>
     startTransition(async () => {
       try {
         const result = await action();
         if (result.ok) {
-          setConfirming(false);
           toast.success(message);
         } else if (result.next === "redirect") window.location.assign(result.url);
-        else if (result.next === "form") setOpen(true);
         else toast.error(result.error);
       } catch {
         toast.error(`Não foi possível alterar ${name}. Tente de novo.`);
@@ -135,8 +125,6 @@ function IntegrationRow({ view, city, notion, ai }: { view: IntegrationView; cit
   const connect = () => run(() => connectIntegrationAction(key), `${name}: conectada.`);
   const reconnect = () => run(() => connectIntegrationAction(key, GOOGLE.includes(key)), `${name}: reconectada.`);
   const disconnect = () => {
-    // O Notion apaga o token salvo: pede confirmação. As outras voltam com um clique.
-    if (key === "notion" && !confirming) return setConfirming(true);
     setOpen(false);
     run(() => disconnectIntegrationAction(key), `${name}: desconectada.`);
   };
@@ -178,14 +166,8 @@ function IntegrationRow({ view, city, notion, ai }: { view: IntegrationView; cit
             </HudButton>
           )}
           {on ? (
-            <HudButton
-              variant={confirming ? "danger" : "ghost"}
-              onClick={disconnect}
-              disabled={pending}
-              aria-label={confirming ? `Confirmar e desconectar ${name}` : `Desconectar ${name}`}
-              className={cn(!confirming && "hover:border-hud-red/50 hover:text-hud-red")}
-            >
-              {pending ? <Loader2Icon className="animate-spin" /> : <UnplugIcon />} {confirming ? "Confirmar" : "Desconectar"}
+            <HudButton onClick={disconnect} disabled={pending} aria-label={`Desconectar ${name}`} className="hover:border-hud-red/50 hover:text-hud-red">
+              {pending ? <Loader2Icon className="animate-spin" /> : <UnplugIcon />} Desconectar
             </HudButton>
           ) : (
             state === "disconnected" &&
@@ -200,22 +182,12 @@ function IntegrationRow({ view, city, notion, ai }: { view: IntegrationView; cit
               <PlugIcon /> Instalar
             </HudButton>
           )}
-          {confirming && <HudButton onClick={() => setConfirming(false)}>Cancelar</HudButton>}
         </div>
       </div>
 
-      {confirming && (
-        <p className="mt-3 text-sm text-gray-600 sm:pl-15">
-          Apaga o token salvo e as tarefas copiadas para cá. Nada é apagado no Notion.
-        </p>
-      )}
-      {open && canOpen && (on || (key !== "clima" && key !== "ia")) && (
+      {open && (key === "voz" || (key === "clima" && on)) && (
         <div className="jarvis-fade mt-4 rounded-sm border border-hud-cyan/15 p-4 sm:ml-15 sm:p-5">
-          {key === "notion" ? (
-            <NotionSettings status={notion} onClose={() => setOpen(false)} />
-          ) : key === "ia" ? (
-            <AiSettingsPanel status={ai} onClose={() => setOpen(false)} />
-          ) : key === "voz" ? (
+          {key === "voz" ? (
             <VoiceSettings />
           ) : (
             <CityForm city={city} onDone={() => setOpen(false)} />
@@ -230,14 +202,12 @@ interface Props {
   views: IntegrationView[];
   account: string;
   city: string;
-  notion: NotionStatus;
-  ai: AiStatus;
   /** Erro devolvido pela tela de autorização do Google. */
   flowError: string | null;
 }
 
 /** Todas as integrações, com conectar e desconectar em cada uma. */
-export function IntegrationList({ views, account, city, notion, ai, flowError }: Props) {
+export function IntegrationList({ views, account, city, flowError }: Props) {
   const total = views.length;
   const active = views.filter((v) => v.state === "connected").length;
   const problems = views.filter((v) => v.state === "error").length;
@@ -268,7 +238,7 @@ export function IntegrationList({ views, account, city, notion, ai, flowError }:
           <ul className="mt-2 divide-y divide-hud-cyan/10 border-y border-hud-cyan/15">
             {keys.map((key) => {
               const view = views.find((v) => v.key === key);
-              return view && <IntegrationRow key={key} view={view} city={city} notion={notion} ai={ai} />;
+              return view && <IntegrationRow key={key} view={view} city={city} />;
             })}
           </ul>
           {title === "Conta Google" && (

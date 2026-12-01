@@ -1,16 +1,21 @@
 "use client";
 
-import { useOptimistic, useTransition } from "react";
+import { useOptimistic, useState, useTransition } from "react";
+import { PencilIcon } from "lucide-react";
 import { toast } from "sonner";
 import { setTaskDone } from "@/actions/tasks";
 import { Checkbox } from "@/components/ui/checkbox";
+import { DeleteTaskButton } from "./delete-task-button";
+import { TaskEditForm } from "./task-edit-form";
 import { cn } from "@/lib/utils";
 import type { TaskView } from "@/lib/meetings";
 
-/** Tarefa com checkbox; atualiza na hora e salva em segundo plano. */
+/** Tarefa com checkbox, editar e excluir; atualiza na hora e salva em segundo plano. */
 export function TaskItem({ task }: { task: TaskView }) {
   const [done, setDone] = useOptimistic(task.done);
   const [, startTransition] = useTransition();
+  const [removed, setRemoved] = useState(false);
+  const [editing, setEditing] = useState(false);
 
   const toggle = (checked: boolean) =>
     startTransition(async () => {
@@ -22,6 +27,15 @@ export function TaskItem({ task }: { task: TaskView }) {
       }
     });
 
+  if (removed) return null;
+  if (editing) {
+    return (
+      <li className="py-2">
+        <TaskEditForm taskId={task.id} description={task.description} date={task.dueDate} onDone={() => setEditing(false)} />
+      </li>
+    );
+  }
+
   return (
     <li className="flex items-start gap-3 py-2">
       <Checkbox
@@ -30,7 +44,7 @@ export function TaskItem({ task }: { task: TaskView }) {
         onCheckedChange={(v) => toggle(v === true)}
         className="mt-0.5"
       />
-      <label htmlFor={`task-${task.id}`} className="text-sm leading-5">
+      <label htmlFor={`task-${task.id}`} className="min-w-0 flex-1 text-sm leading-5">
         <span className={cn("text-foreground", done && "text-muted-foreground line-through")}>
           {task.description}
         </span>
@@ -45,6 +59,16 @@ export function TaskItem({ task }: { task: TaskView }) {
           </span>
         )}
       </label>
+      <button
+        type="button"
+        onClick={() => setEditing(true)}
+        title="Editar tarefa"
+        aria-label={`Editar "${task.description}"`}
+        className="mt-0.5 shrink-0 rounded-sm p-1 text-gray-400 transition outline-none hover:text-hud-cyan focus-visible:ring-2 focus-visible:ring-hud-cyan/50"
+      >
+        <PencilIcon className="size-3.5" />
+      </button>
+      <DeleteTaskButton taskId={task.id} title={task.description} onRemoved={() => setRemoved(true)} onRestored={() => setRemoved(false)} />
     </li>
   );
 }

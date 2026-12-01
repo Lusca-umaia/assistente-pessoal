@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { unreadCount } from "@/lib/unread";
 import { greetingFor } from "@/services/jarvis/facts";
 import { useDashboard } from "../../context";
 import { ArcReactor } from "./arc-reactor";
@@ -42,9 +41,7 @@ export function CorePanel({ voice }: { voice: Voice }) {
     now ? new Intl.DateTimeFormat("pt-BR", { timeZone: data.timeZone, ...options }).format(now) : null;
   const time = format({ hour: "2-digit", minute: "2-digit", hourCycle: "h23" }) ?? "--:--";
   const hour = now ? Number(time.slice(0, 2)) : 9;
-  const deadlines = data.week
-    .slice(1)
-    .reduce((n, d) => n + d.deadlines.filter((t) => t.statusGroup !== "done").length, 0);
+  const reunioes = data.recentMeetings.filter((m) => m.summary).length;
 
   return (
     <section className="hud-panel @container h-full p-5 sm:p-6">
@@ -63,14 +60,10 @@ export function CorePanel({ voice }: { voice: Voice }) {
           </p>
 
           <div className="mt-5 grid grid-cols-2 gap-4 @2xl:grid-cols-4">
-            <Stat value={data.tasks.today.filter((t) => t.statusGroup !== "done").length} label="hoje" />
+            <Stat value={data.tasks.today.filter((t) => !t.done).length} label="hoje" />
             <Stat value={data.tasks.overdue.length} label="atrasadas" tone={data.tasks.overdue.length ? "red" : "cyan"} />
             {data.calendar.connected && <Stat value={data.agenda.length} label="eventos" />}
-            {data.email.connected ? (
-              <Stat value={unreadCount(data.email.unread)} label="e-mails" />
-            ) : (
-              <Stat value={deadlines} label="prazos" tone="gold" />
-            )}
+            <Stat value={reunioes} label="resumos" tone="gold" />
           </div>
         </div>
       </div>

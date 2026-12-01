@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
-import { splitSentences } from "@/lib/speech-text";
 import { cn } from "@/lib/utils";
 import { type SectionId, sectionOf, topicOf } from "@/services/jarvis/steps";
 import { useDashboard } from "../../context";
@@ -11,7 +10,6 @@ import { Dock } from "./dock";
 import { readStored, writeStored } from "./hooks";
 import {
   AgendaPanel,
-  EmailPanel,
   MarketsPanel,
   MissionsPanel,
   MotivationPanel,
@@ -20,7 +18,6 @@ import {
   WeekPanel,
 } from "./panels";
 import { useChat } from "./use-chat";
-import { useCommands } from "./use-commands";
 import { useDesk } from "./use-desk";
 import { useFlip } from "./use-flip";
 import { useListen } from "./use-listen";
@@ -38,7 +35,7 @@ function subscribeSession(onChange: () => void) {
 const FULL = "md:col-span-2 xl:col-span-12";
 
 /** Lugar de cada seção na tela, que não é a ordem em que o Jarvis fala. */
-const LAYOUT: SectionId[] = ["nucleo", "clima", "mercado", "tarefas", "agenda", "semana", "email", "noticias", "motivacao"];
+const LAYOUT: SectionId[] = ["nucleo", "clima", "mercado", "tarefas", "agenda", "semana", "noticias", "motivacao"];
 
 /** Espaço de cada seção já apresentada (12 colunas no desktop); o que está desligado não deixa buraco. */
 function spanOf(id: SectionId, shown: SectionId[]) {
@@ -56,8 +53,6 @@ function spanOf(id: SectionId, shown: SectionId[]) {
       return has("agenda") ? "md:col-span-2 xl:col-span-7" : FULL;
     case "agenda":
       return has("tarefas") ? "md:col-span-2 xl:col-span-5" : FULL;
-    case "email":
-      return "md:col-span-2 xl:col-span-5";
     case "motivacao":
       return `${FULL} order-last`;
     default:
@@ -82,8 +77,8 @@ export function JarvisView() {
   const show = useShow({ data, voice, capture, finished: presented === true });
   const { phase, pause, resume, finish, skip } = show;
   const desk = useDesk();
-  const chat = useChat({ voice, silent: false, onProposal: desk.proposal.open });
-  const { ask, answer, stop: stopChat } = chat;
+  const chat = useChat({ voice });
+  const { ask, stop: stopChat } = chat;
   // --- Conversa: pausa a apresentação, responde e continua de onde parou -------
   const interrupted = useRef(false);
   const turn = useRef(0);
@@ -101,52 +96,19 @@ export function JarvisView() {
     resume();
   }, [resume]);
 
-  const { closing, setDrawer } = desk;
-  const { start: startClosing } = closing;
-  /** Abre o fechamento do dia e conta o resumo. */
-  const openClosing = useCallback(async () => {
-    voice.unlock();
-    hold();
-    interrupted.current = false;
-    if (phase !== "done") finish();
-    setDrawer(null);
-    const id = turn.current;
-    const text = await startClosing();
-    if (text && turn.current === id) void voice.say(splitSentences(text));
-  }, [finish, hold, phase, setDrawer, startClosing, voice]);
-
-  const { parse, runCommand } = useCommands({ desk, show, openClosing: () => void openClosing() });
-
+  /** Pergunta por voz ou texto: pausa a apresentação, responde e continua de onde parou. */
   const handleAsk = useCallback(
     async (question: string) => {
       voice.unlock();
-      const intent = parse(question);
-      // "Continua" depende de a apresentação estar pausada: não mexe nela antes.
-      if (intent?.kind !== "command" || intent.command.type !== "resume") hold();
+      hold();
       voice.sound("sent");
       const id = turn.current;
-
-      const outcome = intent ? await runCommand(intent) : { kind: "chat" as const };
-      if (turn.current !== id) return; // falou outra coisa enquanto executava
-      if (outcome.kind === "silent") {
-        interrupted.current = false;
-        return;
-      }
-      if (outcome.kind === "reply" && outcome.stay) interrupted.current = false;
-
-      const completed = await (outcome.kind === "reply" ? answer(question, outcome.text) : ask(question));
-      if (outcome.kind === "reply") outcome.after?.();
+      const completed = await ask(question);
       // Um respiro antes de retomar; se vier outra pergunta nesse meio-tempo, espera por ela.
       if (completed) setTimeout(() => turn.current === id && continueShow(), 900);
     },
-    [answer, ask, continueShow, hold, parse, runCommand, voice],
+    [ask, continueShow, hold, voice],
   );
-
-  const { close: dropClosing } = closing;
-  const closeClosing = useCallback(() => {
-    stopChat();
-    dropClosing();
-  }, [dropClosing, stopChat]);
 
   const listener = useListen({
     onQuestion: (text) => void handleAsk(text),
@@ -214,12 +176,10 @@ export function JarvisView() {
     tarefas: <MissionsPanel />,
     agenda: <AgendaPanel />,
     semana: <WeekPanel />,
-    email: <EmailPanel />,
     noticias: (
       <NewsPanel
         topics={show.visible.map(topicOf).filter((t) => t !== null)}
-        active={show.active && phase !== "done" ? topicOf(show.active) : null}
-        summaries={show.summaries}
+        active={show.active && phase !== "done" ? topicOf(show.active) : null}
       />
     ),
     motivacao: <MotivationPanel lines={show.closing} />,
@@ -245,7 +205,7 @@ export function JarvisView() {
         )}
 
         {/* Depois da apresentação, as seções se recolhem na mesa de trabalho */}
-        {presented !== null && phase === "done" && <Workspace voice={voice} desk={desk} summaries={show.summaries} onOpenClosing={() => void openClosing()} onCloseClosing={closeClosing} />}
+        {presented !== null && phase === "done" && <Workspace voice={voice} desk={desk} />}
 
         {presented !== null &&
           phase !== "done" &&
