@@ -50,7 +50,8 @@ Fala com número que não está nos dados é trocada pela versão por regra. Set
 encerra.
 
 **O que fazer agora.** Por regra (`services/focus/plan.ts`): prazo, atraso, prioridade, andamento,
-esforço e o tamanho da janela livre. *Trocar* mostra outra tarefa; *Adiar* passa para amanhã no Notion.
+esforço, o tamanho da janela livre, o melhor horário da pessoa e, para desempatar, a ordem das áreas.
+*Trocar* mostra outra tarefa; *Adiar* passa para amanhã no Notion.
 
 **Tarefas.** Mesmo formato da base: Tarefa, Status, Área, Quando, Prazo, Prioridade, Esforço e
 Recorrência. "Hoje" vale pelo Quando ou pelo Prazo, como nas visões de lá. Notas, relações e as diárias
@@ -59,14 +60,23 @@ desfazer. Comandos e dias são resolvidos por regra (`services/tasks/parse.ts` e
 
 **Áreas** (`services/notion/areas.ts`). Dá para criar e apagar na própria criação de tarefas e em *Por
 área*. Apagar pede para onde vão as tarefas, contando as concluídas, e não tem volta. Só a pessoa faz
-isso, pela tela: a voz leva até lá e a IA não tem acesso.
+isso, pela tela: a voz leva até lá e a IA não tem acesso. A ordem de importância, por arraste ou pelas
+setas, fica só neste banco, porque o Notion não tem isso.
+
+**Ritmo** (`lib/rhythm.ts`), em *Ajustes, Perfil*: melhor horário para foco, duração da sessão, limite de
+horas por dia e dias de descanso. As tarefas profundas esperam pelo melhor horário quando há espaço nele;
+organizar a semana e fechar o dia respeitam o limite e o descanso. Prazo de hoje passa na frente de tudo.
+
+**Sobre você**, na mesma tela: objetivos, gostos, o que evitar e o tom do Jarvis. Entra na conversa e nas
+falas escritas pelo Gemini. Os textos só vão para o Gemini se a pessoa liberar; o tom vai sempre. Uma
+resposta do modelo local que possa citá-los também não volta para o Gemini no histórico.
 
 **Limites da IA nas tarefas** (`services/tasks/planner.ts`). Ela só propõe criar e mudar o Quando, entre
 opções de uma lista fechada, e não calcula datas. O servidor confere de novo. Há um limite diário de
 pedidos ao Gemini e de mudanças vindas da IA.
 
 **Fechar o dia** (`services/focus/closing.ts`). Mostra o que foi feito, sugere um dia para o que sobrou
-(prazo, fim de semana, até 6 h por dia) e prepara o próximo. Nada muda antes de confirmar.
+(prazo, descanso e limite do dia) e prepara o próximo. Nada muda antes de confirmar.
 
 **Conversa.** Microfone, barra de espaço, texto ou "Jarvis, ..." com o microfone aberto. Responde com os
 dados do dia, a matéria da notícia, o Google Notícias, a Wikipédia e os e-mails, e mostra as fontes.
