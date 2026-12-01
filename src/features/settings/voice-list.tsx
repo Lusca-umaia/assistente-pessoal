@@ -2,18 +2,27 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { PlayIcon, SquareIcon } from "lucide-react";
+import Link from "next/link";
+import { PlayIcon, SquareIcon, Trash2Icon } from "lucide-react";
 import { toast } from "sonner";
 import type { VoiceView } from "@/app/api/voices/route";
-import { Button } from "@/components/button";
+import { Button, IconButton } from "@/components/button";
 import { JarvisAudio } from "@/features/voice/audio";
 import { useStored } from "@/lib/hooks";
 
 const SAMPLE = "Bom dia. Hoje você tem três compromissos, e a chance de chuva é de quarenta por cento.";
 const POLL_MS = 800;
 
+/** 1650 → "1,7 GB"; 63 → "63 MB". */
+const sizeLabel = (mb: number) => (mb < 1000 ? `${mb} MB` : `${(mb / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} GB`);
+
+interface Props {
+  /** O Gemini está escolhido e com chave: a voz avançada depende dele. */
+  gemini: boolean;
+}
+
 /** As vozes locais: ouvir, baixar e escolher. */
-export function VoiceList() {
+export function VoiceList({ gemini }: Props) {
   const router = useRouter();
   const [voices, setVoices] = useState<VoiceView[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -104,7 +113,9 @@ export function VoiceList() {
     }
   };
 
-  const send = async (voice: VoiceView, action: "install" | "use") => {
+  const [busy, setBusy] = useState<string | null>(null);
+  const send = async (voice: VoiceView, action: "install" | "use" | "remove") => {
+    setBusy(voice.id);
     try {
       const response = await fetch("/api/voices", { method: "POST", body: JSON.stringify({ voice: voice.id, action }) });
       if (!response.ok) throw new Error(await response.text());
@@ -115,6 +126,8 @@ export function VoiceList() {
       }
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Não foi possível alterar a voz.");
+    } finally {
+      setBusy(null);
     }
   };
 
@@ -131,8 +144,24 @@ export function VoiceList() {
               {v.active && <span className="ml-3 text-sm text-arc">em uso</span>}
             </p>
             <p className="text-sm text-ink-3">
-              {v.description}, {v.sizeMb} MB, {v.license}
+              {v.description}, {sizeLabel(v.sizeMb)}, {v.license}
             </p>
+            {v.advanced && (
+              <p className="mt-1 max-w-prose text-sm leading-5 text-ink-3">
+                {v.active
+                  ? "A IA deste computador está desligada. Para ela voltar, escolha outra voz."
+                  : "Ocupa a placa de vídeo: enquanto estiver em uso, a IA deste computador fica desligada e tudo depende do Gemini. Na bateria, pode falar com pausas."}
+                {!gemini && !v.active && (
+                  <>
+                    {" "}
+                    <Link href="/ajustes/inteligencia" className="underline underline-offset-4 hover:text-ink">
+                      Escolha o Gemini
+                    </Link>{" "}
+                    para poder usar.
+                  </>
+                )}
+              </p>
+            )}
             {v.error && <p className="text-sm text-late">{v.error}</p>}
           </div>
 
@@ -149,9 +178,14 @@ export function VoiceList() {
                 {playing === v.id ? "Parar" : "Ouvir"}
               </Button>
               {!v.active && (
-                <Button onClick={() => void send(v, "use")} aria-label={`Usar a voz ${v.name}`}>
+                <Button onClick={() => void send(v, "use")} busy={busy === v.id} disabled={v.advanced && !gemini} aria-label={`Usar a voz ${v.name}${v.advanced ? " e desligar a IA deste computador" : ""}`}>
                   Usar
                 </Button>
+              )}
+              {v.advanced && !v.active && (
+                <IconButton label={`Apagar a voz ${v.name} e liberar ${sizeLabel(v.sizeMb)}`} onClick={() => void send(v, "remove")} disabled={busy === v.id} className="hover:text-late">
+                  <Trash2Icon />
+                </IconButton>
               )}
             </div>
           ) : (

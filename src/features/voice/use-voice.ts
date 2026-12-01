@@ -63,6 +63,8 @@ export function useVoice({ piperAvailable, model }: { piperAvailable: boolean; m
   const audio = useRef<JarvisAudio | null>(null);
   const source = useRef<AudioBufferSourceNode | null>(null);
   const prepared = useRef(new Map<string, Promise<AudioBuffer>>());
+  /** Frases pedidas que ainda não chegaram: ao parar, ninguém mais espera por elas. */
+  const waiting = useRef(new AbortController());
   const fakeLevel = useRef(0); // a voz do navegador não passa pela Web Audio: o nível é simulado
 
   // No servidor é sempre false; no navegador, confere depois da hidratação.
@@ -110,7 +112,7 @@ export function useVoice({ piperAvailable, model }: { piperAvailable: boolean; m
       if (cached) return cached;
 
       const ctx = unlock().ctx;
-      const job = fetch("/api/tts", { method: "POST", body: JSON.stringify({ text: speakable(text) }) }).then(async (r) => {
+      const job = fetch("/api/tts", { method: "POST", body: JSON.stringify({ text: speakable(text) }), signal: waiting.current.signal }).then(async (r) => {
         if (!r.ok) throw new Error(await r.text());
         return ctx.decodeAudioData(await r.arrayBuffer());
       });
@@ -165,7 +167,7 @@ export function useVoice({ piperAvailable, model }: { piperAvailable: boolean; m
     [voice],
   );
 
-  const stop = useCallback(() => {
+  const silence = useCallback(() => {
     session.current++;
     if ("speechSynthesis" in window) speechSynthesis.cancel();
     try {
@@ -176,13 +178,19 @@ export function useVoice({ piperAvailable, model }: { piperAvailable: boolean; m
     setSpeaking(false);
   }, []);
 
+  const stop = useCallback(() => {
+    silence();
+    waiting.current.abort();
+    waiting.current = new AbortController();
+  }, [silence]);
+
   /**
    * Fala as frases em ordem (aceita frases que ainda estão sendo escritas).
    * Devolve true se chegou ao fim, ou false se foi interrompida.
    */
   const say = useCallback(
     async (lines: Iterable<string> | AsyncIterable<string>, onLine?: (text: string, index: number) => void) => {
-      stop();
+      silence();
       const id = ++session.current;
       const active = () => session.current === id;
       const iterator = iterate(lines);
@@ -205,6 +213,7 @@ export function useVoice({ piperAvailable, model }: { piperAvailable: boolean; m
         next = fetchNext();
 
         const buffer = await item.buffer?.catch((error) => {
+          if (!active()) return null;
           console.warn("[voz local] usando a voz do navegador:", error);
           local = false;
           return null;
@@ -221,7 +230,7 @@ export function useVoice({ piperAvailable, model }: { piperAvailable: boolean; m
       setSpeaking(false);
       return true;
     },
-    [engine, load, playBuffer, speakInBrowser, stop],
+    [engine, load, playBuffer, silence, speakInBrowser],
   );
 
   // Para de falar ao sair da página.

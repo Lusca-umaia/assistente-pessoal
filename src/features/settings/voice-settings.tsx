@@ -56,9 +56,11 @@ interface Props {
   /** Voz local escolhida, se há alguma instalada. */
   model: string | null;
   treatment: Treatment;
+  /** O Gemini está escolhido e com chave. */
+  gemini: boolean;
 }
 
-export function VoiceSettings({ enabled, model, treatment }: Props) {
+export function VoiceSettings({ enabled, model, treatment, gemini }: Props) {
   const voice = useVoice({ piperAvailable: enabled && model !== null, model });
   const connection = useConnection("voz", "Voz local");
   const canListen = useListenSupport();
@@ -83,7 +85,7 @@ export function VoiceSettings({ enabled, model, treatment }: Props) {
             value={engine}
             onChange={choose}
             options={[
-              { value: "piper", title: "Deste computador", text: "Vozes do Piper, sem internet." },
+              { value: "piper", title: "Deste computador", text: "Sem internet." },
               {
                 value: "browser",
                 title: "Do navegador",
@@ -93,7 +95,7 @@ export function VoiceSettings({ enabled, model, treatment }: Props) {
           />
           {engine === "piper" ? (
             <>
-              <VoiceList />
+              <VoiceList gemini={gemini} />
               <Toggle label="Efeito metálico" hint="Um leve tratamento no som, só nas vozes deste computador." checked={voice.fx} onChange={(on) => voice.setFx(on ? "1" : "0")} />
             </>
           ) : (

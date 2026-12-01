@@ -14,6 +14,8 @@ import type { IntegrationView } from "@/services/integrations/status";
 import { useConnection } from "./use-connection";
 
 interface AiStatus extends Settings {
+  /** A voz avançada está em uso e ocupa a placa de vídeo. */
+  localBlocked: boolean;
   localModel: string;
   /** Chave já disponível, mascarada. */
   keyMasked: string | null;
@@ -124,14 +126,15 @@ function GeminiForm({ status }: { status: AiStatus }) {
         <div className="space-y-5 pt-1">
           <Toggle
             label="Ler e-mails e reuniões"
-            hint="Desligado, e-mails e transcrições ficam com o modelo deste computador. No plano grátis, o Google pode usar o que recebe para melhorar os produtos, com leitura por pessoas."
+            hint={`Desligado, e-mails e transcrições ${status.localBlocked ? "ficam sem IA" : "ficam com o modelo deste computador"}. No plano grátis, o Google pode usar o que recebe para melhorar os produtos, com leitura por pessoas.`}
             checked={allowPrivate}
             onChange={setAllowPrivate}
           />
           <Toggle
             label="Passar a vez ao modelo deste computador se falhar"
-            hint="Sem internet ou sem cota, o Jarvis continua, mais devagar."
-            checked={fallback}
+            hint={status.localBlocked ? "Não vale agora: a voz avançada ocupa a placa de vídeo." : "Sem internet ou sem cota, o Jarvis continua, mais devagar. Desligado, ele usa textos prontos."}
+            checked={fallback && !status.localBlocked}
+            disabled={status.localBlocked}
             onChange={setFallback}
           />
         </div>
@@ -142,7 +145,9 @@ function GeminiForm({ status }: { status: AiStatus }) {
           <Field label="Quem interpreta" className="w-64">
             <Select value={planner} onChange={(e) => setPlanner(e.target.value === "local" ? "local" : "gemini")}>
               <option value="gemini">Gemini</option>
-              <option value="local">Modelo deste computador</option>
+              <option value="local" disabled={status.localBlocked}>
+                Modelo deste computador
+              </option>
             </Select>
           </Field>
           {planner === "gemini" && (
@@ -152,7 +157,7 @@ function GeminiForm({ status }: { status: AiStatus }) {
           )}
         </div>
         <p className="mt-3 max-w-prose text-sm leading-5 text-ink-3">
-          Ele só propõe tarefas novas e novos dias, e nada é gravado sem você confirmar. Passado o limite, o modelo deste computador assume.
+          Ele só propõe tarefas novas e novos dias, e nada é gravado sem você confirmar. Passado o limite, {fallback && !status.localBlocked ? "o modelo deste computador assume" : "ele avisa e espera o dia seguinte"}.
           Comandos como “cria uma tarefa” não usam IA.
         </p>
       </Section>
@@ -220,7 +225,9 @@ export function AiSettings({ view, status }: { view: IntegrationView; status: Ai
             disabled={pending}
             onChange={choose}
             options={[
-              { value: "local", title: `Neste computador, ${status.localModel}`, text: "Privado e sem limite de uso. Mais lento, com respostas mais simples." },
+              { value: "local", title: `Neste computador, ${status.localModel}`, text: status.localBlocked
+                  ? "Desligado pela voz avançada. Escolher este troca a voz pela do Piper."
+                  : "Privado e sem limite de uso. Mais lento, com respostas mais simples." },
               { value: "gemini", title: "Gemini", text: "Na nuvem do Google. Mais rápido e capaz, com limite de uso." },
             ]}
           />
