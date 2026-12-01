@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { SentenceBuffer, splitSentences } from "@/lib/speech-text";
 import type { ChatEvent, ChatSource } from "@/services/jarvis/chat";
+import type { Proposal } from "@/services/tasks/proposal";
 import type { Voice } from "./use-voice";
 
 export interface ChatMessageView {
@@ -45,7 +46,7 @@ class SentenceQueue implements AsyncIterable<string> {
 }
 
 /** Conversa com o Jarvis: a resposta aparece e é falada enquanto é escrita. */
-export function useChat({ voice, silent }: { voice: Voice; silent: boolean }) {
+export function useChat({ voice, silent, onProposal }: { voice: Voice; silent: boolean; onProposal: (proposal: Proposal) => void }) {
   const [messages, setMessages] = useState<ChatMessageView[]>([]);
   const [status, setStatus] = useState<string | null>(null);
   const abort = useRef<AbortController | null>(null);
@@ -89,6 +90,7 @@ export function useChat({ voice, silent }: { voice: Voice; silent: boolean }) {
       const onEvent = (event: ChatEvent) => {
         if (event.type === "status") setStatus(event.text);
         else if (event.type === "sources") patch((m) => ({ ...m, sources: event.items }));
+        else if (event.type === "proposal") onProposal(event.proposal);
         else if (event.type === "private") patch((m) => ({ ...m, private: true }));
         else if (event.type === "delta") {
           setStatus(null);
@@ -132,7 +134,7 @@ export function useChat({ voice, silent }: { voice: Voice; silent: boolean }) {
       const completed = await speech;
       return completed && !signal.aborted;
     },
-    [silent, stop, update, voice],
+    [onProposal, silent, stop, update, voice],
   );
 
   /** Resposta pronta (de um comando): mostra e fala, sem passar pela IA. */

@@ -81,9 +81,9 @@ export function JarvisView() {
 
   const show = useShow({ data, voice, capture, finished: presented === true });
   const { phase, pause, resume, finish, skip } = show;
-  const chat = useChat({ voice, silent: false });
-  const { ask, answer, stop: stopChat } = chat;
   const desk = useDesk();
+  const chat = useChat({ voice, silent: false, onProposal: desk.proposal.open });
+  const { ask, answer, stop: stopChat } = chat;
   // --- Conversa: pausa a apresentação, responde e continua de onde parou -------
   const interrupted = useRef(false);
   const turn = useRef(0);

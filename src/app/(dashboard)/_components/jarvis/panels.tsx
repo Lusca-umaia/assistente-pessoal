@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
+  CalendarPlusIcon,
   CloudDrizzleIcon,
   CloudFogIcon,
   CloudIcon,
@@ -28,6 +29,7 @@ import type { EmailSummary, NewsCard, NewsTopic, PersonalTask, WeatherDay } from
 import type { UsefulEmail } from "@/services/jarvis/emails";
 import { TOPIC_LABELS } from "@/services/news/topics";
 import { areaColor, AreaChip, HudButton, HudPanel } from "./hud";
+import { useProposalContext } from "./proposal-context";
 import { TaskRow } from "./task-row";
 
 // --- Clima -------------------------------------------------------------------
@@ -414,6 +416,7 @@ export function AreasPanel() {
 export function BacklogPanel() {
   const { data } = useDashboard();
   const { backlog, backlogCount } = data.tasks;
+  const proposal = useProposalContext();
   if (backlogCount === 0) return null;
 
   return (
@@ -425,12 +428,40 @@ export function BacklogPanel() {
               {t.title}
             </a>
             {t.area && <AreaChip name={t.area} color={t.areaColor} />}
+            {proposal && t.source === "notion" && (
+              <button
+                type="button"
+                onClick={() => void proposal.openPlace(t)}
+                title="Encaixar num dia"
+                aria-label={`Encaixar "${t.title}" num dia`}
+                className="shrink-0 rounded-sm p-1 text-gray-500 outline-none hover:text-hud-cyan focus-visible:ring-2 focus-visible:ring-hud-cyan/60"
+              >
+                <CalendarPlusIcon className="size-4" />
+              </button>
+            )}
           </li>
         ))}
       </ul>
       {backlogCount > backlog.length && (
         <p className="mt-3 text-xs text-gray-500">+{backlogCount - backlog.length} outras sem data no Notion.</p>
       )}
+    </HudPanel>
+  );
+}
+
+/** Hábitos e manutenções sem dia marcado, como na visão "Recorrentes" da base. */
+export function RecurringPanel() {
+  const { data } = useDashboard();
+  const { recurring } = data.tasks;
+  if (recurring.length === 0) return null;
+
+  return (
+    <HudPanel label="Recorrentes" code={String(recurring.length).padStart(2, "0")}>
+      <ul className="divide-y divide-hud-cyan/[0.07]">
+        {recurring.map((t) => (
+          <TaskRow key={t.key} task={t} today={data.today} />
+        ))}
+      </ul>
     </HudPanel>
   );
 }

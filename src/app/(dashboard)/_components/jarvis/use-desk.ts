@@ -6,14 +6,16 @@ import type { DrawerId } from "@/services/jarvis/commands";
 import { useDashboard } from "../../context";
 import { useClosing } from "./use-closing";
 import { useMinute } from "./hooks";
+import { useProposal } from "./use-proposal";
 import { useTaskActions } from "./use-task-actions";
 
-/** Estado da mesa de trabalho: o plano do dia, a fila de foco, a gaveta aberta e o fechamento. */
+/** Estado da mesa de trabalho: o plano do dia, a fila de foco, a gaveta aberta, o fechamento e a proposta de tarefas. */
 export function useDesk() {
   const { data } = useDashboard();
   const minute = useMinute();
   const actions = useTaskActions();
   const closing = useClosing(actions);
+  const proposal = useProposal(actions);
   const [drawer, setDrawer] = useState<DrawerId | null>(null);
   const [skipped, setSkipped] = useState<string[]>([]);
 
@@ -34,7 +36,7 @@ export function useDesk() {
     [total],
   );
 
-  return { plan, skip, drawer, setDrawer, actions, closing };
+  return { plan, skip, drawer, setDrawer, actions, closing, proposal };
 }
 
 export type Desk = ReturnType<typeof useDesk>;

@@ -64,6 +64,8 @@ function GeminiForm({ status, onSaved }: { status: AiStatus; onSaved: () => void
   const [model, setModel] = useState(status.geminiModel ?? "");
   const [allowPrivate, setAllowPrivate] = useState(status.allowPrivate);
   const [fallback, setFallback] = useState(status.fallback);
+  const [planner, setPlanner] = useState(status.planner);
+  const [planLimit, setPlanLimit] = useState(String(status.planLimit));
   const [error, setError] = useState<string | null>(null);
   const [searching, startSearch] = useTransition();
   const [saving, startSave] = useTransition();
@@ -82,7 +84,7 @@ function GeminiForm({ status, onSaved }: { status: AiStatus; onSaved: () => void
   const save = () =>
     startSave(async () => {
       setError(null);
-      const result = await saveGeminiAction({ key, model, allowPrivate, fallback });
+      const result = await saveGeminiAction({ key, model, allowPrivate, fallback, planner, planLimit: Number(planLimit) });
       if (!result.ok) return setError(result.error);
       toast.success(`O Jarvis agora usa ${result.data}.`);
       router.refresh();
@@ -175,6 +177,39 @@ function GeminiForm({ status, onSaved }: { status: AiStatus; onSaved: () => void
           text="Sem internet ou sem cota, o Jarvis continua funcionando, mais devagar."
         />
       </div>
+
+      <fieldset className="space-y-2">
+        <legend className="text-sm text-gray-600">Criar e remarcar tarefas por pedido livre</legend>
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            aria-label="Quem interpreta os pedidos"
+            value={planner}
+            onChange={(e) => setPlanner(e.target.value === "local" ? "local" : "gemini")}
+            className={cn(inputClass, "w-auto")}
+          >
+            <option value="gemini">Com o Gemini</option>
+            <option value="local">Com o modelo deste computador</option>
+          </select>
+          {planner === "gemini" && (
+            <label className="flex items-center gap-2 text-sm text-gray-600">
+              até
+              <input
+                type="number"
+                min={1}
+                max={100}
+                value={planLimit}
+                onChange={(e) => setPlanLimit(e.target.value)}
+                className={cn(inputClass, "w-20 tabular-nums")}
+              />
+              por dia
+            </label>
+          )}
+        </div>
+        <p className="text-xs leading-5 text-gray-500">
+          Ele só pode propor tarefas novas e mudar o dia das que existem. Nada é gravado sem você confirmar. Passado o limite, o modelo deste
+          computador assume. Comandos como “cria uma tarefa” não usam IA.
+        </p>
+      </fieldset>
 
       <p className="text-xs leading-5 text-gray-500">
         Com o Gemini, vão para o Google as suas perguntas, o seu perfil, tarefas, compromissos, observações do dia e notícias. O Jarvis

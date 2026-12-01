@@ -18,7 +18,9 @@ import { cn } from "@/lib/utils";
 import { setTreatmentAction } from "../../actions";
 import { useDashboard } from "../../context";
 import { useVoiceLevel } from "./core-panel";
+import { useStored } from "./hooks";
 import type { Chat } from "./use-chat";
+import { DIRECT_KEY } from "./use-commands";
 import type { Listener } from "./use-listen";
 import type { Show } from "./use-show";
 import type { Voice, VoiceEngine } from "./use-voice";
@@ -164,6 +166,7 @@ function TreatmentSelect() {
 
 /** Voz, tratamento e modo mãos livres. */
 function Settings({ voice, listener }: { voice: Voice; listener: Listener }) {
+  const [direct, setDirect] = useStored(DIRECT_KEY, "0");
   return (
     <section aria-label="Ajustes de voz" className="jarvis-fade grid gap-4 rounded-md border border-hud-cyan/20 bg-black/95 p-4 text-sm text-gray-600 sm:grid-cols-2">
       <div className="space-y-2">
@@ -210,9 +213,13 @@ function Settings({ voice, listener }: { voice: Voice; listener: Listener }) {
 
       <div className="space-y-2">
         <p className="text-xs text-gray-500">
-          Comandos: “conclui essa”, “adia para sexta”, “troca de tarefa”, “desfaz”, “mostra as notícias”, “abre o planejar”,
+          Comandos: “cria uma tarefa CG AP3 para sexta”, “organiza a semana”, “remarca as atrasadas”, “conclui essa”, “adia para sexta”, “troca de tarefa”, “desfaz”, “mostra as notícias”, “abre o planejar”,
           “fecha o dia”, “sincroniza”. Diga “ajuda” para ouvir a lista.
         </p>
+        <label className="flex cursor-pointer items-center gap-2">
+          <input type="checkbox" checked={direct === "1"} onChange={(e) => setDirect(e.target.checked ? "1" : "0")} className="size-4 accent-hud-cyan" />
+          Criar tarefa sem perguntar, quando o comando diz tudo
+        </label>
         <label className={cn("flex items-center gap-2", listener.supported ? "cursor-pointer" : "opacity-50")}>
           <input
             type="checkbox"

@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import Link from "next/link";
-import { CalendarRangeIcon, MailIcon, MoonIcon, NewspaperIcon, RefreshCwIcon, TrendingUpIcon, TriangleAlertIcon, XIcon } from "lucide-react";
+import { CalendarRangeIcon, MailIcon, MoonIcon, NewspaperIcon, PlusIcon, RefreshCwIcon, TrendingUpIcon, TriangleAlertIcon, XIcon } from "lucide-react";
 import { plural } from "@/lib/speech-text";
 import { unreadLabel } from "@/lib/unread";
 import { cn } from "@/lib/utils";
@@ -16,6 +16,8 @@ import { DayPanel } from "./day-panel";
 import { FocusCard } from "./focus-card";
 import { useNow, useStored } from "./hooks";
 import { EmailPanel, MarketsPanel, MissionsPanel, NewsPanel, WeatherIcon, WeatherPanel, WeekPanel } from "./panels";
+import { ProposalProvider } from "./proposal-context";
+import { ProposalPanel } from "./proposal-panel";
 import type { Desk } from "./use-desk";
 import type { Voice } from "./use-voice";
 
@@ -40,11 +42,12 @@ function useAlerts() {
 }
 
 /** Faixa do topo: relógio e o que foi apresentado, recolhido em chips. */
-function TopBar({ voice, open, onToggle, onOpenClosing }: {
+function TopBar({ voice, open, onToggle, onOpenClosing, onNewTask }: {
   voice: Voice;
   open: DrawerId | null;
   onToggle: (id: DrawerId) => void;
   onOpenClosing: () => void;
+  onNewTask: () => void;
 }) {
   const { data, isSyncing, isSyncingNotion, startSync, run, digest, loadDigest } = useDashboard();
   useEffect(() => loadDigest(), [loadDigest]);
@@ -138,6 +141,11 @@ function TopBar({ voice, open, onToggle, onOpenClosing }: {
             <TriangleAlertIcon className="size-4" aria-hidden /> Atualização falhou, tentar de novo
           </button>
         )}
+        {data.taskOptions && (
+          <button type="button" onClick={onNewTask} className={iconButton} aria-label="Nova tarefa" title="Nova tarefa">
+            <PlusIcon />
+          </button>
+        )}
         <button type="button" onClick={onOpenClosing} className={iconButton} aria-label="Fechar o dia" title="Fechar o dia">
           <MoonIcon />
         </button>
@@ -165,22 +173,23 @@ export function Workspace({ voice, desk, summaries, onOpenClosing, onCloseClosin
   onCloseClosing: () => void;
 }) {
   const { data } = useDashboard();
-  const { plan, skip, drawer: open, setDrawer: setOpen, actions, closing } = desk;
+  const { plan, skip, drawer: open, setDrawer: setOpen, actions, closing, proposal } = desk;
   const [dismissed, dismiss] = useStored("jarvis:sem-fechamento", "");
 
   const hasDay = data.tasks.today.length + data.tasks.overdue.length + data.tasks.doneToday.length > 0;
   const invite = plan !== null && plan.now >= data.workEnd && !plan.meeting && !data.closing && hasDay && dismissed !== data.today;
 
   useEffect(() => {
-    if (!open && !closing.open) return;
+    if (!open && !closing.open && !proposal.proposal) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || closing.saving) return;
-      if (open) setOpen(null);
+      if (e.key !== "Escape" || closing.saving || proposal.saving) return;
+      if (proposal.proposal) proposal.close();
+      else if (open) setOpen(null);
       else onCloseClosing();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [closing.open, closing.saving, onCloseClosing, open, setOpen]);
+  }, [closing.open, closing.saving, onCloseClosing, open, proposal, setOpen]);
 
   const drawer: Record<DrawerId, React.ReactNode> = {
     clima: <WeatherPanel />,
@@ -193,8 +202,9 @@ export function Workspace({ voice, desk, summaries, onOpenClosing, onCloseClosin
   };
 
   return (
+    <ProposalProvider value={proposal}>
     <div className="col-span-full flex min-w-0 flex-col gap-5">
-      <TopBar voice={voice} open={open} onToggle={(id) => setOpen(open === id ? null : id)} onOpenClosing={onOpenClosing} />
+      <TopBar voice={voice} open={open} onToggle={(id) => setOpen(open === id ? null : id)} onOpenClosing={onOpenClosing} onNewTask={proposal.openBlank} />
 
       {open && (
         <div id="gaveta" key={open} className="jarvis-enter relative">
@@ -211,9 +221,11 @@ export function Workspace({ voice, desk, summaries, onOpenClosing, onCloseClosin
         </div>
       )}
 
+      {proposal.proposal && <ProposalPanel state={proposal} onClose={proposal.close} />}
+
       {closing.open && <ClosingPanel closing={closing} actions={actions} onClose={onCloseClosing} />}
 
-      {plan && !closing.open && (
+      {plan && !closing.open && !proposal.proposal && (
         <>
           {invite && <ClosingInvite onOpen={onOpenClosing} onDismiss={() => dismiss(data.today)} />}
           <div data-flip="foco" className="jarvis-enter">
@@ -230,5 +242,6 @@ export function Workspace({ voice, desk, summaries, onOpenClosing, onCloseClosin
         </>
       )}
     </div>
+    </ProposalProvider>
   );
 }

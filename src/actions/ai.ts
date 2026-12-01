@@ -45,6 +45,8 @@ export async function saveGeminiAction(input: {
   model: string;
   allowPrivate: boolean;
   fallback: boolean;
+  planner: "gemini" | "local";
+  planLimit: number;
 }): Promise<Result<string>> {
   const user = await requireUser();
   try {
@@ -59,6 +61,8 @@ export async function saveGeminiAction(input: {
       geminiModel: model,
       allowPrivate: input.allowPrivate === true,
       fallback: input.fallback === true,
+      planner: input.planner === "local" ? "local" : "gemini",
+      planLimit: Math.min(100, Math.max(1, Math.trunc(Number(input.planLimit)) || 10)),
     });
     forget(geminiCheckKey(user.id));
     revalidatePath("/", "layout");

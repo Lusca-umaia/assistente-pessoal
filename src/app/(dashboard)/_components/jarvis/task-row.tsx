@@ -1,13 +1,15 @@
 "use client";
 
 import { useOptimistic, useTransition } from "react";
-import { ArrowUpRightIcon, CheckIcon, FlameIcon } from "lucide-react";
+import { ArrowUpRightIcon, CheckIcon, FlameIcon, SendIcon } from "lucide-react";
 import { toast } from "sonner";
 import { setNotionTaskDoneAction } from "@/actions/notion";
 import { setTaskDone } from "@/actions/tasks";
 import { cn } from "@/lib/utils";
+import { useDashboard } from "../../context";
 import type { PersonalTask } from "../../types";
 import { AreaChip } from "./hud";
+import { useProposalContext } from "./proposal-context";
 
 const shortDate = (date: string) => date.split("-").reverse().slice(0, 2).join("/");
 
@@ -15,6 +17,8 @@ const shortDate = (date: string) => date.split("-").reverse().slice(0, 2).join("
 export function TaskRow({ task, today, overdue = false }: { task: PersonalTask; today: string; overdue?: boolean }) {
   const [group, setGroup] = useOptimistic(task.statusGroup);
   const [, startTransition] = useTransition();
+  const proposal = useProposalContext();
+  const { data } = useDashboard();
   const done = group === "done";
 
   const toggle = () =>
@@ -77,10 +81,23 @@ export function TaskRow({ task, today, overdue = false }: { task: PersonalTask; 
           {task.area && <AreaChip name={task.area} color={task.areaColor} />}
           {group === "doing" && <span className="text-hud-cyan">● em andamento</span>}
           {task.effort && <span>{task.effort}</span>}
+          {task.recurrence && !/^única$/i.test(task.recurrence) && <span>{task.recurrence.toLowerCase()}</span>}
+          {task.source === "meeting" && <span>de reunião</span>}
           {dueLabel && <span className={cn(overdue && "text-hud-red", task.dueDate === today && "text-hud-gold")}>{dueLabel}</span>}
         </div>
       </div>
 
+      {task.source === "meeting" && !done && proposal && data.taskOptions && (
+        <button
+          type="button"
+          onClick={() => proposal.openFromMeeting(task)}
+          title="Levar para o Notion"
+          aria-label={`Levar "${task.title}" para o Notion`}
+          className="mt-0.5 rounded-sm p-1 text-gray-400 transition hover:text-hud-cyan focus-visible:text-hud-cyan"
+        >
+          <SendIcon className="size-3.5" />
+        </button>
+      )}
       {task.url && (
         <a
           href={task.url}

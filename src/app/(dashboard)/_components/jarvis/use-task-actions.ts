@@ -152,7 +152,7 @@ export function useTaskActions() {
     [notify],
   );
 
-  return useMemo(() => ({ complete, postpone, undo, closeDay }), [complete, postpone, undo, closeDay]);
+  return useMemo(() => ({ complete, postpone, undo, closeDay, remember: notify }), [complete, postpone, undo, closeDay, notify]);
 }
 
 export type TaskActions = ReturnType<typeof useTaskActions>;
