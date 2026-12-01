@@ -51,7 +51,6 @@ model User {
   notionTasks NotionTask[]
   integrations IntegrationSetting[]
   notes       DailyNote[]
-  suggestions DailySuggestion[]
   closings    DailyClosing[]
   taskChanges TaskChange[]
   syncRuns    SyncRun[]
@@ -172,19 +171,6 @@ model DailyNote {
   date      String
   content   String
   updatedAt DateTime @updatedAt
-
-  @@id([userId, date])
-}
-
-/// Análise diária de uma versão anterior. Não é mais lida nem escrita.
-model DailySuggestion {
-  userId    Int
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  date      String
-  content   Json
-  model     String
-  inputHash String
-  createdAt DateTime @default(now())
 
   @@id([userId, date])
 }
