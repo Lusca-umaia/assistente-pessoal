@@ -35,7 +35,22 @@ anteriores se reposicionam. Visual em preto AMOLED.
   onde parou. O Jarvis responde com os dados do seu dia, a matéria da notícia, o Google
   Notícias, a Wikipédia e os seus e-mails, e mostra as fontes. O reconhecimento de fala é
   do navegador (Chrome e Edge) e processa o áudio na nuvem deles.
+- **Tarefas no formato da sua base:** o Jarvis usa Tarefa, Status, Área, Quando, Prazo, Prioridade,
+  Esforço e Recorrência, detectados pelo tipo e pelo nome, e as mesmas regras das visões: "Hoje"
+  vale pelo Quando ou pelo Prazo, e recorrentes sem dia ficam à parte. Não mexe em Notas, em
+  relações, nem nas diárias criadas por modelo do Notion. As tarefas de reunião têm o mesmo
+  formato e podem ser levadas para lá.
+- **Criar e remarcar tarefas:** pelo botão +, por comando ("cria uma tarefa CG AP3 para sexta,
+  prazo dia 10") ou por pedido livre ("distribui os trabalhos da faculdade, sem pesar a quarta").
+  Tudo vira uma proposta para conferir, e só grava depois de *Criar* ou "confirma"; dá para
+  desfazer. Comandos são interpretados por regra (`src/services/tasks/parse.ts`) e os dias são
+  escolhidos por regra (`arrange.ts`: prazo, agenda, fim de semana e o que já está marcado).
+- **Limites da IA nas tarefas** (`src/services/tasks/planner.ts`): ela só propõe criar e mudar o
+  Quando, entre tarefas e opções de uma lista fechada, e não calcula datas: devolve o que foi dito
+  e o código resolve. O servidor confere tudo de novo e recusa opção que não existe na base. Há um
+  limite diário de pedidos ao Gemini (em **Integrações → IA**) e de mudanças vindas da IA.
 - **Comandos por voz ou texto:** "conclui essa", "conclui o relatório", "adia para sexta",
+  "cria uma tarefa…", "organiza a semana", "remarca as atrasadas", "encaixa o artigo",
   "troca de tarefa", "desfaz", "mostra as notícias", "fecha", "abre o planejar", "fecha o dia", "sincroniza",
   "repete a apresentação" e, durante ela, "pula", "para" e "continua". São reconhecidos por
   regra (`src/services/jarvis/commands.ts`), sem IA; o que não é comando vira pergunta. Se o
