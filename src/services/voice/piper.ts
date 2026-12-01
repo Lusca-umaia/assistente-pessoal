@@ -4,7 +4,6 @@ import { readFile, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { env } from "@/lib/env";
-import { VOICES } from "./catalog";
 
 /**
  * Voz local do Jarvis com o Piper (TTS de código aberto, offline).
@@ -21,20 +20,9 @@ export const piperDir = () => resolve(env.voice.dir);
 export const piperExe = () => join(piperDir(), "piper", process.platform === "win32" ? "piper.exe" : "piper");
 const modelPath = (voice: string) => join(piperDir(), "voices", `${voice}.onnx`);
 
-export function isVoiceInstalled(voice: string) {
+export function isPiperVoiceInstalled(voice: string) {
   const model = modelPath(voice);
   return existsSync(piperExe()) && existsSync(model) && existsSync(`${model}.json`);
-}
-
-/** Vozes prontas para uso: as do catálogo e a do .env, se for outra. */
-export const installedVoices = () =>
-  [...new Set([env.voice.model, ...VOICES.map((v) => v.id)])].filter(isVoiceInstalled);
-
-/** Voz em uso: a escolhida na tela, a do .env ou a primeira instalada. Null se não há nenhuma. */
-export function resolveVoice(chosen: string | null): string | null {
-  const installed = installedVoices();
-  if (chosen && installed.includes(chosen)) return chosen;
-  return installed[0] ?? null;
 }
 
 interface Pending {
@@ -161,7 +149,7 @@ function shared() {
 }
 
 /** Sintetiza uma frase com uma voz instalada. */
-export function synthesize(voice: string, text: string) {
+export function synthesizeWithPiper(voice: string, text: string) {
   const { processes } = shared();
   let piper = processes.get(voice);
   if (!piper) {

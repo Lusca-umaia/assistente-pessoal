@@ -1,6 +1,8 @@
 import { getCurrentUser } from "@/lib/session";
+import { unloadLocal } from "@/services/ai/ollama";
 import { getSettings } from "@/services/integrations/settings";
-import { installedVoices, resolveVoice, synthesize } from "@/services/voice/piper";
+import { needsGpu } from "@/services/voice/catalog";
+import { installedVoices, resolveVoice, synthesize } from "@/services/voice/voices";
 
 /**
  * Converte uma frase em áudio (.wav) com a voz local do Jarvis.
@@ -20,7 +22,9 @@ export async function POST(request: Request) {
   if (!voice) return new Response("Voz local não instalada. Baixe uma em Ajustes.", { status: 503 });
 
   try {
-    const wav = await synthesize(voice, text);
+    // Ouvir a voz avançada também precisa da placa de vídeo livre.
+    if (sample !== undefined && needsGpu(voice)) await unloadLocal();
+    const wav = await synthesize(voice, text, { signal: request.signal, sample: sample !== undefined });
     return new Response(new Uint8Array(wav), {
       headers: { "Content-Type": "audio/wav", "Cache-Control": "no-store" },
     });

@@ -18,7 +18,7 @@ import { agendaKey, refreshAgenda } from "@/services/sync/agenda";
 import { releaseStuckRuns, toSyncRunView } from "@/services/sync/sync";
 import { areaOrderSchema, areaRank } from "@/services/tasks/areas";
 import { voiceName } from "@/services/voice/catalog";
-import { installedVoices, resolveVoice } from "@/services/voice/piper";
+import { installedVoices, resolveVoice } from "@/services/voice/voices";
 import { getQuotes } from "@/services/world/markets";
 import { getWeather } from "@/services/world/weather";
 

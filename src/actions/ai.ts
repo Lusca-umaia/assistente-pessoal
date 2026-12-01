@@ -6,8 +6,10 @@ import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/session";
 import { type GeminiModel, listGeminiModels, testGemini } from "@/services/ai/gemini";
 import { getGeminiKey } from "@/services/ai/model";
-import { updateAi } from "@/services/integrations/settings";
+import { getSettings, setVoice, updateAi } from "@/services/integrations/settings";
 import { geminiCheckKey } from "@/services/integrations/status";
+import { stopChatterbox } from "@/services/voice/chatterbox";
+import { resolveVoice, usesGpuVoice } from "@/services/voice/voices";
 
 type Result<T> = { ok: true; data: T } | { ok: false; error: string };
 
@@ -72,11 +74,19 @@ export async function saveGeminiAction(input: {
   }
 }
 
+/** A IA deste computador precisa da placa de vídeo de volta: a voz volta a ser a do Piper. */
+async function leaveGpuVoice(userId: number) {
+  if (!usesGpuVoice((await getSettings(userId)).voice)) return;
+  await setVoice(userId, resolveVoice(null) ?? "");
+  stopChatterbox();
+}
+
 /** Volta para o modelo deste computador, sem apagar a chave. */
 export async function chooseLocalAiAction(): Promise<Result<null>> {
   const user = await requireUser();
   try {
     await updateAi(user.id, { provider: "local" });
+    await leaveGpuVoice(user.id);
     revalidatePath("/", "layout");
     return { ok: true, data: null };
   } catch (error) {
@@ -89,6 +99,7 @@ export async function forgetGeminiKeyAction(): Promise<Result<null>> {
   const user = await requireUser();
   try {
     await updateAi(user.id, { provider: "local" });
+    await leaveGpuVoice(user.id);
     await prisma.user.update({ where: { id: user.id }, data: { geminiApiKey: null } });
     forget(geminiCheckKey(user.id));
     revalidatePath("/", "layout");
