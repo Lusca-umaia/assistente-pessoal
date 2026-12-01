@@ -35,6 +35,20 @@ model User {
   workStart     String  @default("09:00")
   workEnd       String  @default("18:00")
 
+  // Ritmo e ordem das áreas: usados pelas regras que escolhem o que fazer e quando
+  focusTime    String @default("livre") // src/lib/rhythm.ts
+  focusMinutes Int    @default(90)
+  maxHours     Int    @default(6)
+  restDays     Json? // 0 = domingo; vazio: fim de semana
+  areaOrder    Json? // nomes, da mais importante para a menos
+
+  // Sobre a pessoa: usado na conversa e nas falas
+  tone        String  @default("padrao") // src/lib/profile.ts
+  aboutGoals  String?
+  aboutMe     String?
+  aboutAvoid  String?
+  aboutShared Boolean @default(false) // o Gemini pode ler
+
   // Notion (Central de Tarefas). Conectado pela tela Integrações; se vazio, usa o .env.
   notionToken         String?
   notionDatabaseId    String?
