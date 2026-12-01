@@ -1,255 +1,117 @@
 @import "tailwindcss";
-@import "tw-animate-css";
 
 /*
- * J.A.R.V.I.S. — tema AMOLED.
- * Preto puro (#000) para telas OLED, ciano de reator como cor de ação e
- * dourado como acento. A escala de cinzas é invertida (gray-50 escuro,
- * gray-900 claro) para que as telas antigas fiquem escuras sem reescrever classes.
+ * Preto puro e uma família só. A largura da letra faz o papel que outras telas
+ * dão a caixas e cores: larga para o que se lê de longe, estreita para hora e
+ * número. O ciano é do Jarvis: a voz dele, o agora e a ação principal.
  */
 @theme {
-  --color-xor-navy: #38d6ff; /* ciano do reator: marca e ações */
-  --color-xor-slate: #3d6a7d;
-  --color-xor-lime: #ffc14d; /* dourado: acento */
+  --color-ink: #f2f4f5;
+  --color-ink-2: #b1babf;
+  --color-ink-3: #7d888e;
+  --color-line: #20262a;
+  --color-raise: #0b0e10;
 
-  --color-hud-cyan: #38d6ff;
-  --color-hud-cyan-dim: #1b6f87;
-  --color-hud-gold: #ffc14d;
-  --color-hud-red: #ff4d61;
-  --color-hud-green: #3dffa8;
+  --color-arc: #38d6ff;
+  --color-due: #ffb84d;
+  --color-late: #ff6b76;
+  --color-ok: #5fd39a;
 
-  --color-gray-50: #040607;
-  --color-gray-100: #0b1114;
-  --color-gray-200: #142027;
-  --color-gray-300: #1f3039;
-  --color-gray-400: #4c6370;
-  --color-gray-500: #7890a0;
-  --color-gray-600: #9fb4c1;
-  --color-gray-700: #c0d0da;
-  --color-gray-800: #dce7ee;
-  --color-gray-900: #eef6fb;
-
-  --animate-spin-slow: spin 24s linear infinite;
-  --animate-spin-rev: spin-rev 36s linear infinite;
-  --animate-flicker: flicker 4s steps(1) infinite;
+  --animate-spin-slow: spin 40s linear infinite;
 }
 
-@keyframes spin-rev {
-  to {
-    transform: rotate(-360deg);
+@theme inline {
+  --font-sans: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
+}
+
+@layer base {
+  :root {
+    color-scheme: dark;
+  }
+  * {
+    border-color: var(--color-line);
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-line) transparent;
+  }
+  body {
+    background: #000;
+    color: var(--color-ink-2);
+    -webkit-font-smoothing: antialiased;
+  }
+  ::selection {
+    background: var(--color-arc);
+    color: #000;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-arc);
+    outline-offset: 2px;
+  }
+  button:not(:disabled),
+  label:has(input:not(:disabled)),
+  select:not(:disabled) {
+    cursor: pointer;
   }
 }
 
-@keyframes flicker {
-  0%,
-  100% {
-    opacity: 1;
+@layer components {
+  .wide {
+    font-stretch: 116%;
+    font-weight: 560;
+    letter-spacing: -0.015em;
+    color: var(--color-ink);
   }
-  92% {
-    opacity: 1;
+  .narrow {
+    font-stretch: 84%;
+    font-variant-numeric: tabular-nums;
   }
-  93% {
-    opacity: 0.55;
+
+  /* Na apresentação, a seção abre a partir de uma linha de luz. */
+  .open-from-line {
+    animation: open-from-line 0.8s cubic-bezier(0.2, 0.75, 0.2, 1) backwards;
   }
-  94% {
-    opacity: 1;
+  .appear {
+    animation: appear 0.3s ease-out backwards;
+  }
+  /* A fala seguinte ainda está sendo escrita. */
+  .seed {
+    width: 8px;
+    height: 8px;
+    border-radius: 9999px;
+    background: var(--color-arc);
+    animation: seed 1.6s ease-in-out infinite;
   }
 }
 
-/* Entrada de uma seção: uma linha de luz que se abre até virar o painel. */
-@keyframes jarvis-enter {
-  0% {
-    clip-path: inset(50% 48% 50% 48%);
-    filter: brightness(3);
+@keyframes open-from-line {
+  from {
+    clip-path: inset(50% 46%);
     opacity: 0;
   }
-  30% {
-    clip-path: inset(49.6% 0 49.6% 0);
-    filter: brightness(3);
+  35% {
+    clip-path: inset(49.5% 0);
     opacity: 1;
   }
-  100% {
-    clip-path: inset(-12px -12px -12px -12px);
-    filter: none;
+  to {
+    clip-path: inset(-8px);
   }
 }
 
-@keyframes jarvis-seed {
-  0%,
-  100% {
-    opacity: 0.25;
-    transform: scale(0.8);
-  }
-  50% {
-    opacity: 1;
-    transform: scale(1.15);
-  }
-}
-
-@keyframes jarvis-fade {
+@keyframes appear {
   from {
     opacity: 0;
   }
 }
 
-/* Tokens do shadcn/ui no tema AMOLED. */
-:root {
-  color-scheme: dark;
-  --radius: 0.5rem;
-  --background: #000;
-  --foreground: var(--color-gray-800);
-  --card: #030506;
-  --card-foreground: var(--color-gray-800);
-  --popover: #05090b;
-  --popover-foreground: var(--color-gray-800);
-  --primary: var(--color-hud-cyan);
-  --primary-foreground: #00141b;
-  --secondary: var(--color-gray-100);
-  --secondary-foreground: var(--color-gray-800);
-  --muted: var(--color-gray-100);
-  --muted-foreground: var(--color-gray-500);
-  --accent: var(--color-gray-100);
-  --accent-foreground: var(--color-gray-900);
-  --destructive: var(--color-hud-red);
-  --border: color-mix(in oklab, var(--color-hud-cyan) 14%, transparent);
-  --input: color-mix(in oklab, var(--color-hud-cyan) 22%, transparent);
-  --ring: var(--color-hud-cyan);
-}
-
-@theme inline {
-  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
-  --font-display: var(--font-chakra), var(--font-geist-sans), sans-serif;
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-card: var(--card);
-  --color-card-foreground: var(--card-foreground);
-  --color-popover: var(--popover);
-  --color-popover-foreground: var(--popover-foreground);
-  --color-primary: var(--primary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-secondary: var(--secondary);
-  --color-secondary-foreground: var(--secondary-foreground);
-  --color-muted: var(--muted);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-accent: var(--accent);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-destructive: var(--destructive);
-  --color-border: var(--border);
-  --color-input: var(--input);
-  --color-ring: var(--ring);
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
-}
-
-@layer base {
-  * {
-    @apply border-border outline-ring/50;
-  }
-  body {
-    @apply bg-background text-foreground antialiased;
-  }
-  ::selection {
-    background: color-mix(in oklab, var(--color-hud-cyan) 35%, transparent);
-    color: #fff;
-  }
-  /* Barra de rolagem discreta. */
-  * {
-    scrollbar-width: thin;
-    scrollbar-color: var(--color-gray-300) transparent;
+@keyframes seed {
+  50% {
+    opacity: 0.25;
+    transform: scale(0.7);
   }
 }
 
-@layer components {
-  /* Fundo da central: grade técnica bem sutil + brilho do reator no topo. */
-  .hud-backdrop {
-    background-color: #000;
-    background-image:
-      radial-gradient(60rem 30rem at 50% -8rem, color-mix(in oklab, var(--color-hud-cyan) 9%, transparent), transparent 70%),
-      linear-gradient(color-mix(in oklab, var(--color-hud-cyan) 4%, transparent) 1px, transparent 1px),
-      linear-gradient(90deg, color-mix(in oklab, var(--color-hud-cyan) 4%, transparent) 1px, transparent 1px);
-    background-size:
-      100% 100%,
-      48px 48px,
-      48px 48px;
-    background-position: center top;
-  }
-
-  /* Painel do HUD: linha fina, cantos em colchete e rótulo técnico. */
-  .hud-panel {
-    position: relative;
-    border: 1px solid color-mix(in oklab, var(--color-hud-cyan) 13%, transparent);
-    background: linear-gradient(180deg, color-mix(in oklab, var(--color-hud-cyan) 3.5%, #000), #000 65%);
-    border-radius: 0.375rem;
-  }
-  .hud-panel::before,
-  .hud-panel::after {
-    content: "";
-    position: absolute;
-    width: 14px;
-    height: 14px;
-    pointer-events: none;
-    border-color: var(--color-hud-cyan);
-    opacity: 0.7;
-  }
-  .hud-panel::before {
-    top: -1px;
-    left: -1px;
-    border-top: 1px solid;
-    border-left: 1px solid;
-    border-top-left-radius: 0.375rem;
-  }
-  .hud-panel::after {
-    right: -1px;
-    bottom: -1px;
-    border-right: 1px solid;
-    border-bottom: 1px solid;
-    border-bottom-right-radius: 0.375rem;
-  }
-
-  .hud-label {
-    font-family: var(--font-display);
-    font-size: 0.6875rem;
-    font-weight: 600;
-    letter-spacing: 0.22em;
-    text-transform: uppercase;
-    color: color-mix(in oklab, var(--color-hud-cyan) 75%, #fff);
-  }
-
-  .hud-glow {
-    text-shadow:
-      0 0 12px color-mix(in oklab, var(--color-hud-cyan) 55%, transparent),
-      0 0 32px color-mix(in oklab, var(--color-hud-cyan) 25%, transparent);
-  }
-
-  .jarvis-enter {
-    animation: jarvis-enter 0.9s cubic-bezier(0.2, 0.75, 0.2, 1) backwards;
-  }
-  .jarvis-fade {
-    animation: jarvis-fade 0.6s ease-out both;
-  }
-
-  /* Ponto de luz que respira enquanto a próxima fala é escrita. */
-  .jarvis-seed {
-    width: 10px;
-    height: 10px;
-    border-radius: 9999px;
-    background: #e8fbff;
-    box-shadow:
-      0 0 14px 3px var(--color-hud-cyan),
-      0 0 46px 10px color-mix(in oklab, var(--color-hud-cyan) 40%, transparent);
-    animation: jarvis-seed 1.6s ease-in-out infinite;
-  }
-}
-
-/* Durante a apresentação só existe o que o Jarvis já mostrou (fora das camadas, para valer sobre os utilitários). */
-html[data-jarvis="show"] .jarvis-chrome {
+/* Na apresentação só existe o que o Jarvis já mostrou. */
+html[data-jarvis="show"] .chrome {
   display: none;
-}
-html[data-jarvis="show"] .hud-backdrop {
-  background: #000;
 }
 
 @media (prefers-reduced-motion: reduce) {

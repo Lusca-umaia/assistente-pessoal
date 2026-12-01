@@ -43,6 +43,18 @@ function afterWakeWord(text: string) {
 }
 
 const noopSubscribe = () => () => {};
+
+/** Responder quando alguém disser "Jarvis". */
+export const HANDS_FREE_KEY = "jarvis:maos-livres";
+
+/** O navegador reconhece fala? */
+export const useListenSupport = () =>
+  useSyncExternalStore(
+    noopSubscribe,
+    () => recognitionClass() !== null,
+    () => false,
+  );
+
 const RESTART_MS = 400;
 
 interface Options {
@@ -59,12 +71,8 @@ interface Options {
  * - mãos livres: espera alguém dizer "Jarvis".
  */
 export function useListen({ onQuestion, onListen, onCancel }: Options) {
-  const supported = useSyncExternalStore(
-    noopSubscribe,
-    () => recognitionClass() !== null,
-    () => false,
-  );
-  const [storedHandsFree, setHandsFree] = useStored("jarvis:maos-livres", "0");
+  const supported = useListenSupport();
+  const [storedHandsFree, setHandsFree] = useStored(HANDS_FREE_KEY, "0");
   const [listening, setListening] = useState(false);
   const [transcript, setTranscript] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -187,16 +195,10 @@ export function useListen({ onQuestion, onListen, onCancel }: Options) {
   useEffect(() => release, [release]);
 
   return {
-    supported,
     listening,
     transcript,
     error,
     handsFree,
-    setHandsFree: (value: boolean) => {
-      if (!value) release();
-      setError(null);
-      setHandsFree(value ? "1" : "0");
-    },
     listen,
     cancel,
   };
