@@ -85,7 +85,7 @@ export async function getSettings(userId: number): Promise<IntegrationSettings> 
       provider: (ai.success && ai.data.provider) || "local",
       geminiModel: (ai.success && ai.data.geminiModel) || null,
       allowPrivate: (ai.success && ai.data.allowPrivate) || false,
-      fallback: !ai.success || (ai.data.fallback ?? true),
+      fallback: (ai.success && ai.data.fallback) || false,
       planner: (ai.success && ai.data.planner) || "gemini",
       planLimit: (ai.success && ai.data.planLimit) || 10,
     },

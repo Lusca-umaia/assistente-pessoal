@@ -14,7 +14,7 @@ import { getNews } from "@/services/news/news";
 import { getNotionConfig } from "@/services/notion/client";
 import { agendaKey } from "@/services/sync/agenda";
 import { voiceName } from "@/services/voice/catalog";
-import { resolveVoice } from "@/services/voice/piper";
+import { resolveVoice } from "@/services/voice/voices";
 import { getQuotes } from "@/services/world/markets";
 import { getWeather } from "@/services/world/weather";
 import { type AiSettings, getSettings, type IntegrationKey, type IntegrationSettings } from "./settings";

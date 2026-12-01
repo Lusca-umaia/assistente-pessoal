@@ -70,6 +70,10 @@ export async function analyzeIfChanged(user: User, meeting: Meeting, log: Log) {
   });
 
   const model = await getModel(user.id, "reunioes");
+  if (!model) {
+    await log(`Nenhum modelo pode ler "${meeting.title}" agora.`);
+    return false;
+  }
   const hash = sha256(
     [model.name, JSON.stringify(profile), ...transcripts.map((t) => t.contentHash)].join("|"),
   );

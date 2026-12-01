@@ -22,6 +22,16 @@ export async function isOllamaUp() {
   }
 }
 
+/** Tira o modelo da memória da placa de vídeo. O Ollama continua no ar. */
+export async function unloadLocal() {
+  if (env.ai.provider !== "ollama" || !(await isOllamaUp())) return;
+  await fetch(new URL("/api/generate", env.ai.baseUrl), {
+    method: "POST",
+    body: JSON.stringify({ model: env.ai.model, keep_alive: 0 }),
+    signal: AbortSignal.timeout(5000),
+  }).catch(() => {}); // ele sai sozinho depois de um tempo
+}
+
 /** Instalação padrão de cada sistema; se não achar, tenta o que estiver no PATH. */
 function executable() {
   const candidates =

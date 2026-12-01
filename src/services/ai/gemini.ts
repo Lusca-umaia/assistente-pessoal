@@ -199,8 +199,8 @@ export interface GeminiModel {
 
 /** Em ordem de recomendação para este uso. Os preços e planos são os da documentação de nov/2026. */
 const KNOWN: [RegExp, string][] = [
-  [/^gemini-4-hydrogen$/, "Recomendado: rápido, com plano grátis"],
-  [/^gemini-3\.5-flash-lite$/, "O mais rápido e barato, com plano grátis"],
+  [/^gemini-3\.5-flash-lite$/, "Padrão: o mais rápido e barato, com plano grátis"],
+  [/^gemini-4-hydrogen$/, "Mais capaz, com plano grátis"],
   [/^gemini-3\.8-flash$/, "Geração anterior, com plano grátis"],
   [/^gemini-4-neon$/, "Raciocínio mais profundo, só no plano pago"],
   [/^gemini-4-carbon$/, "O mais capaz e mais lento, só no plano pago"],

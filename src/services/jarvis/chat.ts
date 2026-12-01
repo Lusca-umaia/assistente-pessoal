@@ -241,6 +241,8 @@ async function gather(user: User, model: Model, data: DashboardData, r: Route, q
   }
 }
 
+const NO_MODEL = "Nenhum modelo está disponível. Confira a chave do Gemini em Ajustes, Inteligência.";
+
 const STATUS: Record<Route["fonte"], string> = {
   dia: "Consultando o seu dia",
   tarefas: "Montando a proposta",
@@ -289,6 +291,10 @@ async function* think(
 
   const question = history.at(-1)?.content ?? "";
   const chatModel = await getModel(user.id, "conversa");
+  if (!chatModel) {
+    yield { type: "error", text: NO_MODEL };
+    return;
+  }
   // Só o modelo local precisa que o resto espere.
   let end = chatModel.provider === "local" ? startChat() : () => {};
   try {
@@ -300,6 +306,15 @@ async function* think(
     if (r.fonte === "tarefas") {
       const withEmails = /e-?mails?\b|caixa de entrada/i.test(question) && data.email.connected;
       const planner = await plannerModel(user.id, withEmails);
+      if (!planner) {
+        yield {
+          type: "delta",
+          text: withEmails
+            ? "Nenhum modelo pode ler os seus e-mails agora. A permissão fica em Ajustes, Inteligência."
+            : "O limite de pedidos sobre tarefas de hoje acabou. Dá para aumentar em Ajustes, Inteligência, ou usar comandos como “cria uma tarefa”.",
+        };
+        return;
+      }
       if (planner.provider === "local" && chatModel.provider !== "local") end = startChat();
       const [events, digest] = await Promise.all([
         withTimeout(getUpcoming(user), 4000, null),
@@ -320,6 +335,10 @@ async function* think(
       return;
     }
     const model = r.fonte === "email" ? await getModel(user.id, "emails") : chatModel;
+    if (!model) {
+      yield { type: "delta", text: "Nenhum modelo pode ler os seus e-mails agora. A permissão fica em Ajustes, Inteligência." };
+      return;
+    }
     if (model !== chatModel && model.provider === "local" && chatModel.provider !== "local") end = startChat();
 
     const { context, sources } = await gather(user, model, data, r, question);

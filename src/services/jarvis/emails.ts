@@ -217,6 +217,7 @@ async function triageAll(user: User, model: Model, emails: EmailSummary[], timeZ
 /** Os e-mails úteis entre os não lidos mais recentes. */
 export async function getDigest(user: User, inbox: EmailSummary[], timeZone: string): Promise<EmailDigest | null> {
   const model = await getModel(user.id, "emails");
+  if (!model) return null;
   const emails = inbox.slice(0, model.profile.triage.emails);
   // Mudou o perfil, o prompt ou o modelo: lê tudo de novo.
   const version = hash(model.name + systemFor(describeUser(toUserProfile(user))));
