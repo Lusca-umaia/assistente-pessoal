@@ -14,7 +14,7 @@ const BREAK_MS = 90_000;
 /** Espera curta que vale a pena para repetir; acima disso, falha logo. */
 const MAX_RETRY_MS = 6_000;
 
-export interface GeminiRequest {
+interface GeminiRequest {
   apiKey: string;
   model: string;
   messages: ChatMessage[];
@@ -55,7 +55,7 @@ function explain(status: number, error: ApiError | undefined, model: string | nu
     case 402:
       return new GeminiError("Os créditos do Gemini acabaram. Veja a cobrança no Google AI Studio.");
     case 404:
-      return new GeminiError(`O modelo ${model ?? "escolhido"} não está disponível para a sua chave. Escolha outro em Integrações.`);
+      return new GeminiError(`O modelo ${model ?? "escolhido"} não está disponível para a sua chave. Escolha outro em Ajustes.`);
     case 429: {
       const delay = error?.details?.map((d) => d.retryDelay).find(Boolean);
       return new GeminiError(QUOTA, delay ? Number.parseFloat(delay) * 1000 : 30_000);
@@ -189,8 +189,6 @@ export async function* geminiStream(request: GeminiRequest): AsyncGenerator<stri
     }
   }
 }
-
-// --- Modelos disponíveis --------------------------------------------------------------
 
 export interface GeminiModel {
   id: string;

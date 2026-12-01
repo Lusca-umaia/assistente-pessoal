@@ -18,7 +18,7 @@ export interface EmailSummary {
   url: string;
 }
 
-export interface Inbox {
+interface Inbox {
   /** Não lidos na aba Principal, nos últimos dias (contados até UNREAD_LIMIT). */
   unread: number;
   emails: EmailSummary[];
@@ -75,7 +75,7 @@ const toSummary = (m: gmail_v1.Schema$Message, account: string): EmailSummary =>
   url: `https://mail.google.com/mail/?authuser=${encodeURIComponent(account)}#all/${m.threadId ?? m.id}`,
 });
 
-/** O Gmail está autorizado no Google e ligado na tela Integrações? */
+/** O Gmail está autorizado no Google e ligado em Ajustes? */
 export async function isGmailConnected(userId: number) {
   if (!(await isEnabled(userId, "gmail"))) return false;
   const user = await prisma.user.findUnique({ where: { id: userId }, select: { googleScopes: true } });

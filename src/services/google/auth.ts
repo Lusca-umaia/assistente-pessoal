@@ -12,8 +12,8 @@ const SCOPES = [
   "https://www.googleapis.com/auth/drive.readonly",
 ];
 
-/** Serviços do Google que a tela Integrações conecta, com a permissão de cada um. */
-export const GOOGLE_SERVICES = {
+/** Serviços do Google que a tela Ajustes conecta, com a permissão de cada um. */
+const GOOGLE_SERVICES = {
   agenda: "https://www.googleapis.com/auth/calendar.readonly",
   drive: "https://www.googleapis.com/auth/drive.readonly",
   gmail: "https://www.googleapis.com/auth/gmail.readonly",
@@ -85,7 +85,7 @@ export function explainGoogleError(error: unknown, service: GoogleService) {
   if (/has not been used|is disabled|accessNotConfigured/i.test(message))
     return `A ${API_NAMES[service]} está desativada no Google Cloud. Ative em APIs e serviços, Biblioteca.`;
   if (/insufficient/i.test(message)) return "A permissão não foi concedida. Reconecte e deixe a opção marcada.";
-  if (/invalid_grant|invalid_token|não conectada/i.test(message)) return "O acesso ao Google expirou. Reconecte em Integrações.";
+  if (/invalid_grant|invalid_token|não conectada/i.test(message)) return "O acesso ao Google expirou. Reconecte em Ajustes.";
   return message;
 }
 

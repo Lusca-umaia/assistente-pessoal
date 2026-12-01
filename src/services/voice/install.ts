@@ -97,8 +97,6 @@ export async function installVoice(id: string, onProgress: (ratio: number) => vo
   }
 }
 
-// --- Downloads em andamento (um por voz, acompanhados pela tela) -----------------
-
 interface Job {
   progress: number;
   error: string | null;

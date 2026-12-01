@@ -101,7 +101,7 @@ function focusFact(data: DashboardData, now: Date) {
 
 function tasks(data: DashboardData, now: Date) {
   if (!data.notion.configured && data.tasks.today.length + data.tasks.overdue.length === 0) {
-    return ["O Notion ainda não está conectado, então não há tarefas para mostrar.", "A conexão é feita na tela Integrações."];
+    return ["O Notion ainda não está conectado, então não há tarefas para mostrar.", "A conexão é feita em Ajustes."];
   }
   const { today, overdue, doing } = data.tasks;
   const open = today.filter(isOpen);

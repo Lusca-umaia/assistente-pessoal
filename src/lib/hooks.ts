@@ -2,8 +2,6 @@
 
 import { useCallback, useSyncExternalStore } from "react";
 
-// --- Relógio -----------------------------------------------------------------
-
 let now: Date | null = null;
 const clockListeners = new Set<() => void>();
 let clockTimer: ReturnType<typeof setInterval> | null = null;
@@ -43,8 +41,6 @@ export function useMinute() {
     () => null,
   );
 }
-
-// --- Preferências no navegador ------------------------------------------------
 
 const STORAGE_EVENT = "jarvis-storage";
 

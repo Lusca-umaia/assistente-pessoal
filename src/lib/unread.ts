@@ -1,7 +1,7 @@
 /** Até quantos não lidos se conta; acima disso, mostra "100+". */
 export const UNREAD_LIMIT = 100;
 
-export const unreadCount = (n: number) => (n >= UNREAD_LIMIT ? `${UNREAD_LIMIT}+` : String(n));
+const unreadCount = (n: number) => (n >= UNREAD_LIMIT ? `${UNREAD_LIMIT}+` : String(n));
 
 /** "1 e-mail", "12 e-mails", "100+ e-mails". */
 export const unreadLabel = (n: number) => (n === 1 ? "1 e-mail" : `${unreadCount(n)} e-mails`);

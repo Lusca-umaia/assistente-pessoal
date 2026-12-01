@@ -4,7 +4,7 @@ import { NEWS_TOPICS, type NewsTopic } from "./topics";
 
 type SourcedItem = FeedItem & { source: string };
 
-export interface NewsItem extends SourcedItem {
+interface NewsItem extends SourcedItem {
   id: string; // "tecnologia-0"
   topic: NewsTopic;
 }

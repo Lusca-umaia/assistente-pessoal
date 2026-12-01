@@ -11,7 +11,7 @@ dayjs.locale("pt-br");
 const TZ = env.timeZone;
 
 /** Converte qualquer data para o fuso configurado. */
-export const inTz = (value?: dayjs.ConfigType) => dayjs(value).tz(TZ);
+const inTz = (value?: dayjs.ConfigType) => dayjs(value).tz(TZ);
 
 /** Uma data YYYY-MM-DD interpretada no fuso configurado. */
 export const day = (date: string) => dayjs.tz(date, TZ);
@@ -33,11 +33,6 @@ export const formatTime = (value: dayjs.ConfigType) => inTz(value).format("HH:mm
 
 /** Ex.: "segunda-feira, 23 de novembro". */
 export const formatDayLong = (date: string) => day(date).format("dddd, D [de] MMMM");
-
-/** Ex.: "23/11/2026". */
-export const formatDayShort = (date: string) => day(date).format("DD/MM/YYYY");
-
-export const formatDateTime = (value: dayjs.ConfigType) => inTz(value).format("DD/MM [às] HH:mm");
 
 export const isDateKey = (value: unknown): value is string =>
   typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) && dayjs(value).isValid();

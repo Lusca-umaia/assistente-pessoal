@@ -18,8 +18,6 @@ const capital = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1
 const lower = (text: string) => `${text.charAt(0).toLowerCase()}${text.slice(1)}`;
 const percent = (n: number) => `${Math.abs(n).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} por cento`;
 
-// --- A deixa de uma parte para a outra ------------------------------------------------------
-
 const HOOKS: Record<SectionId, string[]> = {
   nucleo: [],
   clima: [],
@@ -105,8 +103,6 @@ export function hookTo(next: StepId | undefined, data: DashboardData, now: Date,
   const options = hasNews(next, data, now) ? usual : (QUIET[sectionOf(next)] ?? usual);
   return options.length > 0 ? pick(options, data.today, `deixa:${next}`, said) : null;
 }
-
-// --- O dia ------------------------------------------------------------------------------------
 
 function weather(data: DashboardData): string[] {
   const w = data.weather;
@@ -312,8 +308,6 @@ function market(data: DashboardData): string[] {
   return lines;
 }
 
-// --- O mundo -------------------------------------------------------------------------------------
-
 /** "segundo o g1", "segundo a Agência Brasil". */
 const sourceName = (source: string) => `${/^(ag[êe]ncia|folha|veja|exame)/i.test(source) ? "a" : "o"} ${source}`;
 
@@ -331,7 +325,7 @@ function sameStory(a: NewsCard, b: NewsCard) {
 }
 
 /** As notícias que valem ser faladas: cada história uma vez só, em toda a apresentação. */
-export function tellable(step: StepId, data: DashboardData): NewsCard[] {
+function tellable(step: StepId, data: DashboardData): NewsCard[] {
   const told: NewsCard[] = [];
   for (const topic of NEWS_TOPICS) {
     const fresh: NewsCard[] = [];
@@ -360,8 +354,6 @@ function news(step: StepId, data: DashboardData, summaries: Record<string, strin
     return same ? `O mesmo site conta que ${midSentence(text)}.` : SECOND[(order + i + Number(data.today.slice(-2))) % SECOND.length](midSentence(text), said);
   });
 }
-
-// --- O encerramento ---------------------------------------------------------------------------------
 
 const ENCOURAGE = [
   "Comece antes de se sentir pronto. A vontade costuma chegar atrasada.",
@@ -394,8 +386,6 @@ function closing(data: DashboardData, now: Date): string[] {
       );
   return [call, pick(ENCOURAGE, data.today, "animo")];
 }
-
-// --- Junta tudo -----------------------------------------------------------------------------------------
 
 /** A parte, com a deixa para a próxima. `summaries`: resumos das notícias, por id. */
 export function weave(step: StepId, next: StepId | undefined, data: DashboardData, now: Date, summaries: Record<string, string> = {}): string[] {

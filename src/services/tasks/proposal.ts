@@ -47,7 +47,7 @@ export interface MoveItem {
 export type ProposalItem = CreateItem | MoveItem;
 
 /** - pessoa: formulário ou comando; regra: organização automática; ia: pedido livre */
-export type ProposalOrigin = "pessoa" | "regra" | "ia";
+type ProposalOrigin = "pessoa" | "regra" | "ia";
 
 export interface Proposal {
   origin: ProposalOrigin;
@@ -61,7 +61,7 @@ export const MAX_TITLE = 120;
 /** Datas muito distantes costumam ser engano. */
 export const MAX_DAYS_AHEAD = 400;
 
-export const EMPTY_FIELDS: TaskFields = { title: "", area: null, when: null, due: null, priority: null, effort: null, recurrence: null };
+const EMPTY_FIELDS: TaskFields = { title: "", area: null, when: null, due: null, priority: null, effort: null, recurrence: null };
 
 let counter = 0;
 export const newItemId = () => `item-${Date.now().toString(36)}-${counter++}`;

@@ -16,9 +16,7 @@
  */
 export type Kind = "classificar" | "extrair" | "narrar" | "criar" | "roteirizar" | "planejar" | "responder" | "conversar" | "analisar";
 
-// --- Modelo local ---------------------------------------------------------------------
-
-export interface LocalTuning {
+interface LocalTuning {
   temperature: number;
   /** Leve, só em texto livre: em JSON, punir repetição quebra as chaves. */
   repeatPenalty: number;
@@ -39,12 +37,10 @@ export const LOCAL_TUNING: Record<Kind, LocalTuning> = {
   analisar: { temperature: 0.2, repeatPenalty: 1, maxTokens: 2500 },
 };
 
-// --- Gemini -----------------------------------------------------------------------------
-
 /** Quanto o modelo raciocina antes de responder; "padrao" deixa o do próprio modelo. */
-export type Thinking = "minimo" | "baixo" | "medio" | "padrao";
+type Thinking = "minimo" | "baixo" | "medio" | "padrao";
 
-export interface GeminiTuning {
+interface GeminiTuning {
   thinking: Thinking;
   /** Conta o raciocínio junto: folgado de propósito, para não cortar a resposta. */
   maxOutput: number;

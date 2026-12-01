@@ -33,7 +33,7 @@ const WMO: Record<number, string> = {
   99: "trovoadas fortes com granizo",
 };
 
-export const describeWeather = (code: number) => WMO[code] ?? "tempo indefinido";
+const describeWeather = (code: number) => WMO[code] ?? "tempo indefinido";
 
 export interface WeatherDay {
   date: string;
@@ -78,7 +78,7 @@ interface Forecast {
   };
 }
 
-/** Cidade escolhida na tela Integrações ou, na falta dela, a do .env. */
+/** Cidade escolhida em Ajustes ou, na falta dela, a do .env. */
 export async function locate(chosen: string | null) {
   const { latitude, longitude } = env.world;
   const city = chosen ?? env.world.city;

@@ -16,7 +16,7 @@ export interface UpcomingEvent {
   minutes: number;
 }
 
-export interface DayOption {
+interface DayOption {
   date: string;
   label: string; // "amanhã", "quarta-feira"
 }
@@ -30,7 +30,7 @@ export interface ClosingItem {
   note: string | null;
 }
 
-export interface NextDay extends DayOption {
+interface NextDay extends DayOption {
   events: UpcomingEvent[];
   tasks: FocusCandidate[];
   /** Minutos de tarefas e de compromissos. */
@@ -48,7 +48,7 @@ export const dayOptions = (data: DashboardData): DayOption[] =>
   data.week.slice(1).map((d, i) => ({ date: d.date, label: i === 0 ? "amanhã" : d.weekdayLong }));
 
 /** "para amanhã", "para quarta-feira". */
-export const optionLabel = (options: DayOption[], date: string) => options.find((o) => o.date === date)?.label ?? date;
+const optionLabel = (options: DayOption[], date: string) => options.find((o) => o.date === date)?.label ?? date;
 
 const eventMinutes = (events: UpcomingEvent[], date: string) =>
   events.filter((e) => e.date === date).reduce((sum, e) => sum + e.minutes, 0);
@@ -95,7 +95,7 @@ function projectDay(data: DashboardData, date: string, moves: Moves) {
     today: date,
     startWith: null,
     week: data.week.filter((d) => d.date >= date).map((d) => ({ ...d, tasks: open.filter((t) => t.date === d.date), deadlines: open.filter((t) => t.dueDate === d.date) })),
-    tasks: { ...data.tasks, overdue: late, today: onDay(date).filter((t) => !lateKeys.has(t.key)), doing: [], backlog: [] },
+    tasks: { ...data.tasks, open, overdue: late, today: onDay(date).filter((t) => !lateKeys.has(t.key)), doing: [], backlog: [] },
   };
 }
 

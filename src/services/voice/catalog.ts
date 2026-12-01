@@ -1,5 +1,5 @@
 /** Vozes em português do Brasil do catálogo oficial do Piper (gravações publicadas para uso livre). */
-export interface CatalogVoice {
+interface CatalogVoice {
   id: string;
   name: string;
   description: string;

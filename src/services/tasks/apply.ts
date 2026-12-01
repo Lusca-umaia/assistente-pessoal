@@ -5,7 +5,7 @@ import { createNotionTask, setNotionTaskDate, trashNotionTask } from "@/services
 import { MAX_DAYS_AHEAD, type ProposalInput } from "./proposal";
 
 /** Quantas mudanças sugeridas pela IA podem ser gravadas por dia. */
-export const AI_CHANGES_PER_DAY = 25;
+const AI_CHANGES_PER_DAY = 25;
 
 export interface ApplyResult {
   created: string[];
@@ -15,7 +15,7 @@ export interface ApplyResult {
   changeIds: number[];
 }
 
-const DISCONNECTED = "O Notion está desconectado. Conecte em Integrações.";
+const DISCONNECTED = "O Notion está desconectado. Conecte em Ajustes.";
 
 function checkDate(date: string | null, label: string) {
   if (date === null) return;

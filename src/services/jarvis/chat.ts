@@ -18,7 +18,7 @@ import { addressOf, persona } from "./persona";
 import { type Finding, getArticleText, searchNews, searchWikipedia } from "./search";
 import { type StepId, stepsFor, topicOf } from "./steps";
 
-export interface ChatTurn {
+interface ChatTurn {
   role: "user" | "assistant";
   content: string;
   /** Tem conteúdo de e-mail: só vai para um modelo que possa ler e-mails. */
@@ -132,13 +132,13 @@ ${headlines || "nenhuma"}`,
   return adjust(choice, question, hasStory);
 }
 
-/** Tudo o que a central sabe sobre o dia. */
+/** Tudo o que se sabe sobre o dia. */
 function dayContext(data: DashboardData, model: Model) {
   // Na conversa vale tudo, mesmo o que a apresentação pula por não ter novidade.
   const steps = [...new Set<StepId>([...stepsFor(data), "tarefas", "semana"])].filter(
     (s): s is StepId => topicOf(s) === null && s !== "motivacao" && (s !== "email" || model.seesPrivate),
   );
-  const backlog = data.tasks.backlog.map((t) => t.title).join("; ");
+  const backlog = data.tasks.backlog.slice(0, 8).map((t) => t.title).join("; ");
   const forecast = data.week
     .filter((d) => d.weather)
     .map((d) => `${d.weekdayLong}: de ${d.weather!.min} a ${d.weather!.max} graus, chuva ${d.weather!.rainChance}%`)
@@ -180,7 +180,7 @@ async function gather(user: User, model: Model, data: DashboardData, r: Route, q
   const webSearch = ["noticia_da_tela", "buscar_noticias", "enciclopedia"].includes(r.fonte);
 
   if (webSearch && !story && !(await isEnabled(user.id, "busca"))) {
-    return { context: "A busca na web está desconectada. A conexão é feita na tela Integrações.", sources: [] };
+    return { context: "A busca na web está desconectada. A conexão é feita em Ajustes.", sources: [] };
   }
 
   if (r.fonte === "noticia_da_tela" && story) {
@@ -199,7 +199,7 @@ async function gather(user: User, model: Model, data: DashboardData, r: Route, q
       return withSources([...wiki, ...news]);
     }
     case "email": {
-      if (!data.email.connected) return { context: "O Gmail não está conectado. A conexão é feita na tela Integrações.", sources: [] };
+      if (!data.email.connected) return { context: "O Gmail não está conectado. A conexão é feita em Ajustes.", sources: [] };
       const found = await searchEmails(user.id, query, 5).then((x) => x.emails).catch(() => []);
       const emails = found.length ? found : data.email.items.slice(0, 5);
       const bodies = await Promise.all(emails.slice(0, 2).map((e) => getEmailText(user.id, e.id, sourceChars).catch(() => e.snippet)));
@@ -265,7 +265,7 @@ async function* think(
   signal: AbortSignal,
 ): AsyncGenerator<ChatEvent> {
   if (!data.ai.enabled) {
-    yield { type: "error", text: "A IA está desconectada. Conecte de novo em Integrações para conversar comigo." };
+    yield { type: "error", text: "A IA está desconectada. Conecte de novo em Ajustes para conversar comigo." };
     return;
   }
 

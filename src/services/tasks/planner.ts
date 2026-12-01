@@ -60,9 +60,12 @@ function schemaFor(options: TaskOptions, listed: number, maxActions: number) {
 
 /** Tarefas que a IA pode remarcar, numeradas. As diárias nascem de um modelo do Notion e ficam fora. */
 function movable(data: DashboardData): PersonalTask[] {
-  const { today, overdue, doing, backlog } = data.tasks;
-  const all = [...overdue, ...today, ...doing, ...data.week.flatMap((d) => [...d.tasks, ...d.deadlines]), ...backlog];
-  return [...new Map(all.filter((t) => t.source === "notion" && t.statusGroup !== "done" && !isDaily(t)).map((t) => [t.key, t])).values()].slice(0, MAX_LISTED);
+  const { open, recurring } = data.tasks;
+  const waiting = new Set(recurring.map((t) => t.key));
+  return open
+    .filter((t) => t.source === "notion" && !isDaily(t) && !waiting.has(t.key))
+    .sort((a, b) => (a.date ?? "9999").localeCompare(b.date ?? "9999"))
+    .slice(0, MAX_LISTED);
 }
 
 function calendarText(data: DashboardData, events: UpcomingEvent[]) {
@@ -87,7 +90,7 @@ interface Turn {
   content: string;
 }
 
-export interface PlanResult {
+interface PlanResult {
   proposal: Proposal | null;
   reply: string;
 }
@@ -107,7 +110,7 @@ export const plannerModel = (userId: number, withEmails: boolean) => getModel(us
 
 export async function planTasks(model: Model, { user, data, turns, events, emails, signal }: PlanInput): Promise<PlanResult> {
   const options = data.taskOptions;
-  if (!options) return { proposal: null, reply: "O Notion está desconectado. Conecte em Integrações para eu criar ou remarcar tarefas." };
+  if (!options) return { proposal: null, reply: "O Notion está desconectado. Conecte em Ajustes para eu criar ou remarcar tarefas." };
 
   const tasks = movable(data);
   const maxActions = model.profile.planActions;

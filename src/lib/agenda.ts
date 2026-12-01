@@ -27,7 +27,7 @@ export function findConflicts<T extends TimedItem>(items: T[]) {
   return conflicts;
 }
 
-export interface Participant {
+interface Participant {
   name: string | null;
   email: string | null;
 }

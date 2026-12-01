@@ -25,7 +25,7 @@ const TRIGGERS = [
 const POLITE = /^(?:(?:ei|oi|ok|por favor|jarvis|você pode|voce pode|pode|quero que você|quero|preciso que você)[\s,]+)+/i;
 const TAIL = /[\s,]+(?:por favor|jarvis|no notion|na minha lista|na lista|no calend[áa]rio|(?:pra|para) mim)[.!\s]*$/i;
 
-export interface ParsedTask {
+interface ParsedTask {
   fields: TaskFields;
   /** A área foi deduzida de tarefas parecidas, e não dita. */
   guessedArea: boolean;

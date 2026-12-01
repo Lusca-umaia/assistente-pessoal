@@ -2,7 +2,7 @@
  * Instala a voz local do Jarvis (Piper TTS, código aberto, roda offline).
  *   npm run voice:install            → Piper + voz padrão (pt_BR-faber-medium)
  *   npm run voice:install -- <voz>   → outra voz do catálogo, ex.: pt_BR-cadu-medium
- * Também dá para baixar e escolher vozes pela tela Integrações.
+ * Também dá para baixar e escolher vozes em Ajustes.
  */
 import { existsSync } from "node:fs";
 
@@ -22,7 +22,7 @@ async function main() {
     shown = pct;
     console.log(`  ${pct}%`);
   });
-  console.log(`Pronto. Voz "${voice}" em ${env.voice.dir}. Escolha a voz em Integrações, Voz local.`);
+  console.log(`Pronto. Voz "${voice}" em ${env.voice.dir}. Escolha a voz em Ajustes, Voz local.`);
 }
 
 main().catch((error) => {

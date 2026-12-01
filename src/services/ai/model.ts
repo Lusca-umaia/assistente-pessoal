@@ -5,7 +5,7 @@ import { getSettings } from "@/services/integrations/settings";
 import { COMPACT, LARGE, type ModelProfile } from "./profile";
 
 /** Para que a IA vai ser usada. E-mails e reuniões são conteúdo particular. */
-export type AiTask = "conversa" | "apresentacao" | "tarefas" | "emails" | "reunioes";
+type AiTask = "conversa" | "apresentacao" | "tarefas" | "emails" | "reunioes";
 
 const PRIVATE: ReadonlySet<AiTask> = new Set(["emails", "reunioes"]);
 
@@ -29,14 +29,14 @@ export const LOCAL: Model = {
   fallback: null,
 };
 
-/** Chave salva na tela Integrações ou, sem ela, a do .env. */
+/** Chave salva em Ajustes ou, sem ela, a do .env. */
 export async function getGeminiKey(userId: number) {
   const user = await prisma.user.findUnique({ where: { id: userId }, select: { geminiApiKey: true } });
   if (user?.geminiApiKey) return { key: user.geminiApiKey, source: "app" as const };
   return env.gemini.key ? { key: env.gemini.key, source: "env" as const } : null;
 }
 
-/** O modelo escolhido na tela Integrações para esta tarefa. */
+/** O modelo escolhido em Ajustes para esta tarefa. */
 export async function getModel(userId: number, task: AiTask): Promise<Model> {
   const { ai } = await getSettings(userId);
   if (ai.provider !== "gemini" || !ai.geminiModel) return LOCAL;

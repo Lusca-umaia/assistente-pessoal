@@ -13,7 +13,7 @@ const http = axios.create({ baseURL: env.ai.baseUrl, timeout: env.ai.timeoutMs, 
 /** Mantém o modelo carregado entre as falas do briefing. */
 const KEEP_ALIVE = "30m";
 
-export interface LocalRequest {
+interface LocalRequest {
   messages: ChatMessage[];
   kind: Kind;
   /** No lugar do padrão da tarefa. */

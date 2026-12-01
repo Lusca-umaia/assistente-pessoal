@@ -1,4 +1,4 @@
-export interface CalendarAttachment {
+interface CalendarAttachment {
   fileId: string;
   title: string;
   mimeType: string | null;

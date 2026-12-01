@@ -17,7 +17,7 @@ export interface FocusCandidate {
   optional: boolean;
 }
 
-export interface DayEvent {
+interface DayEvent {
   id: number;
   title: string;
   start: number; // minutos desde a meia-noite, no fuso do usuário
@@ -212,7 +212,6 @@ export function buildDayPlan(data: DashboardData, nowDate: Date, skipped: string
     candidates.find((c) => needs(c) <= window) ??
     null;
 
-  // --- Encaixe no dia -------------------------------------------------------------
   const timeline: TimelineItem[] = events.map((event) => ({
     kind: "event",
     start: event.start,

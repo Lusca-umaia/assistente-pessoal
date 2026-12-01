@@ -199,8 +199,6 @@ async function getBlock(user: User, model: Model, block: Block, data: DashboardD
   });
 }
 
-// --- Resumos das notícias (modelos pequenos) ---------------------------------------------
-
 const SUMMARY_WORDS = { min: 5, max: 30 };
 
 async function writeSummaries(model: Model, news: NewsCard[]): Promise<Record<string, string>> {

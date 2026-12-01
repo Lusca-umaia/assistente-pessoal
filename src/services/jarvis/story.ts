@@ -66,8 +66,6 @@ export function spokenTitle(title: string) {
     .join(" ");
 }
 
-// --- O que vale dizer -------------------------------------------------------------------
-
 function weatherStory(data: DashboardData) {
   const w = data.weather;
   if (!w) return [];
@@ -181,8 +179,6 @@ export function storyFacts(step: StepId, data: DashboardData, now: Date): string
   }
 }
 
-// --- O que liga uma parte à outra -----------------------------------------------------
-
 /** De onde vem a deixa de `from` para `to`, com os dados que as duas dividem. */
 export function linkBetween(from: StepId, to: StepId, data: DashboardData, now: Date): string {
   const a = sectionOf(from);
@@ -212,8 +208,6 @@ export function linkBetween(from: StepId, to: StepId, data: DashboardData, now: 
   if (b === "motivacao") return "de volta da rua para a mesa da pessoa: feche o círculo com o que define o dia.";
   return "ligue pelo que as duas partes têm em comum.";
 }
-
-// --- Abertura (por regra: começa na hora e nunca erra) -------------------------------------
 
 function hour(data: DashboardData, now: Date) {
   return Math.floor(minutesOfDay(now, data.timeZone) / 60);
@@ -258,8 +252,6 @@ export function opening(data: DashboardData, next: StepId | undefined, now: Date
   const handoff = next && HANDOFF[sectionOf(next)];
   return [greeting, body, ...(handoff ? [pick(handoff, today, "deixa")] : [])];
 }
-
-// --- E-mails (os resumos são falados como estão) ----------------------------------------------
 
 /** Como a correspondência entra na conversa e entrega a vez. */
 export function emailFrame(data: DashboardData, next: StepId | undefined, { useful, told, read }: { useful: number; told: number; read: number }) {
