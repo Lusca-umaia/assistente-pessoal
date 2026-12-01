@@ -59,8 +59,8 @@ export function Header({ voice, open, onToggle, onOpenClosing, onNewTask }: Prop
 
   return (
     <header className="flex flex-wrap items-center gap-x-4 gap-y-5 sm:gap-x-8">
-      <div className="flex items-center gap-5">
-        <Reactor ref={reactor} speaking={voice.speaking} className="w-14 shrink-0 max-sm:hidden" />
+      <div className="flex min-w-0 items-center gap-3 max-lg:flex-1 sm:gap-5">
+        <Reactor ref={reactor} speaking={voice.speaking} className="w-12 shrink-0 sm:w-20" />
         <div>
           <p className="wide text-4xl leading-none tabular-nums" aria-label={`Agora: ${time}`}>
             {time}

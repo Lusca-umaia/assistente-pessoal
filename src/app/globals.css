@@ -13,11 +13,14 @@
   --color-raise: #0b0e10;
 
   --color-arc: #38d6ff;
+  /* Só no arco do reator. */
+  --color-gold: #ffc14d;
   --color-due: #ffb84d;
   --color-late: #ff6b76;
   --color-ok: #5fd39a;
 
-  --animate-spin-slow: spin 40s linear infinite;
+  --animate-spin-slow: spin 24s linear infinite;
+  --animate-spin-rev: spin-rev 36s linear infinite;
 }
 
 @theme inline {
@@ -79,6 +82,12 @@
     border-radius: 9999px;
     background: var(--color-arc);
     animation: seed 1.6s ease-in-out infinite;
+  }
+}
+
+@keyframes spin-rev {
+  to {
+    transform: rotate(-360deg);
   }
 }
 

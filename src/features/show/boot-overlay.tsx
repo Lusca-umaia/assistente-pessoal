@@ -26,7 +26,7 @@ export function BootOverlay({ onStart }: { onStart: (withVoice: boolean) => void
       style={{ transitionDuration: `${LEAVE_MS}ms` }}
     >
       <button ref={button} type="button" onClick={() => begin(true)} className="group flex flex-col items-center rounded-full p-8 outline-none">
-        <Reactor className={`w-48 transition-transform duration-700 ${leaving ? "scale-0" : "group-hover:scale-105 group-focus-visible:scale-105"}`} />
+        <Reactor className={`w-56 transition-transform duration-700 ${leaving ? "scale-0" : "group-hover:scale-105 group-focus-visible:scale-105"}`} />
         <span className="wide mt-10 text-xl">Iniciar o dia</span>
       </button>
       <button type="button" onClick={() => begin(false)} className="rounded-md px-3 py-2 text-[15px] text-ink-3 hover:text-ink">

@@ -18,7 +18,7 @@ export function Greeting({ voice }: { voice: Voice }) {
 
   return (
     <div className="flex flex-wrap items-center gap-x-10 gap-y-6">
-      <Reactor ref={reactor} speaking={voice.speaking} className="w-28 shrink-0 sm:w-36" />
+      <Reactor ref={reactor} speaking={voice.speaking} className="w-36 shrink-0 sm:w-52" />
       <div>
         <h1 className="wide text-3xl sm:text-5xl">
           {greetingFor(now ? Number(time.slice(0, 2)) : 9)}
