@@ -14,7 +14,38 @@ export const VOICES: CatalogVoice[] = [
   { id: "pt_BR-edresson-low", name: "Edresson", description: "Qualidade baixa, 16 kHz", sizeMb: 63, license: "CC BY 4.0" },
 ];
 
-export const voiceName = (id: string) => (needsGpu(id) ? "Chatterbox" : (VOICES.find((v) => v.id === id)?.name ?? id));
+/** Quanto de cada voz gravada entra na mistura. */
+type Blend = Partial<Record<"alex" | "santa" | "dora" | "george", number>>;
+
+interface KokoroVoice extends CatalogVoice {
+  /** O timbre e o ritmo podem vir de vozes diferentes. */
+  mix: { timbre: Blend; rhythm: Blend };
+}
+
+const kokoro = (id: string, name: string, description: string, timbre: Blend, rhythm = timbre): KokoroVoice => ({
+  id: `kokoro-${id}`,
+  name,
+  description,
+  sizeMb: 500,
+  license: "Apache 2.0",
+  mix: { timbre, rhythm },
+});
+
+/** Vozes do Kokoro: saem todas do mesmo modelo e são baixadas juntas. */
+export const KOKORO: KokoroVoice[] = [
+  kokoro("alex", "Alex", "Masculina", { alex: 1 }),
+  kokoro("alex-santa", "Alex com Santa", "Masculina, mistura de duas", { alex: 0.5, santa: 0.5 }),
+  kokoro("dora", "Dora", "Feminina", { dora: 1 }),
+  kokoro("alex-george", "Alex britânico", "Masculina, com metade do timbre de um narrador britânico", { alex: 0.5, george: 0.5 }, { alex: 1 }),
+  kokoro("george", "George", "Timbre de narrador britânico, ritmo brasileiro", { george: 1 }, { alex: 1 }),
+];
+
+/** Nome do conjunto, para baixar. */
+export const KOKORO_SET = "kokoro";
+
+export const isKokoro = (id: string | null) => KOKORO.some((v) => v.id === id);
+
+export const voiceName = (id: string) => [...KOKORO, ...VOICES, ADVANCED].find((v) => v.id === id)?.name ?? id;
 
 /** Formato dos nomes do Piper; também impede caminhos de arquivo no lugar do nome. */
 export const isVoiceId = (value: unknown): value is string =>

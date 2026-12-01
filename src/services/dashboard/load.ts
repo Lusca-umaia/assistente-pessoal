@@ -18,6 +18,7 @@ import { agendaKey, refreshAgenda } from "@/services/sync/agenda";
 import { releaseStuckRuns, toSyncRunView } from "@/services/sync/sync";
 import { areaOrderSchema, areaRank } from "@/services/tasks/areas";
 import { voiceName } from "@/services/voice/catalog";
+import { isParakeetInstalled } from "@/services/voice/parakeet";
 import { installedVoices, resolveVoice } from "@/services/voice/voices";
 import { getQuotes } from "@/services/world/markets";
 import { getWeather } from "@/services/world/weather";
@@ -234,6 +235,7 @@ export async function loadDashboard(user: User): Promise<DashboardData> {
     voice: {
       piper: enabled.voz && resolveVoice(voice) !== null,
       model: resolveVoice(voice),
+      listener: isParakeetInstalled(),
       installed: installedVoices().map((id) => ({ id, name: voiceName(id) })),
     },
     workEnd: endHour * 60 + endMinute,

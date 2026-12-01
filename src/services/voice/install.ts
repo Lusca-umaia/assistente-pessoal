@@ -1,21 +1,25 @@
 import { execFile, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { createReadStream, createWriteStream, existsSync, mkdirSync } from "node:fs";
+import { createReadStream, createWriteStream, existsSync, mkdirSync, readdirSync } from "node:fs";
 import { copyFile, rename, rm, writeFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { promisify } from "node:util";
-import { ADVANCED_VOICE, isVoiceId } from "./catalog";
+import { ADVANCED_VOICE, isKokoro, isVoiceId, KOKORO_SET } from "./catalog";
 import { chatterboxDir, chatterboxSupported, isChatterboxInstalled, READY_FILE, stopChatterbox } from "./chatterbox";
+import { isKokoroInstalled, kokoroDir, kokoroSupported } from "./kokoro";
+import { isParakeetInstalled, parakeetDir, parakeetSupported } from "./parakeet";
 import { isPiperVoiceInstalled, piperDir, piperExe } from "./piper";
 
 /**
- * Baixa as vozes das fontes oficiais:
+ * Baixa as vozes e a escuta, em versões fixadas:
  *   Piper:      https://github.com/rhasspy/piper/releases
  *   Vozes dele: https://huggingface.co/rhasspy/piper-voices
  *   Chatterbox: https://huggingface.co/onnx-community/chatterbox-multilingual-ONNX
  *               https://huggingface.co/ResembleAI/chatterbox-turbo-ONNX (só o decodificador)
+ *   Kokoro:     https://huggingface.co/csukuangfj/kokoro-multi-lang-v1_0
+ *   Parakeet:   https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8
  */
 const RELEASE = "https://github.com/rhasspy/piper/releases/download/2023.11.14-2";
 const CATALOG = "https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0";
@@ -74,8 +78,10 @@ interface CatalogEntry {
 const MULTILINGUAL = "https://huggingface.co/onnx-community/chatterbox-multilingual-ONNX/resolve/452d3f434aa592098f1eedac9099f33642ab2da5";
 const TURBO = "https://huggingface.co/ResembleAI/chatterbox-turbo-ONNX/resolve/d21799bd0354adb85e348b8a0442a8405110a2cf";
 
+type ModelFile = [source: string, file: string, bytes: number, sha256: string];
+
 /** Arquivos, tamanhos e somas das versões fixadas acima. */
-const CHATTERBOX: [source: string, file: string, bytes: number, sha256: string][] = [
+const CHATTERBOX: ModelFile[] = [
   [MULTILINGUAL, "tokenizer_config.json", 244, "b35967f93e30313d05fc9d520721ca9f671aaa5b3edbb03059aed3ff68b4c4c0"],
   [MULTILINGUAL, "tokenizer.json", 71_798, "29d48c4a178f6af3ad5130097c34744639e9294847b38a7b912c8c68027cb819"],
   [MULTILINGUAL, "onnx/embed_tokens.onnx", 13_286, "f785819ca4f6271262d5bb8971d62796c3a909e3b031982c113dbe83a4c3b854"],
@@ -87,8 +93,26 @@ const CHATTERBOX: [source: string, file: string, bytes: number, sha256: string][
   [TURBO, "onnx/conditional_decoder_fp16.onnx", 2_104_016, "cbdc0281548eb90a02fa2430647237df63fa0cb695e42b91c10b860b9b6d2230"],
   [TURBO, "onnx/conditional_decoder_fp16.onnx_data", 384_019_328, "c6c3e79e6ff86bc41f77381a3d67b8edaa16b13e43a2700ca8159d0894bd594a"],
 ];
-/** O motor, em versões testadas. */
-const RUNTIME = ["onnxruntime-node@1.30.0", "@huggingface/tokenizers@0.2.0"];
+
+const KOKORO_SOURCE = "https://huggingface.co/csukuangfj/kokoro-multi-lang-v1_0/resolve/f7b96bb6bef5c5da4d3aa4f4e0498fbbf62dc78b";
+const KOKORO: ModelFile[] = [
+  [KOKORO_SOURCE, "tokens.txt", 687, "6ebb6bb288f20f3ae8d004d3c2ca27697da27c037d75e81a60e2a6a663f95425"],
+  [KOKORO_SOURCE, "voices.bin", 28_200_960, "1c5a5b983d3d50d8586d437a51f3faa2da7919ce76a013c081e65671a3447c29"],
+  [KOKORO_SOURCE, "model.onnx", 325_560_556, "b40f62b166ac8164b0627ef48a0b358eda0985e272fb03ef5252e7206305da11"],
+];
+
+const PARAKEET_SOURCE = "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/ed5d745623472f97cfc2e6c2916ee248798fc5a8";
+const PARAKEET: ModelFile[] = [
+  [PARAKEET_SOURCE, "tokens.txt", 93_939, "d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d"],
+  [PARAKEET_SOURCE, "joiner.int8.onnx", 6_355_277, "cbd02f3696e9944970111fb439d9c3fd365a80374565f13f2b9c7007d253fc98"],
+  [PARAKEET_SOURCE, "decoder.int8.onnx", 11_845_274, "0222a86147299d4dee90edf95b6d13827edb42ad8b7c9cf0b2582f030937c0b5"],
+  [PARAKEET_SOURCE, "encoder.int8.onnx", 652_282_294, "1afbe69c1ffdabee94755f42e4daf1d93549131a3da11356bda84fcef0f2c479"],
+];
+
+/** Os motores, em versões testadas. */
+const CHATTERBOX_RUNTIME = ["onnxruntime-node@1.30.0", "@huggingface/tokenizers@0.2.0"];
+const KOKORO_RUNTIME = ["onnxruntime-node@1.30.0", "koffi@3.4.0"];
+const PARAKEET_RUNTIME = ["sherpa-onnx-node@1.13.8"];
 /** Quanto da barra fica para o motor, que o npm baixa sem dizer o tamanho. */
 const RUNTIME_SHARE = 0.15;
 
@@ -98,38 +122,66 @@ async function sha256Of(file: string) {
   return hash.digest("hex");
 }
 
-/** Instala o motor na pasta da voz, sem rodar scripts de instalação. */
-function installRuntime(dir: string) {
+/** Instala o motor na pasta do modelo, sem rodar scripts de instalação. */
+function installRuntime(dir: string, packages: string[]) {
   return new Promise<void>((done, fail) => {
     // O npm não precisa das chaves do app.
     const hidden = /^(GOOGLE_|GEMINI_|NOTION_|AI_|DATABASE_)/;
     const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !hidden.test(name))) as NodeJS.ProcessEnv;
     // Tudo aqui é constante: nada da pessoa entra na linha de comando.
-    const child = spawn(`npm install --ignore-scripts --no-audit --no-fund --save-exact ${RUNTIME.join(" ")}`, { cwd: dir, env, shell: true, windowsHide: true, stdio: "ignore" });
+    const child = spawn(`npm install --ignore-scripts --no-audit --no-fund --save-exact ${packages.join(" ")}`, { cwd: dir, env, shell: true, windowsHide: true, stdio: "ignore" });
     child.on("error", fail);
-    child.on("exit", (code) => (code === 0 ? done() : fail(new Error("O npm não conseguiu baixar o motor da voz. Tente de novo."))));
+    child.on("exit", (code) => (code === 0 ? done() : fail(new Error("O npm não conseguiu baixar o motor. Tente de novo."))));
   });
 }
 
-async function installChatterbox(onProgress: (ratio: number) => void) {
-  if (!chatterboxSupported()) throw new Error("A voz avançada só roda no Windows.");
-  if (isChatterboxInstalled()) return onProgress(1);
-  const dir = chatterboxDir();
-  mkdirSync(join(dir, "model", "onnx"), { recursive: true });
-
-  const total = CHATTERBOX.reduce((sum, [, , bytes]) => sum + bytes, 0);
+/** Baixa os arquivos de um modelo e o motor dele. Quem chama marca como pronto. */
+async function installModel(dir: string, files: ModelFile[], runtime: string[], onProgress: (ratio: number) => void) {
+  const total = files.reduce((sum, [, , bytes]) => sum + bytes, 0);
   let received = 0;
   const advance = (bytes: number) => onProgress(Math.min(1, (received += bytes) / total) * (1 - RUNTIME_SHARE));
-  for (const [source, name, bytes, sha256] of CHATTERBOX) {
+  for (const [source, name, bytes, sha256] of files) {
     const file = join(dir, "model", name);
+    mkdirSync(dirname(file), { recursive: true });
     // Já baixado numa tentativa anterior.
     if (existsSync(file) && (await sha256Of(file)) === sha256) advance(bytes);
     else await download(`${source}/${name}`, file, { sha256, onBytes: advance });
   }
   await writeFile(join(dir, "package.json"), '{"private":true}');
-  await installRuntime(dir);
+  await installRuntime(dir, runtime);
+  // O onnxruntime traz os binários de todos os sistemas; só o deste interessa.
+  const binaries = join(dir, "node_modules", "onnxruntime-node", "bin");
+  for (const version of existsSync(binaries) ? readdirSync(binaries) : []) {
+    for (const system of readdirSync(join(binaries, version))) {
+      if (system !== process.platform) await rm(join(binaries, version, system), { recursive: true, force: true });
+    }
+  }
+}
+
+const markReady = (dir: string, runtime: string[]) => writeFile(join(dir, READY_FILE), JSON.stringify({ runtime }));
+
+async function installChatterbox(onProgress: (ratio: number) => void) {
+  if (!chatterboxSupported()) throw new Error("A voz avançada só roda no Windows.");
+  if (isChatterboxInstalled()) return onProgress(1);
+  const dir = chatterboxDir();
+  await installModel(dir, CHATTERBOX, CHATTERBOX_RUNTIME, onProgress);
   await copyFile(resolve("scripts", "chatterbox-reference.wav"), join(dir, "reference.wav"));
-  await writeFile(join(dir, READY_FILE), JSON.stringify({ runtime: RUNTIME }));
+  await markReady(dir, CHATTERBOX_RUNTIME);
+}
+
+async function installKokoro(onProgress: (ratio: number) => void) {
+  if (!kokoroSupported()) throw new Error("As vozes do Kokoro só rodam no Windows.");
+  if (isKokoroInstalled()) return onProgress(1);
+  await installPiper(); // traz o espeak-ng
+  await installModel(kokoroDir(), KOKORO, KOKORO_RUNTIME, onProgress);
+  await markReady(kokoroDir(), KOKORO_RUNTIME);
+}
+
+async function installParakeet(onProgress: (ratio: number) => void) {
+  if (!parakeetSupported()) throw new Error("O reconhecimento neste computador só roda no Windows.");
+  if (isParakeetInstalled()) return onProgress(1);
+  await installModel(parakeetDir(), PARAKEET, PARAKEET_RUNTIME, onProgress);
+  await markReady(parakeetDir(), PARAKEET_RUNTIME);
 }
 
 /** Apaga a voz avançada e libera o espaço. */
@@ -139,8 +191,13 @@ export async function removeChatterbox() {
   await rm(chatterboxDir(), { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
 }
 
-/** Instala o programa (se faltar) e uma voz. `onProgress` recebe de 0 a 1. */
+/** Nome da escuta, para baixar. */
+export const LISTENER = "parakeet";
+
+/** Instala o programa (se faltar) e uma voz, ou a escuta. `onProgress` recebe de 0 a 1. */
 export async function installVoice(id: string, onProgress: (ratio: number) => void = () => {}) {
+  if (id === LISTENER) return installParakeet(onProgress);
+  if (id === KOKORO_SET || isKokoro(id)) return installKokoro(onProgress);
   if (id === ADVANCED_VOICE) return installChatterbox(onProgress);
   if (!isVoiceId(id)) throw new Error(`Nome de voz inválido: ${id} (ex.: pt_BR-faber-medium)`);
   onProgress(0);
@@ -178,10 +235,14 @@ interface Job {
 
 const jobs = ((globalThis as unknown as { voiceJobs?: Map<string, Job> }).voiceJobs ??= new Map());
 
-export const installJob = (id: string): Job | null => jobs.get(id) ?? null;
+/** As vozes do Kokoro são baixadas juntas. */
+const jobKey = (id: string) => (isKokoro(id) ? KOKORO_SET : id);
+
+export const installJob = (id: string): Job | null => jobs.get(jobKey(id)) ?? null;
 
 /** Começa a baixar em segundo plano; a tela acompanha por `installJob`. */
 export function startInstall(id: string) {
+  id = jobKey(id);
   if (jobs.get(id)?.running) return;
   const job: Job = { progress: 0, error: null, running: true };
   jobs.set(id, job);
@@ -190,7 +251,7 @@ export function startInstall(id: string) {
     .then(() => jobs.delete(id))
     .catch((error) => {
       console.warn(`[voz] ${id}:`, error);
-      job.error = error instanceof Error ? error.message : "Não foi possível baixar a voz.";
+      job.error = error instanceof Error ? error.message : "Não foi possível baixar.";
       job.running = false;
     });
 }

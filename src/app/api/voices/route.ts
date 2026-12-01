@@ -3,8 +3,9 @@ import { getCurrentUser } from "@/lib/session";
 import { getSettings, setVoice } from "@/services/integrations/settings";
 import { getGeminiKey } from "@/services/ai/model";
 import { unloadLocal } from "@/services/ai/ollama";
-import { ADVANCED, needsGpu, VOICES } from "@/services/voice/catalog";
+import { ADVANCED, isKokoro, KOKORO, needsGpu, VOICES } from "@/services/voice/catalog";
 import { chatterboxSupported, stopChatterbox, warmChatterbox } from "@/services/voice/chatterbox";
+import { isKokoroInstalled, kokoroSupported, warmKokoro } from "@/services/voice/kokoro";
 import { installJob, removeChatterbox, startInstall } from "@/services/voice/install";
 import { installedVoices, isVoiceInstalled, resolveVoice } from "@/services/voice/voices";
 
@@ -16,6 +17,8 @@ export interface VoiceView {
   license: string;
   installed: boolean;
   active: boolean;
+  /** As do mesmo motor aparecem juntas. */
+  engine: "Kokoro" | "Piper" | "Chatterbox";
   /** Ocupa a placa de vídeo e deixa a IA deste computador de fora. */
   advanced: boolean;
   /** De 0 a 1 enquanto baixa; null quando não está baixando. */
@@ -23,12 +26,22 @@ export interface VoiceView {
   error: string | null;
 }
 
+const engineOf = (id: string) => (needsGpu(id) ? "Chatterbox" : isKokoro(id) ? "Kokoro" : "Piper");
+
+/** Antes de baixar, o Kokoro é um item só: as vozes dele vêm juntas. */
+function catalog() {
+  const kokoro = isKokoroInstalled() ? KOKORO : [{ ...KOKORO[0], name: "Kokoro", description: `${KOKORO.length} vozes, mais naturais que as do Piper` }];
+  return [...(kokoroSupported() ? kokoro : []), ...VOICES, ...(chatterboxSupported() ? [ADVANCED] : [])];
+}
+
 async function list(userId: number): Promise<VoiceView[]> {
   const active = resolveVoice((await getSettings(userId)).voice);
-  return [...VOICES, ...(chatterboxSupported() ? [ADVANCED] : [])].map((v) => {
-    const job = installJob(v.id);
+  return catalog().map(({ id, name, description, sizeMb, license }) => {
+    const v = { id, name, description, sizeMb, license };
+    const job = installJob(id);
     return {
       ...v,
+      engine: engineOf(id),
       installed: isVoiceInstalled(v.id),
       active: v.id === active,
       advanced: needsGpu(v.id),
@@ -46,7 +59,7 @@ export async function GET() {
 }
 
 const bodySchema = z.object({
-  voice: z.string().refine((id) => VOICES.some((v) => v.id === id) || (id === ADVANCED.id && chatterboxSupported()) || installedVoices().includes(id)),
+  voice: z.string().refine((id) => catalog().some((v) => v.id === id) || installedVoices().includes(id)),
   action: z.enum(["install", "use", "remove"]),
 });
 
@@ -84,6 +97,7 @@ export async function POST(request: Request) {
   } else {
     await setVoice(user.id, voice);
     stopChatterbox();
+    if (isKokoro(voice)) void warmKokoro().catch((error) => console.warn("[voz]", error));
   }
 
   return Response.json(await list(user.id));

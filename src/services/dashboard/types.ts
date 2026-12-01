@@ -98,8 +98,8 @@ export interface DashboardData {
   ai: { enabled: boolean; treatment: Treatment };
   /** Como o Jarvis chama a pessoa em voz alta. */
   address: string;
-  /** Voz local (Piper) instalada no servidor e ligada. */
-  voice: { piper: boolean; model: string | null; installed: { id: string; name: string }[] };
+  /** `piper`: há voz deste computador instalada e ligada. `listener`: o reconhecimento de fala também é daqui. */
+  voice: { piper: boolean; listener: boolean; model: string | null; installed: { id: string; name: string }[] };
   /** Fim do expediente, em minutos desde a meia-noite: hora de convidar para o fechamento. */
   workEnd: number;
   /** Fechamento de hoje, se já aconteceu. */

@@ -15,7 +15,7 @@ export async function POST(request: Request) {
   const settings = await getSettings(user.id);
   if (!settings.enabled.voz) return new Response("Voz local desconectada.", { status: 503 });
 
-  const { text, voice: sample } = (await request.json().catch(() => ({}))) as { text?: unknown; voice?: unknown };
+  const { text, voice: sample, speed } = (await request.json().catch(() => ({}))) as { text?: unknown; voice?: unknown; speed?: unknown };
   if (typeof text !== "string" || !text.trim()) return new Response("Texto vazio.", { status: 400 });
 
   const voice = sample === undefined ? resolveVoice(settings.voice) : installedVoices().find((v) => v === sample);
@@ -24,7 +24,7 @@ export async function POST(request: Request) {
   try {
     // Ouvir a voz avançada também precisa da placa de vídeo livre.
     if (sample !== undefined && needsGpu(voice)) await unloadLocal();
-    const wav = await synthesize(voice, text, { signal: request.signal, sample: sample !== undefined });
+    const wav = await synthesize(voice, text, { signal: request.signal, sample: sample !== undefined, speed: typeof speed === "number" ? Math.min(1.2, Math.max(0.8, speed)) : 1 });
     return new Response(new Uint8Array(wav), {
       headers: { "Content-Type": "audio/wav", "Cache-Control": "no-store" },
     });
