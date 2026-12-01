@@ -3,13 +3,17 @@ import type { DailySuggestion } from "@/services/ai/types";
 import type { EmailSummary } from "@/services/google/gmail";
 import type { Treatment } from "@/services/integrations/settings";
 import type { NewsTopic } from "@/services/news/topics";
+import type { TaskOptions } from "@/services/tasks/proposal";
 import type { SyncRunView } from "@/services/sync/types";
 import type { Quote } from "@/services/world/markets";
 import type { Weather, WeatherDay } from "@/services/world/weather";
 
 export type { EmailSummary, NewsTopic, Quote, Weather, WeatherDay };
 
-/** Tarefa pessoal: do Notion ou identificada numa reunião. */
+/**
+ * Tarefa pessoal, no formato da Central de Tarefas do Notion. As identificadas
+ * em reuniões usam o mesmo formato e podem ser levadas para lá.
+ */
 export interface PersonalTask {
   key: string; // "notion-12" | "meeting-3"
   id: number;
@@ -21,9 +25,12 @@ export interface PersonalTask {
   areaColor: string | null;
   priority: string | null;
   effort: string | null;
-  /** Dia em que aparece: "Quando" ou, se vazio, o prazo. */
+  recurrence: string | null;
+  /** "Quando": o dia em que vai fazer. É o que aparece no calendário. */
+  when: string | null;
+  /** Dia em que aparece: "Quando" ou, se vazio, o prazo (a fórmula "Data" da base). */
   date: string | null;
-  dueDate: string | null;
+  dueDate: string | null; // "Prazo"
   url: string | null;
 }
 
@@ -75,10 +82,14 @@ export interface DashboardData {
     doing: PersonalTask[];
     backlog: PersonalTask[];
     backlogCount: number;
+    /** Recorrentes sem dia marcado: hábitos e manutenções, fora da fila comum. */
+    recurring: PersonalTask[];
     /** Concluídas hoje, qualquer que fosse a data delas. */
     doneToday: PersonalTask[];
   };
   week: WeekDay[];
+  /** Opções da base, para criar tarefas. Null sem o Notion. */
+  taskOptions: TaskOptions | null;
   areas: AreaSummary[];
   weather: Weather | null;
   quotes: Quote[] | null;

@@ -2,7 +2,7 @@ import { env } from "@/lib/env";
 import { prisma } from "@/lib/prisma";
 import { isEnabled } from "@/services/integrations/settings";
 
-const API = "https://api.notion.com/v1";
+const API = process.env.NOTION_API_URL ?? "https://api.notion.com/v1";
 const VERSION = "2022-06-28";
 const TIMEOUT_MS = 15_000;
 
@@ -18,6 +18,8 @@ export class NotionError extends Error {
 /** Mensagens mais úteis para os erros comuns de configuração. */
 function explain(status: number, code: string | undefined, message: string) {
   if (status === 401) return "Token do Notion inválido. Confira o token da integração.";
+  if (status === 403)
+    return "A integração do Notion não tem permissão para isso. Em notion.so/profile/integrations, marque Ler, Atualizar e Inserir conteúdo.";
   if (status === 404 || code === "object_not_found")
     return "Base do Notion não encontrada. Confira o link da base e se ela foi compartilhada com a integração (••• → Conexões).";
   if (status === 429) return "Limite de requisições do Notion atingido. Tente de novo em instantes.";

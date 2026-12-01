@@ -12,6 +12,7 @@ import { getSettings } from "@/services/integrations/settings";
 import { addressOf } from "@/services/jarvis/persona";
 import { getNews } from "@/services/news/news";
 import { getNotionConfig } from "@/services/notion/client";
+import { getTaskOptions } from "@/services/notion/options";
 import { syncNotionTasks } from "@/services/notion/sync";
 import { refreshAgenda, releaseStuckRuns, toSyncRunView } from "@/services/sync/sync";
 import { voiceName } from "@/services/voice/catalog";
@@ -24,13 +25,21 @@ const WAIT_MS = 4000;
 const AGENDA_TTL_MS = 10 * 60_000;
 const CLOSING_DAYS = 4;
 const PRIORITY: Record<string, number> = { alta: 0, high: 0, média: 1, media: 1, medium: 1, baixa: 2, low: 2 };
+const EFFORT: Record<string, number> = { profundo: 0, deep: 0, médio: 1, medio: 1, medium: 1, raso: 2, shallow: 2 };
 const STATUS_ORDER = { doing: 0, todo: 1, done: 2 };
 
 const priorityRank = (t: PersonalTask) => PRIORITY[t.priority?.toLowerCase() ?? ""] ?? 3;
+const effortRank = (t: PersonalTask) => EFFORT[t.effort?.toLowerCase() ?? ""] ?? 3;
+/** A ordem da visão "Hoje" da base: prioridade, esforço, área e data. */
 const byImportance = (a: PersonalTask, b: PersonalTask) =>
   STATUS_ORDER[a.statusGroup] - STATUS_ORDER[b.statusGroup] ||
   priorityRank(a) - priorityRank(b) ||
+  effortRank(a) - effortRank(b) ||
+  (a.area ?? "").localeCompare(b.area ?? "", "pt-BR") ||
+  (a.date ?? "9999").localeCompare(b.date ?? "9999") ||
   a.title.localeCompare(b.title, "pt-BR");
+
+const isRecurring = (t: PersonalTask) => t.recurrence !== null && !/^(única|unica|once)$/i.test(t.recurrence);
 
 const fromNotion = (t: NotionTask): PersonalTask => ({
   key: `notion-${t.id}`,
@@ -43,6 +52,8 @@ const fromNotion = (t: NotionTask): PersonalTask => ({
   areaColor: t.areaColor,
   priority: t.priority,
   effort: t.effort,
+  recurrence: t.recurrence,
+  when: t.scheduledDate,
   date: t.scheduledDate ?? t.dueDate,
   dueDate: t.dueDate,
   url: t.url,
@@ -55,10 +66,12 @@ const fromMeeting = (t: Task & { meeting: { title: string } | null }): PersonalT
   title: t.description,
   status: t.done ? "Feito" : "A fazer",
   statusGroup: t.done ? "done" : "todo",
-  area: "Reuniões",
-  areaColor: "blue",
+  area: null,
+  areaColor: null,
   priority: null,
   effort: null,
+  recurrence: null,
+  when: null,
   date: t.dueDate,
   dueDate: t.dueDate,
   url: null,
@@ -105,7 +118,7 @@ export async function loadDashboard(user: User): Promise<DashboardData> {
     calendar && withTimeout(memo(agendaKey(user.id), AGENDA_TTL_MS, () => refreshAgenda(user.id)), WAIT_MS, null),
   ]);
 
-  const [storedAgenda, meetingTasks, doneMeetingTasks, notionTasks, closings, suggestion, note, latestRun, lastSuccess, freshUser, notionConfig, weather, quotes, email, news] =
+  const [storedAgenda, meetingTasks, doneMeetingTasks, notionTasks, closings, suggestion, note, latestRun, lastSuccess, freshUser, notionConfig, weather, quotes, email, news, taskOptions] =
     await Promise.all([
       prisma.meeting.findMany({
         where: { userId: user.id, date: today },
@@ -113,13 +126,13 @@ export async function loadDashboard(user: User): Promise<DashboardData> {
         orderBy: [{ allDay: "desc" }, { startAt: "asc" }],
       }),
       prisma.task.findMany({
-        where: { userId: user.id, done: false },
+        where: { userId: user.id, done: false, notionPageId: null },
         include: { meeting: { select: { title: true } } },
         orderBy: { createdAt: "desc" },
         take: 30,
       }),
       prisma.task.findMany({
-        where: { userId: user.id, done: true, completedAt: { gte: startOfToday } },
+        where: { userId: user.id, done: true, notionPageId: null, completedAt: { gte: startOfToday } },
         include: { meeting: { select: { title: true } } },
       }),
       prisma.notionTask.findMany({ where: { userId: user.id } }),
@@ -134,6 +147,7 @@ export async function loadDashboard(user: User): Promise<DashboardData> {
       enabled.cotacoes ? getQuotes() : null,
       loadEmails(user.id),
       enabled.noticias ? loadNews() : [],
+      withTimeout(getTaskOptions(user.id), WAIT_MS, null),
     ]);
 
   // Agenda desligada: o histórico continua guardado, mas não aparece na central.
@@ -143,14 +157,21 @@ export async function loadDashboard(user: User): Promise<DashboardData> {
   const all = [...notionTasks.map(fromNotion), ...meetingTasks.map(fromMeeting), ...doneMeetingTasks.map(fromMeeting)];
   const open = all.filter((t) => t.statusGroup !== "done");
 
-  const overdue = open.filter((t) => t.date && t.date < today).sort((a, b) => a.date!.localeCompare(b.date!));
+  // Como na visão "Hoje": vale o que chegou pelo Quando ou pelo Prazo.
+  const lateSince = (t: PersonalTask) => [t.date, t.dueDate].filter((d): d is string => d !== null && d < today).sort()[0];
+  const overdue = open.filter((t) => lateSince(t) !== undefined).sort((a, b) => lateSince(a)!.localeCompare(lateSince(b)!));
   const overdueKeys = new Set(overdue.map((t) => t.key));
   const todayTasks = all
     .filter((t) => !overdueKeys.has(t.key) && (t.date === today || t.dueDate === today))
     .sort(byImportance);
   const todayKeys = new Set(todayTasks.map((t) => t.key));
-  const doing = open.filter((t) => t.statusGroup === "doing" && !todayKeys.has(t.key) && !overdueKeys.has(t.key));
-  const backlog = open.filter((t) => !t.date && t.statusGroup !== "doing").sort(byImportance);
+  // Em andamento sem dia: só as avulsas (uma recorrente "Fazendo" é hábito em aberto).
+  const doing = open.filter(
+    (t) => t.statusGroup === "doing" && !todayKeys.has(t.key) && !overdueKeys.has(t.key) && (t.date !== null || !isRecurring(t)),
+  );
+  const undated = open.filter((t) => !t.date && (t.statusGroup !== "doing" || isRecurring(t))).sort(byImportance);
+  const backlog = undated.filter((t) => !isRecurring(t));
+  const recurring = undated.filter(isRecurring);
 
   const week: WeekDay[] = Array.from({ length: 7 }, (_, i) => {
     const d = day(today).add(i, "day");
@@ -197,8 +218,9 @@ export async function loadDashboard(user: User): Promise<DashboardData> {
       model: suggestion.model,
       createdAt: suggestion.createdAt.toISOString(),
     },
-    tasks: { today: todayTasks, overdue, doing, backlog: backlog.slice(0, 8), backlogCount: backlog.length, doneToday },
+    tasks: { today: todayTasks, overdue, doing, backlog: backlog.slice(0, 8), backlogCount: backlog.length, recurring, doneToday },
     week,
+    taskOptions,
     areas: [...areaMap.values()].sort((a, b) => b.open - a.open),
     weather,
     quotes,

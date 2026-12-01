@@ -1,5 +1,6 @@
 import { toDateKey } from "@/lib/date";
 import { env } from "@/lib/env";
+import type { TaskFields, TaskOptions } from "@/services/tasks/proposal";
 import { type NotionConfig, notionFetch } from "./client";
 
 // --- Tipos (somente o que usamos da API) -------------------------------------
@@ -62,6 +63,7 @@ export interface NotionTaskData {
   areaColor: string | null;
   priority: string | null;
   effort: string | null;
+  recurrence: string | null;
   scheduledDate: string | null;
   dueDate: string | null;
   url: string;
@@ -81,6 +83,7 @@ export interface TaskMapping {
   area: { name: string; type: "select" | "multi_select" } | null;
   priority: string | null;
   effort: string | null;
+  recurrence: string | null;
 }
 
 // --- Detecção das propriedades ----------------------------------------------
@@ -119,6 +122,7 @@ export function detectMapping(schema: DatabaseSchema): TaskMapping {
   const area = pick(props, o.area, ["select", "multi_select"], /área|area|categoria|category|contexto|frente|tipo|projeto/i);
   const priority = pick(props, o.priority, ["select", "status"], /prioridade|priority/i);
   const effort = pick(props, o.effort, ["select"], /esforço|esforco|effort|energia/i);
+  const recurrence = pick(props, o.recurrence, ["select"], /recorr|repeti|frequ|recurr/i);
 
   // Grupos do status: no tipo "status" vêm do próprio Notion; no "select", pelo nome.
   const groupOf: Record<string, StatusGroup> = {};
@@ -151,6 +155,7 @@ export function detectMapping(schema: DatabaseSchema): TaskMapping {
     area: area ? { name: area.name, type: area.type as "select" | "multi_select" } : null,
     priority: priority?.name ?? null,
     effort: effort?.name ?? null,
+    recurrence: recurrence?.name ?? null,
   };
 }
 
@@ -190,6 +195,7 @@ function toTask(page: Page, m: TaskMapping): NotionTaskData {
     areaColor: areaOption?.color ?? null,
     priority: selectName(m.priority),
     effort: selectName(m.effort),
+    recurrence: selectName(m.recurrence),
     scheduledDate: m.scheduled ? dateKey(p[m.scheduled]?.date?.start) : null,
     dueDate: m.due ? dateKey(p[m.due]?.date?.start) : null,
     url: page.url,
@@ -280,6 +286,66 @@ export async function setNotionTaskDate({ token, databaseId }: NotionConfig, pag
   });
 }
 
+/** As opções de cada campo, do jeito que estão na base. */
+function optionsOf(schema: DatabaseSchema): TaskOptions {
+  const m = detectMapping(schema);
+  const list = (name: string | null | undefined) => (name ? (schema.properties[name]?.select?.options ?? []) : []);
+  const area = m.area && schema.properties[m.area.name];
+  const areas = (area as { multi_select?: { options: Option[] } } | null)?.multi_select?.options ?? list(m.area?.name);
+  return {
+    areas: areas.map(({ name, color }) => ({ name, color })),
+    priorities: list(m.priority).map((o) => o.name),
+    efforts: list(m.effort).map((o) => o.name),
+    recurrences: list(m.recurrence).map((o) => o.name),
+  };
+}
+
+export async function fetchTaskOptions({ token, databaseId }: NotionConfig): Promise<TaskOptions> {
+  return optionsOf(await notionFetch<DatabaseSchema>(token, `/databases/${databaseId}`));
+}
+
+/**
+ * Cria a tarefa no formato da base. Só preenche o que foi informado, e recusa
+ * opção que não existe: o Notion criaria uma nova em silêncio.
+ */
+export async function createNotionTask({ token, databaseId }: NotionConfig, fields: TaskFields): Promise<NotionTaskData> {
+  const schema = await notionFetch<DatabaseSchema>(token, `/databases/${databaseId}`);
+  const m = detectMapping(schema);
+  const options = optionsOf(schema);
+  const check = (label: string, value: string | null, allowed: string[]) => {
+    if (value !== null && !allowed.includes(value)) throw new Error(`"${value}" não existe em ${label} na sua base.`);
+  };
+  check("Área", fields.area, options.areas.map((a) => a.name));
+  check("Prioridade", fields.priority, options.priorities);
+  check("Esforço", fields.effort, options.efforts);
+  check("Recorrência", fields.recurrence, options.recurrences);
+  if (fields.when && !m.scheduled) throw new Error('A base não tem uma data do tipo "Quando".');
+  if (fields.due && !m.due) throw new Error('A base não tem uma data do tipo "Prazo".');
+
+  const properties: Record<string, unknown> = { [m.title]: { title: [{ text: { content: fields.title } }] } };
+  const select = (name: string | null, value: string | null) => {
+    if (name && value) properties[name] = { select: { name: value } };
+  };
+  if (m.area && fields.area) {
+    properties[m.area.name] = m.area.type === "multi_select" ? { multi_select: [{ name: fields.area }] } : { select: { name: fields.area } };
+  }
+  select(m.priority, fields.priority);
+  select(m.effort, fields.effort);
+  select(m.recurrence, fields.recurrence);
+  if (m.scheduled && fields.when) properties[m.scheduled] = { date: { start: fields.when } };
+  if (m.due && fields.due) properties[m.due] = { date: { start: fields.due } };
+  // O status do tipo "status" já nasce no padrão da base; os outros precisam ser ditos.
+  if (m.status?.type === "select" && m.statusOptions.todo) properties[m.status.name] = { select: { name: m.statusOptions.todo } };
+
+  const page = await notionFetch<Page>(token, "/pages", { method: "POST", body: { parent: { database_id: databaseId }, properties } });
+  return toTask(page, m);
+}
+
+/** Manda para a lixeira do Notion, de onde dá para recuperar. */
+export async function trashNotionTask({ token }: NotionConfig, pageId: string) {
+  await notionFetch(token, `/pages/${pageId}`, { method: "PATCH", body: { archived: true } });
+}
+
 // --- Conexão pela interface ---------------------------------------------------
 
 const plain = (rich: { plain_text: string }[] | undefined) => (rich ?? []).map((t) => t.plain_text).join("").trim();
@@ -313,6 +379,7 @@ export async function describeNotionDatabase(token: string, databaseId: string) 
       area: m.area?.name ?? null,
       prioridade: m.priority,
       esforco: m.effort,
+      recorrencia: m.recurrence,
     },
   };
 }

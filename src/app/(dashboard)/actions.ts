@@ -2,12 +2,12 @@
 
 import { revalidatePath } from "next/cache";
 import { day, today } from "@/lib/date";
-import { memo } from "@/lib/memo";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/session";
 import type { UpcomingEvent } from "@/services/focus/closing";
-import { getSettings, isTreatment, updateAi } from "@/services/integrations/settings";
-import { listUpcoming, startSync, toSyncRunView } from "@/services/sync/sync";
+import { isTreatment, updateAi } from "@/services/integrations/settings";
+import { startSync, toSyncRunView } from "@/services/sync/sync";
+import { getUpcoming } from "@/services/sync/upcoming";
 
 /** Dispara a atualização em segundo plano e devolve o estado atual. */
 export async function startSyncAction(trigger: "manual" | "auto") {
@@ -41,15 +41,9 @@ export async function saveNoteAction(content: string) {
   });
 }
 
-const UPCOMING_DAYS = 6;
-const UPCOMING_TTL_MS = 10 * 60_000;
-
 /** Compromissos dos próximos dias. Null quando a agenda está desligada ou não respondeu. */
 export async function getUpcomingAction(): Promise<UpcomingEvent[] | null> {
-  const user = await requireUser();
-  const { enabled } = await getSettings(user.id);
-  if (!enabled.agenda || user.googleRefreshToken === null) return null;
-  return memo(`proximos:${user.id}:${today()}`, UPCOMING_TTL_MS, () => listUpcoming(user.id, UPCOMING_DAYS));
+  return getUpcoming(await requireUser());
 }
 
 const count = (value: unknown) => Math.min(999, Math.max(0, Math.trunc(Number(value)) || 0));

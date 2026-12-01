@@ -255,6 +255,7 @@ export function buildDayPlan(data: DashboardData, nowDate: Date, skipped: string
     windowEnd,
     candidates,
     timeline: timeline.sort((a, b) => a.start - b.start),
-    unplaced: waiting.map((c) => c.task),
+    // Prazo dos próximos dias não é pendência de hoje.
+    unplaced: waiting.map((c) => c.task).filter((t) => [t.date, t.dueDate].some((d) => d !== null && d <= data.today)),
   };
 }

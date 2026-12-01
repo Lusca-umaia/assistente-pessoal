@@ -50,6 +50,7 @@ export const env = {
       area: process.env.NOTION_PROP_AREA || null,
       priority: process.env.NOTION_PROP_PRIORITY || null,
       effort: process.env.NOTION_PROP_EFFORT || null,
+      recurrence: process.env.NOTION_PROP_RECURRENCE || null,
     },
   },
 

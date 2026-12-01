@@ -34,6 +34,7 @@ const MAPPING_LABELS: Record<keyof NotionDatabaseInfo["mapping"], { label: strin
   area: { label: "Área / categoria" },
   prioridade: { label: "Prioridade" },
   esforco: { label: "Esforço" },
+  recorrencia: { label: "Recorrência" },
 };
 
 const inputClass =

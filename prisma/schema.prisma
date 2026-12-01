@@ -53,6 +53,7 @@ model User {
   notes       DailyNote[]
   suggestions DailySuggestion[]
   closings    DailyClosing[]
+  taskChanges TaskChange[]
   syncRuns    SyncRun[]
 }
 
@@ -122,6 +123,7 @@ model Task {
   dueDate     String?
   done        Boolean   @default(false)
   completedAt DateTime?
+  notionPageId String?  // levada para o Notion: passa a valer a de lá
   createdAt   DateTime  @default(now())
 
   @@index([userId, done])
@@ -140,6 +142,7 @@ model NotionTask {
   areaColor     String? // cor da opção no Notion
   priority      String?
   effort        String?
+  recurrence    String? // "Única", "Diária"...
   scheduledDate String? // YYYY-MM-DD — quando vou fazer
   dueDate       String? // YYYY-MM-DD — prazo
   url           String
@@ -183,6 +186,34 @@ model DailySuggestion {
   createdAt DateTime @default(now())
 
   @@id([userId, date])
+}
+
+/// O que o Jarvis criou ou remarcou na Central de Tarefas. Serve para desfazer e para os limites da IA.
+model TaskChange {
+  id           Int       @id @default(autoincrement())
+  userId       Int
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind         String // "create" | "move"
+  origin       String // "pessoa" | "regra" | "ia"
+  notionPageId String
+  title        String
+  before       String? // Quando, antes de remarcar
+  after        String? // Quando, depois
+  meetingTaskId Int?
+  createdAt    DateTime  @default(now())
+  undoneAt     DateTime?
+
+  @@index([userId, createdAt])
+}
+
+/// Pedidos feitos à IA por dia, para respeitar o limite escolhido.
+model AiUsage {
+  userId Int
+  date   String
+  kind   String // "planejar"
+  count  Int    @default(0)
+
+  @@id([userId, date, kind])
 }
 
 /// Dia encerrado no fechamento.

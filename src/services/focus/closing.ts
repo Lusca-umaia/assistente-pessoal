@@ -1,6 +1,7 @@
 import type { DashboardData, PersonalTask, WeekDay } from "@/app/(dashboard)/types";
 import { joinList, plural } from "@/lib/speech-text";
-import { estimate, type FocusCandidate, rankTasks } from "./plan";
+import { createPlacer, DAY_CAPACITY, isDaily, isWeekend } from "@/services/tasks/arrange";
+import { type FocusCandidate, rankTasks } from "./plan";
 
 /**
  * Fechamento do dia: o que foi feito, para quando vai o que sobrou e como
@@ -41,11 +42,7 @@ export interface NextDay extends DayOption {
 /** Por tarefa: o dia escolhido, ou null para deixar como está. */
 export type Moves = Record<string, string | null>;
 
-/** Tarefas e compromissos que cabem num dia sem apertar. */
-const DAY_CAPACITY = 6 * 60;
-
 const isOpen = (t: PersonalTask) => t.statusGroup !== "done";
-const isWeekend = (d: WeekDay) => /^(sábado|domingo)/.test(d.weekdayLong);
 
 export const dayOptions = (data: DashboardData): DayOption[] =>
   data.week.slice(1).map((d, i) => ({ date: d.date, label: i === 0 ? "amanhã" : d.weekdayLong }));
@@ -59,34 +56,24 @@ const eventMinutes = (events: UpcomingEvent[], date: string) =>
 /** O que sobrou de hoje (e de antes) e o dia sugerido para cada tarefa. */
 export function pendingItems(data: DashboardData, events: UpcomingEvent[]): ClosingItem[] {
   const options = dayOptions(data);
-  const load = new Map(
-    data.week.map((d) => [
-      d.date,
-      eventMinutes(events, d.date) + d.tasks.filter(isOpen).reduce((sum, t) => sum + estimate(t), 0),
-    ]),
-  );
-  const days = data.week.slice(1);
+  const placer = createPlacer(data, events);
   const pending = new Set([...data.tasks.overdue, ...data.tasks.today].filter(isOpen).map((t) => t.key));
 
   return rankTasks(data)
     .filter((c) => pending.has(c.task.key))
     .map(({ task, minutes }) => {
       if (task.source === "meeting") return { task, movable: false, suggestion: null, note: "Veio de uma reunião." };
+      if (isDaily(task)) return { task, movable: false, suggestion: null, note: "Repete todo dia: amanhã vem outra." };
       // Marcada para outro dia, com o prazo hoje: só o prazo a trouxe para a lista.
-      if (task.date && task.date > data.today) return { task, movable: true, suggestion: null, note: "Vence hoje." };
+      if (task.when && task.when > data.today) return { task, movable: true, suggestion: null, note: "Vence hoje." };
 
       const due = task.dueDate;
       const urgent = due !== null && due <= data.today;
-      const allowed = days.filter((d) => (due && !urgent ? d.date <= due : true));
-      const weekdays = allowed.filter((d) => !isWeekend(d));
-      const fits = (d: WeekDay) => (load.get(d.date) ?? 0) + minutes <= DAY_CAPACITY;
-      const chosen = urgent ? days[0] : (weekdays.find(fits) ?? allowed.find(fits) ?? weekdays[0] ?? allowed[0] ?? days[0]);
-
-      load.set(chosen.date, (load.get(chosen.date) ?? 0) + minutes);
+      const chosen = placer.place({ title: task.title, dueDate: due, minutes });
       return {
         task,
         movable: true,
-        suggestion: options.find((o) => o.date === chosen.date) ?? null,
+        suggestion: options.find((o) => o.date === chosen) ?? null,
         note: !urgent ? null : due === data.today ? "Vence hoje." : "O prazo já passou.",
       };
     });
