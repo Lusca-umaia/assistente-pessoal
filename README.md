@@ -39,7 +39,7 @@ base usa outros, defina `NOTION_PROP_*`.
 | `npm run db:studio` | abre o banco no Prisma Studio |
 | `npm run sync` | atualização sem navegador, para o Agendador de Tarefas |
 | `npm run models` | gerencia os modelos do Ollama |
-| `npm run voice:install` | instala uma voz (`-- chatterbox` para a avançada, 1,6 GB) |
+| `npm run voice:install` | instala uma voz (`-- kokoro`, 500 MB; `-- chatterbox`, 1,6 GB) ou a escuta (`-- parakeet`, 700 MB) |
 
 ## Como funciona
 
@@ -80,9 +80,16 @@ pedidos ao Gemini e de mudanças vindas da IA.
 
 **Conversa.** Microfone, barra de espaço, texto ou "Jarvis, ..." com o microfone aberto. Responde com os
 dados do dia, a matéria da notícia, o Google Notícias, a Wikipédia e os e-mails, e mostra as fontes.
-Perguntar no meio da apresentação a pausa. O reconhecimento de fala é do navegador (Chrome e Edge) e
-processa o áudio na nuvem deles. Enquanto você pergunta, o que roda ao fundo espera
+Perguntar no meio da apresentação a pausa. Enquanto você pergunta, o que roda ao fundo espera
 (`services/ai/priority.ts`).
+
+**Escuta** (*Ajustes, Voz e conversa*). Neste computador, com o
+[Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) (NVIDIA, CC BY 4.0) no
+processador, ou pelo navegador, que no Chrome e no Edge processa o áudio na nuvem deles. No local, a página
+percebe quando há fala (`features/voice/local-recognition.ts`) e manda só esses trechos a `/api/stt`; nada é
+gravado. Ele adivinha o idioma, então um áudio curto é ouvido também depois de uma frase sintética em
+português (`scripts/parakeet-context.wav`). Mesmo assim, uma palavra solta pode sair errada: frases inteiras
+funcionam melhor. Só testado no Windows.
 
 **Comandos** (`services/jarvis/commands.ts`). "conclui essa", "adia para sexta", "cria uma tarefa...",
 "organiza a semana", "remarca as atrasadas", "encaixa o artigo", "desfaz", "mostra as notícias", "abre
@@ -102,6 +109,13 @@ está em `services/jarvis/persona.ts`.
 ([NabuCasa/voice-datasets](https://github.com/NabuCasa/voice-datasets), CC0) e Edresson
 ([TTS-Portuguese-Corpus](https://github.com/Edresson/TTS-Portuguese-Corpus), CC BY 4.0). Se falhar,
 entra a do navegador, que no Edge tem vozes neurais.
+
+**Kokoro** (`services/voice/kokoro.ts`, Windows). [Kokoro 82M](https://huggingface.co/hexgrad/Kokoro-82M)
+(Apache 2.0) no processador, num processo próprio (`scripts/kokoro-worker.mjs`). O texto vira sons pelo
+espeak-ng que vem com o Piper, na notação do treino ("tch", "dj" e ditongos são um símbolo só), e um
+dicionário corrige nomes e estrangeirismos: palavra lida errado entra em `PRONUNCIATION`. As vozes são
+misturas de estilos gravados (`catalog.ts`): a primeira metade de cada estilo é o timbre, e a segunda, o
+ritmo. Se falhar, o Piper assume.
 
 **Voz avançada** (`services/voice/chatterbox.ts`, Windows com placa de vídeo). O
 [Chatterbox Multilingual](https://huggingface.co/onnx-community/chatterbox-multilingual-ONNX) com o
