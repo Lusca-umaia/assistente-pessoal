@@ -1,21 +1,19 @@
 import type { Metadata } from "next";
-import { PageHeader } from "@/components/page-header";
+import { DashboardProvider } from "@/features/dashboard/context";
+import { TasksView } from "@/features/tasks/tasks-view";
+import { isTasksView } from "@/features/tasks/views";
 import { requireOnboardedUser } from "@/lib/session";
 import { loadDashboard } from "@/services/dashboard/load";
-import { DashboardProvider } from "@/features/dashboard/context";
-import { PlanView } from "@/features/tasks/tasks-view";
 
-export const metadata: Metadata = { title: "Planejar" };
+export const metadata: Metadata = { title: "Tarefas" };
 
-/** Visão mais ampla: semana, frentes, tarefas sem data, observações e análise da IA. */
-export default async function PlanPage() {
+export default async function TasksPage({ searchParams }: { searchParams: Promise<{ ver?: string }> }) {
   const user = await requireOnboardedUser();
-  const data = await loadDashboard(user);
+  const [{ ver }, data] = await Promise.all([searchParams, loadDashboard(user)]);
 
   return (
     <DashboardProvider data={data}>
-      <PageHeader title="Planejar" description="A semana e o que ainda não tem dia" />
-      <PlanView />
+      <TasksView view={isTasksView(ver) ? ver : "semana"} />
     </DashboardProvider>
   );
 }
