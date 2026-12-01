@@ -1,16 +1,16 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
-import { Trash2Icon, XIcon } from "lucide-react";
+import { useEffect, useOptimistic, useState, useTransition } from "react";
+import { ArrowDownIcon, ArrowUpIcon, GripVerticalIcon, Trash2Icon, XIcon } from "lucide-react";
 import { toast } from "sonner";
-import { addAreaAction, countAreaAction, moveAreaAction, removeAreaAction } from "@/actions/areas";
+import { addAreaAction, countAreaAction, moveAreaAction, removeAreaAction, saveAreaOrderAction } from "@/actions/areas";
 import { AreaDot, areaColor } from "@/components/area";
 import { Button, IconButton } from "@/components/button";
 import { inputClass, Select } from "@/components/form";
 import { useDashboard } from "@/features/dashboard/context";
 import { plural } from "@/lib/speech-text";
 import { cn } from "@/lib/utils";
-import { AREA_COLOR_LABELS, AREA_COLORS, type AreaColor, areaNameSchema, freeColor } from "@/services/tasks/areas";
+import { AREA_COLOR_LABELS, AREA_COLORS, type AreaColor, areaNameSchema, areaRank, freeColor } from "@/services/tasks/areas";
 import type { TaskOptions } from "@/services/tasks/proposal";
 
 type AreaOption = TaskOptions["areas"][number];
@@ -173,6 +173,33 @@ function Removal({ area, others, onDone, onCancel }: { area: AreaOption; others:
   );
 }
 
+/** A ordem de importância. Aparece na hora e é gravada ao fundo. */
+function useAreaOrder() {
+  const { data } = useDashboard();
+  const [areas, reorder] = useOptimistic(data.taskOptions?.areas ?? [], (current, names: string[]) =>
+    [...current].sort((a, b) => areaRank(names, a.name) - areaRank(names, b.name)),
+  );
+  const [, startTransition] = useTransition();
+
+  const save = (names: string[]) =>
+    startTransition(async () => {
+      reorder(names);
+      try {
+        const result = await saveAreaOrderAction(names);
+        if (!result.ok) toast.error(result.error);
+      } catch {
+        toast.error("Não foi possível gravar a ordem.");
+      }
+    });
+  return { areas, save };
+}
+
+/** A lista com `name` na posição `to`. */
+function moved(names: string[], name: string, to: number) {
+  const rest = names.filter((n) => n !== name);
+  return [...rest.slice(0, to), name, ...rest.slice(to)];
+}
+
 interface Props {
   /** Nome já preenchido para a área nova. */
   initialName?: string;
@@ -181,11 +208,21 @@ interface Props {
   onClose: () => void;
 }
 
-/** Criar e apagar as áreas da base, direto no Notion. */
+/** Criar e apagar as áreas da base, direto no Notion, e dizer quais importam mais. */
 export function AreaManager({ initialName = "", onCreated, onRemoved, onClose }: Props) {
   const { data } = useDashboard();
   const [removing, setRemoving] = useState<string | null>(null);
-  const areas = data.taskOptions?.areas ?? [];
+  const { areas, save } = useAreaOrder();
+  const [drag, setDrag] = useState<{ name: string; names: string[] } | null>(null);
+  const [said, setSaid] = useState("");
+  const shown = drag ? [...areas].sort((a, b) => areaRank(drag.names, a.name) - areaRank(drag.names, b.name)) : areas;
+
+  const move = (name: string, to: number, button: HTMLElement) => {
+    save(moved(areas.map((a) => a.name), name, to));
+    setSaid(`${name}: posição ${to + 1} de ${areas.length}`);
+    // Mudar de lugar na lista tira o foco do botão.
+    requestAnimationFrame(() => button.focus());
+  };
 
   return (
     <section aria-label="Áreas" className="appear max-w-2xl">
@@ -196,18 +233,62 @@ export function AreaManager({ initialName = "", onCreated, onRemoved, onClose }:
         </IconButton>
       </div>
       <NewArea areas={areas} initial={initialName} onCreated={onCreated} />
-      <ul className="mt-4 divide-y">
-        {areas.map((a) => {
+      {areas.length > 1 && (
+        <p className="mt-5 max-w-prose text-sm text-ink-3">
+          As que mais importam, em cima. A ordem desempata o que fazer agora e a semana; prazo e prioridade continuam na frente.
+        </p>
+      )}
+      <p role="status" className="sr-only">
+        {said}
+      </p>
+      <ul className="mt-3 divide-y">
+        {shown.map((a, i) => {
           const open = data.tasks.open.filter((t) => t.area === a.name).length;
           return (
-            <li key={a.name}>
-              <div className="flex items-center gap-3 py-1.5">
+            <li
+              key={a.name}
+              onDragOver={(e) => {
+                if (!drag) return;
+                e.preventDefault();
+                if (drag.name !== a.name && drag.names[i] === a.name) setDrag({ ...drag, names: moved(drag.names, drag.name, i) });
+              }}
+              onDrop={(e) => {
+                if (!drag) return;
+                e.preventDefault();
+                save(drag.names);
+                setDrag(null);
+              }}
+              className={cn(drag?.name === a.name && "opacity-40")}
+            >
+              <div
+                draggable={areas.length > 1 && removing === null}
+                onDragStart={(e) => {
+                  e.dataTransfer.effectAllowed = "move";
+                  e.dataTransfer.setData("text/plain", a.name);
+                  setDrag({ name: a.name, names: areas.map((x) => x.name) });
+                }}
+                onDragEnd={() => setDrag(null)}
+                className="flex items-center gap-3 py-1.5"
+              >
+                {areas.length > 1 && <GripVerticalIcon aria-hidden className="size-4 shrink-0 cursor-grab text-ink-3 max-sm:hidden" />}
                 <AreaDot color={a.color} />
                 <span className="min-w-0 truncate text-[15px] text-ink">{a.name}</span>
-                <span className="text-sm text-ink-3">{open > 0 ? `${open} em aberto` : ""}</span>
-                <IconButton label={`Apagar a área ${a.name}`} onClick={() => setRemoving(a.name)} disabled={removing === a.name} className="ml-auto hover:text-late">
-                  <Trash2Icon />
-                </IconButton>
+                <span className="shrink-0 text-sm text-ink-3">{open > 0 ? `${open} em aberto` : ""}</span>
+                <span className="ml-auto flex shrink-0">
+                  {areas.length > 1 && (
+                    <>
+                      <IconButton label={`Subir ${a.name}`} onClick={(e) => move(a.name, i - 1, e.currentTarget)} disabled={i === 0}>
+                        <ArrowUpIcon />
+                      </IconButton>
+                      <IconButton label={`Descer ${a.name}`} onClick={(e) => move(a.name, i + 1, e.currentTarget)} disabled={i === areas.length - 1}>
+                        <ArrowDownIcon />
+                      </IconButton>
+                    </>
+                  )}
+                  <IconButton label={`Apagar a área ${a.name}`} onClick={() => setRemoving(a.name)} disabled={removing === a.name} className="hover:text-late">
+                    <Trash2Icon />
+                  </IconButton>
+                </span>
               </div>
               {removing === a.name && (
                 <Removal

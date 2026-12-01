@@ -98,12 +98,12 @@ function target(text: string) {
   return rest || null;
 }
 
-/** "cria uma área Saúde", "apaga a área Saúde": leva para a tela das áreas, com o nome já escrito. */
+/** "cria uma área Saúde", "apaga a área Saúde", "ordena as áreas": leva para a tela das áreas, com o nome já escrito. */
 function areaCommand(text: string): Command | null {
   const match = text
     .trim()
     .replace(/[.!?]+$/, "")
-    .match(/^(?:jarvis[\s,]+)?(cri[ae]r?|adicion[ae]r?|nova|apag(?:a|ar|ue)|exclu[ií]r?|remov(?:e|er|a)|edit(?:a|ar|e)|gerenci(?:a|ar|e))\s+(?:uma\s+|a\s+|as\s+|minhas\s+)?(?:nova\s+)?([áa]reas?|frentes?)(?:\s+(?:chamada|de nome)?\s*(.*))?$/i);
+    .match(/^(?:jarvis[\s,]+)?(cri[ae]r?|adicion[ae]r?|nova|apag(?:a|ar|ue)|exclu[ií]r?|remov(?:e|er|a)|edit(?:a|ar|e)|gerenci(?:a|ar|e)|(?:re)?orden(?:a|ar|e)|prioriz(?:a|ar|e)|mud(?:a|ar|e)(?=\s+a (?:ordem|prioridade) d))\s+(?:a ordem d|a prioridade d)?(?:uma\s+|a\s+|as\s+|minhas\s+)?(?:nova\s+)?([áa]reas?|frentes?)(?:\s+(?:chamada|de nome)?\s*(.*))?$/i);
   if (!match) return null;
   const name = /^(cri|adicion|nova)/i.test(match[1]) ? (match[3] ?? "").trim() : "";
   const query = name ? `&nova=${encodeURIComponent(name.charAt(0).toUpperCase() + name.slice(1))}` : "";

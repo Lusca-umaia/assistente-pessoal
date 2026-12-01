@@ -99,7 +99,7 @@ function CreateRow({ item, state, alone }: { item: CreateItem; state: ProposalSt
         />
       ) : (
         <button type="button" onClick={() => setEditingAreas(true)} disabled={saving} className="text-sm text-ink-3 underline underline-offset-4 hover:text-ink">
-          Criar ou apagar áreas
+          Editar áreas
         </button>
       )}
       {(problem || item.note) && <p className={cn("text-sm", problem ? "text-late" : "text-due")}>{problem ?? item.note}</p>}

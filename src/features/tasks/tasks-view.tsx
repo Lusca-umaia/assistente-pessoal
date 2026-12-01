@@ -9,6 +9,7 @@ import { Empty, PageTitle, Section } from "@/components/section";
 import { useDashboard } from "@/features/dashboard/context";
 import { cn } from "@/lib/utils";
 import type { PersonalTask } from "@/services/dashboard/types";
+import { areaRank } from "@/services/tasks/areas";
 import { AreaManager } from "./area-manager";
 import { ProposalProvider } from "./proposal-context";
 import { ProposalPanel } from "./proposal-panel";
@@ -56,7 +57,8 @@ function Areas({ editing, newName }: { editing: boolean; newName: string }) {
   const [managing, setManaging] = useState(editing);
   const groups = new Map<string, PersonalTask[]>();
   for (const t of data.tasks.open) groups.set(t.area ?? "Sem área", [...(groups.get(t.area ?? "Sem área") ?? []), t]);
-  const sorted = [...groups.entries()].sort(([, a], [, b]) => b.length - a.length);
+  const rank = (name: string) => areaRank(data.areaOrder, name);
+  const sorted = [...groups.entries()].sort(([x, a], [y, b]) => rank(x) - rank(y) || b.length - a.length);
 
   return (
     <>
@@ -67,7 +69,7 @@ function Areas({ editing, newName }: { editing: boolean; newName: string }) {
           </div>
         ) : (
           <Button onClick={() => setManaging(true)} className="mb-8">
-            Criar ou apagar áreas
+            Editar áreas
           </Button>
         ))}
       <div className="gap-x-12 lg:columns-2">
