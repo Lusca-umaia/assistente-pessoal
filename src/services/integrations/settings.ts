@@ -36,6 +36,8 @@ const aiConfig = z
     geminiModel: z.string().min(1),
     allowPrivate: z.boolean(),
     fallback: z.boolean(),
+    planner: z.enum(["gemini", "local"]),
+    planLimit: z.number().int().min(1).max(100),
   })
   .partial();
 
@@ -47,6 +49,10 @@ export interface AiSettings {
   allowPrivate: boolean;
   /** Se o Gemini falhar, o modelo deste computador assume. */
   fallback: boolean;
+  /** Quem interpreta pedidos livres sobre tarefas. */
+  planner: "gemini" | "local";
+  /** Pedidos desses ao Gemini por dia; depois, o modelo deste computador. */
+  planLimit: number;
 }
 const voiceConfig = z.object({ voice: z.string().min(1) }).partial();
 
@@ -80,6 +86,8 @@ export async function getSettings(userId: number): Promise<IntegrationSettings> 
       geminiModel: (ai.success && ai.data.geminiModel) || null,
       allowPrivate: (ai.success && ai.data.allowPrivate) || false,
       fallback: !ai.success || (ai.data.fallback ?? true),
+      planner: (ai.success && ai.data.planner) || "gemini",
+      planLimit: (ai.success && ai.data.planLimit) || 10,
     },
   };
 }

@@ -31,6 +31,8 @@ export interface ModelProfile {
   needsExamples: boolean;
   /** Corrige por regra as escolhas de fonte que um modelo pequeno erra. */
   needsRouteFixes: boolean;
+  /** Quantas mudanças em tarefas pode propor de uma vez. */
+  planActions: number;
   /** Transcrições maiores que isso são analisadas por partes. */
   chunkChars: number;
 }
@@ -43,6 +45,7 @@ export const COMPACT: ModelProfile = {
   weaves: false,
   needsExamples: true,
   needsRouteFixes: true,
+  planActions: 3,
   chunkChars: env.ai.maxChunkChars,
 };
 
@@ -54,5 +57,6 @@ export const LARGE: ModelProfile = {
   weaves: true,
   needsExamples: false,
   needsRouteFixes: false,
+  planActions: 8,
   chunkChars: 400_000,
 };

@@ -9,11 +9,12 @@
  * - narrar: falar fatos sem mudar nada
  * - criar: texto com alguma liberdade
  * - roteirizar: várias falas ligadas, em JSON
+ * - planejar: propor mudanças em tarefas, em JSON
  * - responder: resposta baseada em um contexto
  * - conversar: papo livre
  * - analisar: texto longo, com raciocínio
  */
-export type Kind = "classificar" | "extrair" | "narrar" | "criar" | "roteirizar" | "responder" | "conversar" | "analisar";
+export type Kind = "classificar" | "extrair" | "narrar" | "criar" | "roteirizar" | "planejar" | "responder" | "conversar" | "analisar";
 
 // --- Modelo local ---------------------------------------------------------------------
 
@@ -32,6 +33,7 @@ export const LOCAL_TUNING: Record<Kind, LocalTuning> = {
   narrar: { temperature: 0.3, repeatPenalty: 1.05, maxTokens: 260 },
   criar: { temperature: 0.7, repeatPenalty: 1.05, maxTokens: 260 },
   roteirizar: { temperature: 0.5, repeatPenalty: 1, maxTokens: 1500 },
+  planejar: { temperature: 0, repeatPenalty: 1, maxTokens: 700 },
   responder: { temperature: 0.3, repeatPenalty: 1.05, maxTokens: 320 },
   conversar: { temperature: 0.7, repeatPenalty: 1.05, maxTokens: 320 },
   analisar: { temperature: 0.2, repeatPenalty: 1, maxTokens: 2500 },
@@ -57,6 +59,7 @@ export const GEMINI_TUNING: Record<Kind, GeminiTuning> = {
   narrar: { thinking: "baixo", maxOutput: 8192, timeoutMs: 20_000 },
   criar: { thinking: "medio", maxOutput: 16_384, timeoutMs: 30_000 },
   roteirizar: { thinking: "baixo", maxOutput: 16_384, timeoutMs: 35_000 },
+  planejar: { thinking: "baixo", maxOutput: 8192, timeoutMs: 30_000 },
   responder: { thinking: "baixo", maxOutput: 8192, timeoutMs: 30_000 },
   conversar: { thinking: "baixo", maxOutput: 8192, timeoutMs: 30_000 },
   analisar: { thinking: "padrao", maxOutput: 32_768, timeoutMs: 150_000 },

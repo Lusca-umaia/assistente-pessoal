@@ -1,4 +1,5 @@
 import type { PersonalTask } from "@/app/(dashboard)/types";
+import type { ArrangeScope } from "@/services/tasks/arrange";
 
 /**
  * Comandos falados ou escritos para o Jarvis. São reconhecidos por regra, não
@@ -23,6 +24,9 @@ export type Command =
   | { type: "resume" }
   | { type: "quiet" }
   | { type: "closing" }
+  /** Sugerir dias no calendário. */
+  | { type: "arrange"; scope: ArrangeScope; area: string | null }
+  | { type: "place"; target: string | null }
   /** Só vale com o fechamento do dia aberto. */
   | { type: "confirm" }
   | { type: "help" };
@@ -106,6 +110,15 @@ export function parseCommand(text: string, today: string): Command | null {
   // --- Fechamento do dia (antes de "finaliza", que conclui tarefa) ---
   if (/^(fecha|fechar|feche|encerra|encerrar|encerre|finaliza|finalizar|finalize|termina|terminar|termine|vamos (fechar|encerrar)|faz|fazer|faca|abre|mostra)( o)? ((fechamento|resumo) do )?dia$|^fechamento do dia$/.test(said)) return { type: "closing" };
   if (/^(confirma|confirmar|confirme|confirmo|confirmado|pode (fechar|confirmar|mudar)|sim|sim pode|isso|pode|esta bom( assim)?|ta bom( assim)?|perfeito)$/.test(said)) return { type: "confirm" };
+
+  // --- Calendário (antes de "remarca X", que muda uma tarefa só) ---
+  if (/^(remarca|remarcar|remarque|reagenda|reagendar|reorganiza|reorganizar|distribui|distribuir|encaixa|encaixar)( todas)?( as)?( tarefas?)? (atrasadas|que ficaram para tras)( .*)?$/.test(said)) return { type: "arrange", scope: "overdue", area: null };
+  if (/^(organiza|organizar|organize|reorganiza|reorganizar|reorganize|planeja|planejar|planeje|arruma|arrumar)( a| o| minha| meu)*( semana| calendario| tarefas| agenda de tarefas)$/.test(said)) return { type: "arrange", scope: "week", area: null };
+  if (/^(encaixa|encaixar|encaixe|distribui|distribuir|distribua|marca|marcar)( todas)?( as)? tarefas sem (data|dia)( .*)?$/.test(said)) return { type: "arrange", scope: "undated", area: null };
+  const byArea = said.match(/^(?:organiza|organizar|distribui|distribuir|encaixa|encaixar|planeja|planejar)\s+(?:as |os )?(?:tarefas|trabalhos|coisas|entregas)\s+(?:d[aeo]|em|n[ao])\s+(.+?)(?:\s+(?:que estao )?sem (?:dia|data))?(?:\s+(?:nos proximos dias|na semana|nesta semana|no calendario))?$/);
+  if (byArea) return { type: "arrange", scope: "undated", area: byArea[1] };
+  const place = said.match(/^(?:encaixa|encaixar|encaixe)\s+(.*?)(?:\s+(?:no calendario|na semana|na agenda|em algum dia))?$/);
+  if (place) return { type: "place", target: target(place[1]) };
 
   // --- Tarefa em foco ---
   if (/^(troca|trocar|troque)( (de|a|essa|esta))*( (tarefa|foco))?$|^(outra|proxima)( tarefa)?$/.test(said)) return { type: "swap" };

@@ -1,12 +1,16 @@
 import { z } from "zod";
 import type { DashboardData } from "@/app/(dashboard)/types";
 import type { User } from "@/generated/prisma/client";
+import { withTimeout } from "@/lib/memo";
 import { generateJson, streamText } from "@/services/ai/llm";
 import { getModel, type Model } from "@/services/ai/model";
 import { startChat } from "@/services/ai/priority";
 import type { ChatMessage } from "@/services/ai/types";
 import { getEmailText, searchEmails } from "@/services/google/gmail";
 import { isEnabled } from "@/services/integrations/settings";
+import { getUpcoming } from "@/services/sync/upcoming";
+import { plannerModel, planTasks } from "@/services/tasks/planner";
+import type { Proposal } from "@/services/tasks/proposal";
 import { TOPIC_LABELS } from "@/services/news/topics";
 import { asksForDigest, digestLines, getDigest } from "./emails";
 import { factsFor } from "./facts";
@@ -34,6 +38,8 @@ export type ChatEvent =
   | { type: "delta"; text: string }
   /** A resposta traz conteúdo de e-mail. */
   | { type: "private" }
+  /** Mudanças em tarefas para a pessoa conferir e confirmar. */
+  | { type: "proposal"; proposal: Proposal }
   | { type: "error"; text: string };
 
 /** O que este modelo pode ler da conversa. */
@@ -46,7 +52,7 @@ const visibleTo = (model: Model, history: ChatTurn[]): ChatTurn[] =>
 
 const routeSchema = z.object({
   fonte: z
-    .enum(["dia", "noticia_da_tela", "buscar_noticias", "email", "enciclopedia", "conversa"])
+    .enum(["dia", "tarefas", "noticia_da_tela", "buscar_noticias", "email", "enciclopedia", "conversa"])
     .describe("De onde vem a resposta"),
   consulta: z.string().describe("Termos de busca curtos, em português, sem aspas. Vazio se não precisar buscar"),
   noticia: z.number().int().describe("Número da notícia da tela, ou 0"),
@@ -54,13 +60,22 @@ const routeSchema = z.object({
 
 type Route = z.infer<typeof routeSchema>;
 
+/** "Quero marcar…", "distribui…", "apaga…": é com o planejador, que também sabe dizer o que não faz. */
+const ASKS_CHANGE =
+  /^(?:jarvis,?\s+)?(?:(?:eu )?(?:quero|preciso|gostaria de|pode|poderia|vamos|me ajuda a|por favor,?)\s+)?(?:que você\s+)?(?:cri[ae]r?|adicion\w+|agend[ae]r?|remarc\w+|remarqu\w+|reagend\w+|distribu\w+|encaix\w+|planej[ae]r?|marc[ae]r|marque|organiz[ae]r?|apag[ae]r?|exclu[ia]r?|delet[ae]r?)(?=\s)(?=.*(?:tarefa|trabalho|prazo|estud|entreg|semana|segunda|ter[çc]a|quarta|quinta|sexta|s[áa]bado|domingo|amanh[ãa]|dia \d+|calend[áa]rio))/;
+
 /** Corrige as escolhas que um modelo pequeno costuma errar. */
 function adjust(r: Route, question: string, hasStory: boolean): Route {
   const q = question.toLowerCase();
+  // Pedido de mudança com todas as letras.
+  if (ASKS_CHANGE.test(q)) return { ...r, fonte: "tarefas" };
   // "Quem é você?" é com o Jarvis, não com a Wikipédia.
   if (/\b(quem (é|e) (você|voce|o jarvis)|o que (você|voce) (é|faz)|como (você|voce) (está|esta|vai|se chama)|(qual|como) (é )?(o )?seu nome)/.test(q)) {
     return { ...r, fonte: "conversa" };
   }
+  // Só mexe em tarefa quando há um pedido claro; perguntar sobre elas é "dia".
+  const asksChange = /\b(cri[ae]r?|adicion\w+|anot\w+|agend[ae]r?|remarc\w+|reagend\w+|adi[ae]r?|organiz\w+|reorganiz\w+|encaix\w+|planej\w+|distribu\w+|mov[ae]r?|pass[ae]r?|jog[ae]r?|marqu?[ae]r?|coloc\w+)\b/.test(q);
+  if (r.fonte === "tarefas" && !asksChange) return { ...r, fonte: "dia" };
   if (r.fonte === "email" && !/e-?mail|gmail|mensage|caixa de entrada|remetente/.test(q)) {
     return { ...r, fonte: "buscar_noticias", consulta: r.consulta || question };
   }
@@ -86,7 +101,8 @@ async function route(model: Model, data: DashboardData, turns: ChatTurn[]): Prom
       content: `Você classifica perguntas. Responda somente com um JSON com os campos "fonte", "consulta" e "noticia".
 
 Valores de "fonte":
-- dia: tarefas, agenda, semana, clima, cotações e o que fazer hoje
+- dia: perguntas sobre tarefas, agenda, semana, clima, cotações e o que fazer hoje
+- tarefas: pedidos para criar, remarcar, distribuir ou planejar tarefas
 - noticia_da_tela: fala de uma das notícias numeradas abaixo (informe o número em "noticia")
 - buscar_noticias: esportes, lançamentos, preços, eleições, resultados e fatos recentes
 - email: procurar ou ler um e-mail
@@ -95,6 +111,8 @@ Valores de "fonte":
 
 Exemplos:
 o que eu tenho hoje? -> {"fonte":"dia","consulta":"","noticia":0}
+distribui os trabalhos da faculdade nos próximos dias -> {"fonte":"tarefas","consulta":"","noticia":0}
+preciso entregar o artigo dia 15, me ajuda a planejar -> {"fonte":"tarefas","consulta":"","noticia":0}
 vai chover na quarta? -> {"fonte":"dia","consulta":"","noticia":0}
 fala mais da segunda notícia -> {"fonte":"noticia_da_tela","consulta":"","noticia":2}
 quem ganhou o jogo do Flamengo? -> {"fonte":"buscar_noticias","consulta":"Flamengo resultado jogo","noticia":0}
@@ -127,6 +145,11 @@ function dayContext(data: DashboardData, model: Model) {
     .join("; ");
   return [
     ...steps.map((s) => `[${s}] ${factsFor(s, data).join(" ")}`),
+    ...data.week.slice(1).flatMap((d, i) => {
+      const open = [...new Map([...d.tasks, ...d.deadlines].filter((t) => t.statusGroup !== "done").map((t) => [t.key, t])).values()];
+      const list = open.map((t) => `${t.title}${t.dueDate === d.date ? " (prazo)" : ""}`).join("; ");
+      return list ? [`[tarefas de ${i === 0 ? "amanhã, " : ""}${d.weekdayLong}] ${list}`] : [];
+    }),
     forecast && `[previsão do tempo] ${forecast}`,
     backlog && `[tarefas sem data] ${backlog}`,
     data.note && `[observações escritas pela pessoa] ${data.note}`,
@@ -194,6 +217,7 @@ async function gather(user: User, model: Model, data: DashboardData, r: Route, q
         context: `${dayContext(data, model)}\n[notícias] ${data.news.map((n) => `${TOPIC_LABELS[n.topic]}: ${n.title}`).join("; ")}`,
         sources: [],
       };
+    case "tarefas": // respondido pelo planejador
     case "conversa":
       return { context: "", sources: [] };
   }
@@ -201,6 +225,7 @@ async function gather(user: User, model: Model, data: DashboardData, r: Route, q
 
 const STATUS: Record<Route["fonte"], string> = {
   dia: "Consultando o seu dia",
+  tarefas: "Montando a proposta",
   noticia_da_tela: "Lendo a matéria",
   buscar_noticias: "Procurando nas notícias",
   email: "Lendo os seus e-mails",
@@ -254,6 +279,28 @@ async function* think(
     if (signal.aborted) return;
 
     yield { type: "status", text: STATUS[r.fonte] };
+    if (r.fonte === "tarefas") {
+      const withEmails = /e-?mails?\b|caixa de entrada/i.test(question) && data.email.connected;
+      const planner = await plannerModel(user.id, withEmails);
+      if (planner.provider === "local" && chatModel.provider !== "local") end = startChat();
+      const [events, digest] = await Promise.all([
+        withTimeout(getUpcoming(user), 4000, null),
+        withEmails ? getDigest(user, data.email.items, data.timeZone) : null,
+      ]);
+      if (withEmails) yield { type: "private" };
+      const { proposal, reply } = await planTasks(planner, {
+        user,
+        data,
+        turns: visibleTo(planner, history),
+        events: events ?? [],
+        emails: digest && digest.useful.map((e) => `${e.from}: ${e.summary}`).join("\n"),
+        signal,
+      });
+      if (signal.aborted) return;
+      if (proposal) yield { type: "proposal", proposal };
+      yield { type: "delta", text: reply };
+      return;
+    }
     const model = r.fonte === "email" ? await getModel(user.id, "emails") : chatModel;
     if (model !== chatModel && model.provider === "local" && chatModel.provider !== "local") end = startChat();
 
