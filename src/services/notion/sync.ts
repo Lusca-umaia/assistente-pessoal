@@ -6,7 +6,7 @@ import { fetchNotionTasks, type NotionTaskData } from "./tasks";
 /** Evita duas sincronizações simultâneas do mesmo usuário. */
 const running = new Map<number, Promise<NotionSyncResult>>();
 
-export interface NotionSyncResult {
+interface NotionSyncResult {
   ok: boolean;
   skipped?: boolean;
   count?: number;

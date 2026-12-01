@@ -12,6 +12,7 @@ import { explainGoogleError, getGoogleClient, type GoogleService, hasScope } fro
 import { getInbox, inboxKey } from "@/services/google/gmail";
 import { getNews } from "@/services/news/news";
 import { getNotionConfig } from "@/services/notion/client";
+import { agendaKey } from "@/services/sync/agenda";
 import { voiceName } from "@/services/voice/catalog";
 import { resolveVoice } from "@/services/voice/piper";
 import { getQuotes } from "@/services/world/markets";
@@ -24,7 +25,7 @@ import { type AiSettings, getSettings, type IntegrationKey, type IntegrationSett
  * - error: ligada, mas com problema
  * - missing: precisa ser instalada neste computador
  */
-export type IntegrationState = "connected" | "disconnected" | "error" | "missing";
+type IntegrationState = "connected" | "disconnected" | "error" | "missing";
 
 export interface IntegrationView {
   key: IntegrationKey;
@@ -50,7 +51,7 @@ const checkKey = (userId: number, service: GoogleService) => `check:${service}:$
 export function forgetChecks(userId: number) {
   for (const service of ["agenda", "drive", "gmail"] as const) forget(checkKey(userId, service));
   forget(inboxKey(userId));
-  forget(`agenda:${userId}`);
+  forget(agendaKey(userId));
   forget(geminiCheckKey(userId));
 }
 
@@ -66,11 +67,11 @@ async function callGoogle(userId: number, service: GoogleService): Promise<Check
     if (service === "agenda") {
       await google.calendar({ version: "v3", auth }).calendars.get({ calendarId: "primary" });
       const events = await prisma.meeting.count({ where: { userId, date: today() } });
-      return connected(events === 1 ? "1 compromisso hoje" : `${events} compromissos hoje`);
+      return connected(events === 0 ? "Nenhum compromisso hoje" : events === 1 ? "1 compromisso hoje" : `${events} compromissos hoje`);
     }
     await google.drive({ version: "v3", auth }).about.get({ fields: "user(emailAddress)" });
     const transcripts = await prisma.transcript.count({ where: { meeting: { userId } } });
-    return connected(transcripts === 1 ? "1 transcrição lida" : `${transcripts} transcrições lidas`);
+    return connected(transcripts === 0 ? "Nenhuma transcrição encontrada ainda" : transcripts === 1 ? "1 transcrição lida" : `${transcripts} transcrições lidas`);
   } catch (error) {
     return failed(explainGoogleError(error, service));
   }

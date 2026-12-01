@@ -8,7 +8,7 @@ import { generateJson } from "@/services/ai/llm";
 import { getModel, type Model } from "@/services/ai/model";
 import { describeUser } from "@/services/ai/prompts";
 import { type EmailSummary, getEmailText } from "@/services/google/gmail";
-import { toUserProfile } from "@/services/sync/sync";
+import { toUserProfile } from "@/services/ai/user-profile";
 import { spokenTitle } from "./story";
 
 /**

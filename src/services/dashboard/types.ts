@@ -1,5 +1,4 @@
 import type { MeetingView } from "@/lib/meetings";
-import type { DailySuggestion } from "@/services/ai/types";
 import type { EmailSummary } from "@/services/google/gmail";
 import type { Treatment } from "@/services/integrations/settings";
 import type { NewsTopic } from "@/services/news/topics";
@@ -45,14 +44,7 @@ export interface WeekDay {
   weather: WeatherDay | null;
 }
 
-export interface AreaSummary {
-  name: string;
-  color: string | null;
-  open: number;
-  today: number;
-}
-
-/** Notícia como aparece na central. */
+/** Notícia como aparece na tela. */
 export interface NewsCard {
   id: string;
   topic: NewsTopic;
@@ -65,7 +57,7 @@ export interface NewsCard {
   excerpt: string;
 }
 
-/** Tudo o que a central (página inicial) exibe, montado no servidor. */
+/** Tudo o que Hoje e Tarefas exibem, montado no servidor. */
 export interface DashboardData {
   firstName: string;
   timeZone: string;
@@ -75,13 +67,14 @@ export interface DashboardData {
   agenda: MeetingView[];
   agendaTimes: { id: number; startAt: string; endAt: string }[];
   conflictIds: number[];
-  suggestion: { content: DailySuggestion; model: string; createdAt: string } | null;
   tasks: {
+    /** Todas as que estão em aberto. */
+    open: PersonalTask[];
     today: PersonalTask[];
     overdue: PersonalTask[];
     doing: PersonalTask[];
+    /** Sem dia marcado. */
     backlog: PersonalTask[];
-    backlogCount: number;
     /** Recorrentes sem dia marcado: hábitos e manutenções, fora da fila comum. */
     recurring: PersonalTask[];
     /** Concluídas hoje, qualquer que fosse a data delas. */
@@ -90,12 +83,11 @@ export interface DashboardData {
   week: WeekDay[];
   /** Opções da base, para criar tarefas. Null sem o Notion. */
   taskOptions: TaskOptions | null;
-  areas: AreaSummary[];
   weather: Weather | null;
   quotes: Quote[] | null;
   email: { connected: boolean; unread: number; items: EmailSummary[]; error: string | null };
   news: NewsCard[];
-  /** `disabled`: desligado pelo botão na tela Integrações (e não só por conectar). */
+  /** `disabled`: desligado pelo botão em Ajustes (e não só por conectar). */
   notion: { configured: boolean; disabled: boolean; syncedAt: string | null; error: string | null; count: number };
   ai: { enabled: boolean; treatment: Treatment };
   /** Como o Jarvis chama a pessoa em voz alta. */

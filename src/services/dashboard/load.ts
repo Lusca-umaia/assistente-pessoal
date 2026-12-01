@@ -1,4 +1,4 @@
-import type { AreaSummary, DashboardData, NewsCard, PersonalTask, WeekDay } from "./types";
+import type { DashboardData, NewsCard, PersonalTask, WeekDay } from "./types";
 import type { NotionTask, Task, User } from "@/generated/prisma/client";
 import { findConflicts } from "@/lib/agenda";
 import { day, formatDayLong, toDateKey, today as getToday } from "@/lib/date";
@@ -6,7 +6,6 @@ import { env } from "@/lib/env";
 import { memo, withTimeout } from "@/lib/memo";
 import { meetingInclude, toMeetingView } from "@/lib/meetings";
 import { prisma } from "@/lib/prisma";
-import type { DailySuggestion } from "@/services/ai/types";
 import { getInbox, isGmailConnected } from "@/services/google/gmail";
 import { getSettings } from "@/services/integrations/settings";
 import { addressOf } from "@/services/jarvis/persona";
@@ -14,7 +13,8 @@ import { getNews } from "@/services/news/news";
 import { getNotionConfig } from "@/services/notion/client";
 import { getTaskOptions } from "@/services/notion/options";
 import { syncNotionTasks } from "@/services/notion/sync";
-import { refreshAgenda, releaseStuckRuns, toSyncRunView } from "@/services/sync/sync";
+import { agendaKey, refreshAgenda } from "@/services/sync/agenda";
+import { releaseStuckRuns, toSyncRunView } from "@/services/sync/sync";
 import { voiceName } from "@/services/voice/catalog";
 import { installedVoices, resolveVoice } from "@/services/voice/piper";
 import { getQuotes } from "@/services/world/markets";
@@ -77,8 +77,6 @@ const fromMeeting = (t: Task & { meeting: { title: string } | null }): PersonalT
   url: null,
 });
 
-export const agendaKey = (userId: number) => `agenda:${userId}`;
-
 const NO_INBOX = { inbox: null, error: null };
 
 async function loadEmails(userId: number): Promise<DashboardData["email"]> {
@@ -101,7 +99,7 @@ async function loadNews(): Promise<NewsCard[]> {
   }));
 }
 
-/** Monta tudo o que a central mostra. Usado pela página, pelo roteiro falado e pelo chat. */
+/** Monta os dados do dia. Usado pelas páginas, pelo roteiro falado e pelo chat. */
 export async function loadDashboard(user: User): Promise<DashboardData> {
   const today = getToday();
   const startOfToday = day(today).startOf("day").toDate();
@@ -118,7 +116,7 @@ export async function loadDashboard(user: User): Promise<DashboardData> {
     calendar && withTimeout(memo(agendaKey(user.id), AGENDA_TTL_MS, () => refreshAgenda(user.id)), WAIT_MS, null),
   ]);
 
-  const [storedAgenda, meetingTasks, doneMeetingTasks, notionTasks, closings, suggestion, note, latestRun, lastSuccess, freshUser, notionConfig, weather, quotes, email, news, taskOptions] =
+  const [storedAgenda, meetingTasks, doneMeetingTasks, notionTasks, closings, note, latestRun, lastSuccess, freshUser, notionConfig, weather, quotes, email, news, taskOptions] =
     await Promise.all([
       prisma.meeting.findMany({
         where: { userId: user.id, date: today },
@@ -137,7 +135,6 @@ export async function loadDashboard(user: User): Promise<DashboardData> {
       }),
       prisma.notionTask.findMany({ where: { userId: user.id } }),
       prisma.dailyClosing.findMany({ where: { userId: user.id, date: { gte: since, lte: today } }, orderBy: { date: "desc" } }),
-      prisma.dailySuggestion.findUnique({ where: { userId_date: { userId: user.id, date: today } } }),
       prisma.dailyNote.findUnique({ where: { userId_date: { userId: user.id, date: today } } }),
       prisma.syncRun.findFirst({ where: { userId: user.id }, orderBy: { id: "desc" } }),
       prisma.syncRun.findFirst({ where: { userId: user.id, status: "success" }, orderBy: { id: "desc" } }),
@@ -150,12 +147,11 @@ export async function loadDashboard(user: User): Promise<DashboardData> {
       withTimeout(getTaskOptions(user.id), WAIT_MS, null),
     ]);
 
-  // Agenda desligada: o histórico continua guardado, mas não aparece na central.
+  // Agenda desligada: o histórico continua guardado, mas não aparece em Hoje.
   const agenda = calendar ? storedAgenda : [];
 
-  // --- Tarefas ---------------------------------------------------------------
   const all = [...notionTasks.map(fromNotion), ...meetingTasks.map(fromMeeting), ...doneMeetingTasks.map(fromMeeting)];
-  const open = all.filter((t) => t.statusGroup !== "done");
+  const open = all.filter((t) => t.statusGroup !== "done").sort(byImportance);
 
   // Como na visão "Hoje": vale o que chegou pelo Quando ou pelo Prazo.
   const lateSince = (t: PersonalTask) => [t.date, t.dueDate].filter((d): d is string => d !== null && d < today).sort()[0];
@@ -169,7 +165,7 @@ export async function loadDashboard(user: User): Promise<DashboardData> {
   const doing = open.filter(
     (t) => t.statusGroup === "doing" && !todayKeys.has(t.key) && !overdueKeys.has(t.key) && (t.date !== null || !isRecurring(t)),
   );
-  const undated = open.filter((t) => !t.date && (t.statusGroup !== "doing" || isRecurring(t))).sort(byImportance);
+  const undated = open.filter((t) => !t.date && (t.statusGroup !== "doing" || isRecurring(t)));
   const backlog = undated.filter((t) => !isRecurring(t));
   const recurring = undated.filter(isRecurring);
 
@@ -195,15 +191,6 @@ export async function loadDashboard(user: User): Promise<DashboardData> {
   const closing = closings.find((c) => c.date === today) ?? null;
   const [endHour, endMinute] = user.workEnd.split(":").map(Number);
 
-  const areaMap = new Map<string, AreaSummary>();
-  for (const t of open) {
-    const name = t.area ?? "Sem área";
-    const entry = areaMap.get(name) ?? { name, color: t.areaColor, open: 0, today: 0 };
-    entry.open++;
-    if (todayKeys.has(t.key) || overdueKeys.has(t.key)) entry.today++;
-    areaMap.set(name, entry);
-  }
-
   return {
     firstName: user.displayName ?? user.name?.split(" ")[0] ?? "",
     timeZone: env.timeZone,
@@ -213,15 +200,9 @@ export async function loadDashboard(user: User): Promise<DashboardData> {
     agenda: agenda.map(toMeetingView),
     agendaTimes: agenda.map((m) => ({ id: m.id, startAt: m.startAt.toISOString(), endAt: m.endAt.toISOString() })),
     conflictIds: findConflicts(agenda).flatMap((c) => [c.a.id, c.b.id]),
-    suggestion: suggestion && {
-      content: suggestion.content as unknown as DailySuggestion,
-      model: suggestion.model,
-      createdAt: suggestion.createdAt.toISOString(),
-    },
-    tasks: { today: todayTasks, overdue, doing, backlog: backlog.slice(0, 8), backlogCount: backlog.length, recurring, doneToday },
+    tasks: { open, today: todayTasks, overdue, doing, backlog, recurring, doneToday },
     week,
     taskOptions,
-    areas: [...areaMap.values()].sort((a, b) => b.open - a.open),
     weather,
     quotes,
     email,

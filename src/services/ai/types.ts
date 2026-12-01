@@ -24,21 +24,6 @@ export const meetingAnalysisSchema = z.object({
 
 export type MeetingAnalysis = z.infer<typeof meetingAnalysisSchema>;
 
-/** Resposta esperada da IA para a sugestão do dia. */
-export const dailySuggestionSchema = z.object({
-  overview: text.min(1).describe("Visão geral do dia em 2 a 4 frases, falando com o usuário"),
-  highlights: list.describe("Principais compromissos do dia"),
-  followUps: list.describe("Assuntos que precisam de acompanhamento"),
-  pendingItems: list.describe("Pendências de reuniões anteriores"),
-  priorities: z
-    .array(z.object({ title: text.min(1), reason: text }))
-    .default([])
-    .describe("Prioridades sugeridas, em ordem, com o motivo"),
-  attentionPoints: list.describe("Conflitos de agenda ou pontos de atenção"),
-});
-
-export type DailySuggestion = z.infer<typeof dailySuggestionSchema>;
-
 export interface ChatMessage {
   role: "system" | "user" | "assistant";
   content: string;

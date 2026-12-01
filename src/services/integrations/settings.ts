@@ -1,8 +1,8 @@
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 
-/** Integrações ligadas e desligadas por botão na tela Integrações. */
-export const INTEGRATION_KEYS = [
+/** Integrações ligadas e desligadas por botão em Ajustes. */
+const INTEGRATION_KEYS = [
   "notion",
   "agenda",
   "drive",

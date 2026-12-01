@@ -8,7 +8,8 @@ import { requireUser } from "@/lib/session";
 import { setEnabled } from "@/services/integrations/settings";
 import { getNotionConfig, notionFetch } from "@/services/notion/client";
 import { syncNotionTasks } from "@/services/notion/sync";
-import { describeNotionDatabase, listNotionDatabases, setNotionTaskDate, setNotionTaskDone } from "@/services/notion/tasks";
+import { describeNotionDatabase, listNotionDatabases } from "@/services/notion/databases";
+import { setNotionTaskDate, setNotionTaskDone } from "@/services/notion/tasks";
 
 type Result<T> = { ok: true; data: T } | { ok: false; error: string };
 
@@ -42,7 +43,7 @@ export async function setNotionTaskDoneAction(taskId: number, done: boolean, pre
       prisma.notionTask.findFirst({ where: { id: taskId, userId: user.id } }),
       getNotionConfig(user.id),
     ]);
-    if (!config) return { ok: false, error: "O Notion está desconectado. Conecte em Integrações." };
+    if (!config) return { ok: false, error: "O Notion está desconectado. Conecte em Ajustes." };
     if (!task) return { ok: false, error: "Tarefa não encontrada." };
 
     const status = await setNotionTaskDone(config, task.notionPageId, done, previous);
@@ -63,7 +64,7 @@ export async function moveTaskAction(taskId: number, date: string | null): Promi
       prisma.notionTask.findFirst({ where: { id: taskId, userId: user.id } }),
       getNotionConfig(user.id),
     ]);
-    if (!config) return { ok: false, error: "O Notion está desconectado. Conecte em Integrações." };
+    if (!config) return { ok: false, error: "O Notion está desconectado. Conecte em Ajustes." };
     if (!task) return { ok: false, error: "Tarefa não encontrada." };
 
     await setNotionTaskDate(config, task.notionPageId, date);

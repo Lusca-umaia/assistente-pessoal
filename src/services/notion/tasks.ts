@@ -1,30 +1,7 @@
 import { toDateKey } from "@/lib/date";
-import { env } from "@/lib/env";
 import type { TaskFields, TaskOptions } from "@/services/tasks/proposal";
 import { type NotionConfig, notionFetch } from "./client";
-
-// --- Tipos (somente o que usamos da API) -------------------------------------
-
-interface Option {
-  id: string;
-  name: string;
-  color: string;
-}
-
-interface PropertySchema {
-  id: string;
-  name: string;
-  type: string;
-  status?: { options: Option[]; groups: { name: string; option_ids: string[] }[] };
-  select?: { options: Option[] };
-}
-
-interface DatabaseSchema {
-  id: string;
-  url: string;
-  title: { plain_text: string }[];
-  properties: Record<string, PropertySchema>;
-}
+import { type DatabaseSchema, detectMapping, fetchSchema, groupForName, type Option, type StatusGroup, type TaskMapping } from "./schema";
 
 interface PropertyValue {
   type: string;
@@ -51,8 +28,6 @@ interface QueryResult {
   next_cursor: string | null;
 }
 
-export type StatusGroup = "todo" | "doing" | "done";
-
 /** Tarefa do Notion já no formato da aplicação. */
 export interface NotionTaskData {
   notionPageId: string;
@@ -69,97 +44,6 @@ export interface NotionTaskData {
   url: string;
   notionEditedAt: Date;
 }
-
-/** Onde cada informação está na base, detectado pelo tipo e pelo nome. */
-export interface TaskMapping {
-  title: string;
-  status: { name: string; type: "status" | "select" | "checkbox" } | null;
-  /** Opção de status para cada grupo (usada ao marcar/desmarcar). */
-  statusOptions: Partial<Record<StatusGroup, string>>;
-  /** Grupo de cada opção de status. */
-  groupOf: Record<string, StatusGroup>;
-  scheduled: string | null;
-  due: string | null;
-  area: { name: string; type: "select" | "multi_select" } | null;
-  priority: string | null;
-  effort: string | null;
-  recurrence: string | null;
-}
-
-// --- Detecção das propriedades ----------------------------------------------
-
-const DONE = /complete|conclu|feito|done|finaliz|entregue/i;
-const DOING = /progress|andamento|fazendo|doing|iniciad/i;
-
-function pick(props: PropertySchema[], override: string | null, types: string[], name?: RegExp) {
-  if (override) return props.find((p) => p.name === override && types.includes(p.type)) ?? null;
-  const ofType = props.filter((p) => types.includes(p.type));
-  return (name && ofType.find((p) => name.test(p.name))) || null;
-}
-
-function groupForName(name: string): StatusGroup {
-  if (DONE.test(name)) return "done";
-  if (DOING.test(name)) return "doing";
-  return "todo";
-}
-
-export function detectMapping(schema: DatabaseSchema): TaskMapping {
-  const props = Object.values(schema.properties);
-  const o = env.notion.props;
-
-  const title = props.find((p) => p.type === "title")!;
-  const status =
-    pick(props, o.status, ["status", "select", "checkbox"], /status|situa|estado|feito|conclu|done/i) ??
-    props.find((p) => p.type === "status") ??
-    null;
-
-  const dates = props.filter((p) => p.type === "date");
-  const scheduled = pick(props, o.scheduled, ["date"], /quando|agend|fazer em|do date|scheduled|dia/i);
-  const due =
-    pick(props, o.due, ["date"], /prazo|due|deadline|entrega|vencimento|limite/i) ??
-    (dates.length === 1 && !scheduled ? dates[0] : null);
-
-  const area = pick(props, o.area, ["select", "multi_select"], /área|area|categoria|category|contexto|frente|tipo|projeto/i);
-  const priority = pick(props, o.priority, ["select", "status"], /prioridade|priority/i);
-  const effort = pick(props, o.effort, ["select"], /esforço|esforco|effort|energia/i);
-  const recurrence = pick(props, o.recurrence, ["select"], /recorr|repeti|frequ|recurr/i);
-
-  // Grupos do status: no tipo "status" vêm do próprio Notion; no "select", pelo nome.
-  const groupOf: Record<string, StatusGroup> = {};
-  const statusOptions: Partial<Record<StatusGroup, string>> = {};
-  if (status?.type === "status" && status.status) {
-    for (const group of status.status.groups) {
-      const g = groupForName(group.name);
-      for (const id of group.option_ids) {
-        const option = status.status.options.find((op) => op.id === id);
-        if (!option) continue;
-        groupOf[option.name] = g;
-        statusOptions[g] ??= option.name;
-      }
-    }
-  } else if (status?.type === "select" && status.select) {
-    for (const option of status.select.options) {
-      const g = groupForName(option.name);
-      groupOf[option.name] = g;
-      statusOptions[g] ??= option.name;
-    }
-  }
-
-  return {
-    title: o.title ?? title.name,
-    status: status ? { name: status.name, type: status.type as "status" | "select" | "checkbox" } : null,
-    statusOptions,
-    groupOf,
-    scheduled: scheduled?.name ?? null,
-    due: due?.name ?? null,
-    area: area ? { name: area.name, type: area.type as "select" | "multi_select" } : null,
-    priority: priority?.name ?? null,
-    effort: effort?.name ?? null,
-    recurrence: recurrence?.name ?? null,
-  };
-}
-
-// --- Leitura -----------------------------------------------------------------
 
 /** "2026-11-28" ou "2026-11-28T10:00:00-03:00" → "2026-11-28" no fuso configurado. */
 const dateKey = (value: string | undefined | null) =>
@@ -225,7 +109,7 @@ const MAX_PAGES = 10;
 
 /** Lê a base inteira (em aberto + concluídas recentes). */
 export async function fetchNotionTasks({ token, databaseId }: NotionConfig) {
-  const schema = await notionFetch<DatabaseSchema>(token, `/databases/${databaseId}`);
+  const schema = await fetchSchema({ token, databaseId });
   const mapping = detectMapping(schema);
   const filter = buildFilter(mapping);
 
@@ -249,11 +133,9 @@ export async function fetchNotionTasks({ token, databaseId }: NotionConfig) {
   return { tasks, mapping };
 }
 
-// --- Escrita -----------------------------------------------------------------
-
 /** Marca a tarefa como feita (ou reabre, de preferência com o status que tinha) direto no Notion. */
 export async function setNotionTaskDone({ token, databaseId }: NotionConfig, pageId: string, done: boolean, previous?: string) {
-  const schema = await notionFetch<DatabaseSchema>(token, `/databases/${databaseId}`);
+  const schema = await fetchSchema({ token, databaseId });
   const m = detectMapping(schema);
   if (!m.status) throw new Error("A base do Notion não tem uma propriedade de status ou checkbox.");
 
@@ -276,7 +158,7 @@ export async function setNotionTaskDone({ token, databaseId }: NotionConfig, pag
 
 /** Muda o dia em que a tarefa será feita ("Quando"). Null limpa a data. */
 export async function setNotionTaskDate({ token, databaseId }: NotionConfig, pageId: string, date: string | null) {
-  const schema = await notionFetch<DatabaseSchema>(token, `/databases/${databaseId}`);
+  const schema = await fetchSchema({ token, databaseId });
   const { scheduled } = detectMapping(schema);
   if (!scheduled) throw new Error('A base do Notion não tem uma data do tipo "Quando" para remarcar a tarefa.');
 
@@ -301,7 +183,7 @@ function optionsOf(schema: DatabaseSchema): TaskOptions {
 }
 
 export async function fetchTaskOptions({ token, databaseId }: NotionConfig): Promise<TaskOptions> {
-  return optionsOf(await notionFetch<DatabaseSchema>(token, `/databases/${databaseId}`));
+  return optionsOf(await fetchSchema({ token, databaseId }));
 }
 
 /**
@@ -309,7 +191,7 @@ export async function fetchTaskOptions({ token, databaseId }: NotionConfig): Pro
  * opção que não existe: o Notion criaria uma nova em silêncio.
  */
 export async function createNotionTask({ token, databaseId }: NotionConfig, fields: TaskFields): Promise<NotionTaskData> {
-  const schema = await notionFetch<DatabaseSchema>(token, `/databases/${databaseId}`);
+  const schema = await fetchSchema({ token, databaseId });
   const m = detectMapping(schema);
   const options = optionsOf(schema);
   const check = (label: string, value: string | null, allowed: string[]) => {
@@ -345,43 +227,3 @@ export async function createNotionTask({ token, databaseId }: NotionConfig, fiel
 export async function trashNotionTask({ token }: NotionConfig, pageId: string) {
   await notionFetch(token, `/pages/${pageId}`, { method: "PATCH", body: { archived: true } });
 }
-
-// --- Conexão pela interface ---------------------------------------------------
-
-const plain = (rich: { plain_text: string }[] | undefined) => (rich ?? []).map((t) => t.plain_text).join("").trim();
-
-/** Bases que a integração enxerga (as que foram compartilhadas com ela). */
-export async function listNotionDatabases(token: string) {
-  const result = await notionFetch<{ results: DatabaseSchema[] }>(token, "/search", {
-    method: "POST",
-    body: { filter: { property: "object", value: "database" }, page_size: 50 },
-  });
-  return result.results.map((db) => ({
-    id: db.id.replace(/-/g, ""),
-    title: plain(db.title) || "Sem título",
-    url: db.url,
-  }));
-}
-
-/** Título da base e onde cada informação foi encontrada. */
-export async function describeNotionDatabase(token: string, databaseId: string) {
-  const schema = await notionFetch<DatabaseSchema>(token, `/databases/${databaseId}`);
-  const m = detectMapping(schema);
-  return {
-    id: schema.id.replace(/-/g, ""),
-    title: plain(schema.title) || "Sem título",
-    url: schema.url,
-    mapping: {
-      titulo: m.title,
-      status: m.status?.name ?? null,
-      quando: m.scheduled,
-      prazo: m.due,
-      area: m.area?.name ?? null,
-      prioridade: m.priority,
-      esforco: m.effort,
-      recorrencia: m.recurrence,
-    },
-  };
-}
-
-export type NotionDatabaseInfo = Awaited<ReturnType<typeof describeNotionDatabase>>;

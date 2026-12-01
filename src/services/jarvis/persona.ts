@@ -2,7 +2,7 @@ import type { User } from "@/generated/prisma/client";
 import { describeUser } from "@/services/ai/prompts";
 import type { ModelProfile } from "@/services/ai/profile";
 import type { Treatment } from "@/services/integrations/settings";
-import { toUserProfile } from "@/services/sync/sync";
+import { toUserProfile } from "@/services/ai/user-profile";
 
 const firstNameOf = (user: User) => (user.displayName ?? user.name ?? "").trim().split(/\s+/)[0] ?? "";
 

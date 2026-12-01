@@ -1,12 +1,7 @@
 import { formatDayLong } from "@/lib/date";
 import { generateJson } from "./llm";
 import type { Model } from "./model";
-import {
-  dailySuggestionSchema,
-  meetingAnalysisSchema,
-  type MeetingAnalysis,
-  type UserProfile,
-} from "./types";
+import { meetingAnalysisSchema, type MeetingAnalysis, type UserProfile } from "./types";
 
 /** Descreve o usuário para a IA, a partir do pré-cadastro. */
 export function describeUser(p: UserProfile) {
@@ -27,8 +22,6 @@ const detailRule = (p: UserProfile) =>
   p.summaryDetail === "detalhado"
     ? "Faça um resumo detalhado, de 6 a 10 frases."
     : "Faça um resumo curto, de 2 a 4 frases.";
-
-// --- Análise de reunião ------------------------------------------------------
 
 function meetingSystem(p: UserProfile) {
   return `Você é o assistente pessoal da pessoa descrita abaixo e analisa transcrições de reuniões das quais ela participou.
@@ -94,51 +87,6 @@ export async function analyzeMeeting(model: Model, profile: UserProfile, meeting
     {
       role: "user",
       content: `${header}\n\nA transcrição foi analisada em ${parts.length} partes. Consolide as análises abaixo em uma só, sem repetições:\n\n${JSON.stringify(partials, null, 2)}`,
-    },
-  ], { kind: "analisar", background: true });
-}
-
-// --- Sugestão do dia ----------------------------------------------------------
-
-export interface DailyInput {
-  date: string;
-  weekday: string;
-  agenda: { time: string; title: string }[];
-  conflicts: string[];
-  previousMeetings: { title: string; summary: string; decisions: string[]; pendingItems: string[] }[];
-  openTasks: { description: string; dueDate: string | null; meeting: string | null }[];
-  notes: string | null;
-}
-
-export function suggestDay(model: Model, profile: UserProfile, input: DailyInput) {
-  return generateJson(model, dailySuggestionSchema, [
-    {
-      role: "system",
-      content: `Você é o assistente pessoal de produtividade da pessoa descrita abaixo.
-
-<usuario>
-${describeUser(profile)}
-</usuario>
-
-Monte uma sugestão de organização do dia, falando diretamente com o usuário (use "você").
-Considere o horário de trabalho dele, os projetos que acompanha e as observações que ele escreveu.
-Responda em português do Brasil, somente com o JSON pedido. Use apenas os dados fornecidos.`,
-    },
-    {
-      role: "user",
-      content: `Hoje é ${input.weekday} (${input.date}).
-
-${JSON.stringify(
-  {
-    agenda: input.agenda,
-    conflitosDeAgenda: input.conflicts,
-    reunioesAnteriores: input.previousMeetings,
-    minhasTarefasEmAberto: input.openTasks,
-    minhasObservacoes: input.notes,
-  },
-  null,
-  2,
-)}`,
     },
   ], { kind: "analisar", background: true });
 }

@@ -6,7 +6,7 @@ const API = process.env.NOTION_API_URL ?? "https://api.notion.com/v1";
 const VERSION = "2022-06-28";
 const TIMEOUT_MS = 15_000;
 
-export class NotionError extends Error {
+class NotionError extends Error {
   constructor(
     message: string,
     readonly status: number,
@@ -48,7 +48,7 @@ export async function notionFetch<T>(token: string, path: string, init: { method
   return response.json() as Promise<T>;
 }
 
-/** Conexão em uso: a salva pela tela Integrações ou, na falta dela, a do .env. */
+/** Conexão em uso: a salva em Ajustes ou, na falta dela, a do .env. */
 export interface NotionConfig {
   token: string;
   databaseId: string;

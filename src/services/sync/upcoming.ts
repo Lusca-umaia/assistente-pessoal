@@ -3,7 +3,7 @@ import { today } from "@/lib/date";
 import { memo } from "@/lib/memo";
 import type { UpcomingEvent } from "@/services/focus/closing";
 import { getSettings } from "@/services/integrations/settings";
-import { listUpcoming } from "./sync";
+import { listUpcoming } from "./agenda";
 
 const DAYS = 14;
 const TTL_MS = 10 * 60_000;

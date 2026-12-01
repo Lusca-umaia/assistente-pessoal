@@ -1,5 +1,5 @@
 export type SyncTrigger = "manual" | "auto" | "script";
-export type SyncStatus = "running" | "success" | "error";
+type SyncStatus = "running" | "success" | "error";
 
 export interface SyncStats {
   meetings: number;
@@ -7,7 +7,6 @@ export interface SyncStats {
   analyzed: number;
   unchanged: number;
   failed: number;
-  suggestion: "generated" | "unchanged" | "failed";
 }
 
 /** Formato enviado ao navegador para acompanhar a atualização. */
@@ -20,3 +19,6 @@ export interface SyncRunView {
   log: string;
   error: string | null;
 }
+
+/** Registra uma linha do andamento. */
+export type Log = (line: string) => Promise<void>;
