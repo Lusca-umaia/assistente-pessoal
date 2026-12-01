@@ -167,7 +167,7 @@ function GeminiForm({ status }: { status: AiStatus }) {
           Testar e salvar
         </Button>
         <p className="max-w-prose text-sm leading-5 text-ink-3">
-          Vão para o Google as suas perguntas, o seu perfil, tarefas, compromissos, a anotação do dia e notícias. O Jarvis pede para ele não
+          Vão para o Google as suas perguntas, o seu perfil, tarefas, compromissos, a anotação do dia e notícias. O que você escreveu em “Sobre você” só vai se for liberado em Perfil. O Jarvis pede para ele não
           guardar as conversas.
         </p>
       </div>
