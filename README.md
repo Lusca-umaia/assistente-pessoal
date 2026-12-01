@@ -39,7 +39,7 @@ base usa outros, defina `NOTION_PROP_*`.
 | `npm run db:studio` | abre o banco no Prisma Studio |
 | `npm run sync` | atualização sem navegador, para o Agendador de Tarefas |
 | `npm run models` | gerencia os modelos do Ollama |
-| `npm run voice:install` | instala uma voz local do Piper |
+| `npm run voice:install` | instala uma voz (`-- chatterbox` para a avançada, 1,6 GB) |
 
 ## Como funciona
 
@@ -92,15 +92,24 @@ reconhecidos sem IA. Se o nome servir para mais de uma tarefa, o Jarvis pergunta
 **E-mails úteis** (`services/jarvis/emails.ts`). Lê até 20 não lidos da caixa principal, separa até 5
 que pedem atenção e resume só esses. Nada é alterado no Gmail, e os resumos ficam na memória.
 
-**Modelo.** O deste computador ou o Gemini, em *Ajustes, Inteligência*. Por padrão, e-mails e
-transcrições não vão para o Gemini, e o local assume se ele falhar. O que muda entre os dois está em
+**Modelo.** O Gemini ou o deste computador, em *Ajustes, Inteligência*. O local só entra onde a pessoa
+escolher: como principal, como reserva ou para o que é particular (por padrão, e-mails e transcrições não
+vão para o Gemini). O que muda entre os dois está em
 `services/ai/profile.ts` (contexto e estilo) e `tuning.ts` (temperatura e limites). O jeito de falar
 está em `services/jarvis/persona.ts`.
 
 **Voz.** [Piper](https://github.com/rhasspy/piper), offline, com as vozes Faber, Cadu e Jeff
 ([NabuCasa/voice-datasets](https://github.com/NabuCasa/voice-datasets), CC0) e Edresson
 ([TTS-Portuguese-Corpus](https://github.com/Edresson/TTS-Portuguese-Corpus), CC BY 4.0). Se falhar,
-entra a do navegador, que no Edge tem vozes neurais. O navegador só libera som depois de um clique.
+entra a do navegador, que no Edge tem vozes neurais.
+
+**Voz avançada** (`services/voice/chatterbox.ts`, Windows com placa de vídeo). O
+[Chatterbox Multilingual](https://huggingface.co/onnx-community/chatterbox-multilingual-ONNX) com o
+decodificador do [Turbo](https://huggingface.co/ResembleAI/chatterbox-turbo-ONNX), ambos MIT, num processo
+próprio (`scripts/chatterbox-worker.mjs`). Mais natural, mas ocupa a placa: em uso, a IA deste computador
+fica desligada e tudo depende do Gemini. Na bateria pode falar com pausas. A voz de referência
+(`scripts/chatterbox-reference.wav`) é sintética, feita com o Kokoro (Apache 2.0). O áudio não leva a marca
+d'água da Resemble. Se falhar, o Piper assume. O navegador só libera som depois de um clique.
 
 **Reuniões.** Na primeira visita do dia, ou pelo botão de atualizar: busca os eventos do último dia útil
 até hoje, procura a transcrição nos anexos ou no Drive, baixa só o que mudou e chama a IA só quando a
