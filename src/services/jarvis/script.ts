@@ -9,7 +9,7 @@ import { getModel, type Model } from "@/services/ai/model";
 import { TOPIC_LABELS } from "@/services/news/topics";
 import { digestLines, getDigest } from "./emails";
 import { factsFor, newsFor, shortExcerpt } from "./facts";
-import { persona } from "./persona";
+import { aboutFor, persona } from "./persona";
 import { sectionOf, type SectionId, type StepId, type StepScript, stepsFor, topicOf } from "./steps";
 import { emailFrame, linkBetween, opening, storyFacts } from "./story";
 import { hookTo, weave } from "./weave";
@@ -136,7 +136,7 @@ async function writeBlock(user: User, model: Model, block: Block, data: Dashboar
     model,
     schema,
     [
-      { role: "system", content: persona(user, data.address, model.profile) },
+      { role: "system", content: persona(user, data.address, model) },
       {
         role: "user",
         content: `Escreva um trecho da sua apresentação do dia, para ser ouvido. São partes de uma fala só, contínua, e não uma lista de seções. ${
@@ -186,7 +186,7 @@ Responda somente com um JSON em que cada chave é o id da parte e o valor é a f
 /** O bloco já escrito, escrevendo se preciso. Null se este modelo não conseguiu. */
 async function getBlock(user: User, model: Model, block: Block, data: DashboardData, now: Date) {
   const content = block.steps.map((s) => [s, topicOf(s) ? newsFor(data, s).map((n) => n.link) : sectionOf(s) === "mercado" ? data.today : storyFacts(s, data, now)]);
-  const key = `roteiro:${user.id}:${model.name}:${hash([data.address, block.before, block.after, content])}`;
+  const key = `roteiro:${user.id}:${model.name}:${hash([data.address, aboutFor(user, model), block.before, block.after, content])}`;
   if (peek(`${key}:falhou`)) return null;
 
   return memo(key, TTL_MS, async () => {

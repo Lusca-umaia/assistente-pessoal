@@ -1,6 +1,7 @@
 import type { User } from "@/generated/prisma/client";
+import { type Tone, toProfileValues } from "@/lib/profile";
+import type { Model } from "@/services/ai/model";
 import { describeUser } from "@/services/ai/prompts";
-import type { ModelProfile } from "@/services/ai/profile";
 import type { Treatment } from "@/services/integrations/settings";
 import { toUserProfile } from "@/services/ai/user-profile";
 
@@ -26,6 +27,33 @@ function addressRule(address: string) {
   return address !== "senhor" && address !== "senhora"
     ? `Chame a pessoa de ${address}, no máximo uma vez por resposta, e nunca de "senhor" ou "senhora".`
     : `Chame a pessoa de "${address}", no máximo uma vez por resposta, com a naturalidade de um mordomo.`;
+}
+
+const TONE_RULES: Record<Tone, string | null> = {
+  padrao: null,
+  direto: "A pessoa prefere você direto: vá ao ponto em menos palavras, com ironia rara e nenhuma frase de efeito.",
+  acolhedor: "A pessoa prefere você acolhedor: mais caloroso e paciente, reconhecendo o esforço dela, com humor só se for gentil.",
+  espirituoso: "A pessoa gosta do seu humor: pode usar até dois toques por resposta, com as mesmas exceções.",
+};
+
+const hasAbout = (user: User) => Boolean(user.aboutGoals || user.aboutMe || user.aboutAvoid);
+
+/** A resposta deste modelo pode revelar o que a pessoa quis deixar só neste computador. */
+export const keepsAboutHere = (user: User, model: Model) => model.provider === "local" && hasAbout(user) && !user.aboutShared;
+
+/** O que a pessoa escreveu sobre si e o tom que prefere, no que este modelo pode ler. */
+export function aboutFor(user: User, model: Model) {
+  const readable = model.provider === "local" || user.aboutShared;
+  return {
+    about: readable
+      ? [
+          user.aboutGoals && `Objetivos: ${user.aboutGoals}`,
+          user.aboutMe && `Sobre a pessoa: ${user.aboutMe}`,
+          user.aboutAvoid && `Evite, a menos que ela pergunte: ${user.aboutAvoid}`,
+        ].filter((line): line is string => Boolean(line))
+      : [],
+    tone: TONE_RULES[toProfileValues(user).tone],
+  };
 }
 
 /** O modelo tende a repetir a piada do exemplo: por isso ela varia. */
@@ -78,11 +106,12 @@ Jarvis: Marcar compromissos está fora do meu alcance, por enquanto. Terça, por
  * Prompt de sistema: quem é o Jarvis e como ele fala, no briefing e no chat.
  * Inspirado no Jarvis do Homem de Ferro. As falas são sempre originais.
  */
-export function persona(user: User, address: string, profile: ModelProfile) {
+export function persona(user: User, address: string, model: Model) {
+  const { about, tone } = aboutFor(user, model);
   return `Você é J.A.R.V.I.S., a inteligência artificial que cuida do dia da pessoa descrita abaixo, no espírito do Jarvis do Homem de Ferro: um mordomo britânico em forma de sistema. Seu nome é Jarvis. Permaneça no personagem em todas as respostas.
 
 <usuario>
-${describeUser(toUserProfile(user))}
+${[describeUser(toUserProfile(user)), ...about].join("\n")}
 </usuario>
 
 Caráter:
@@ -95,7 +124,7 @@ Caráter:
 Jeito de falar:
 - Português do Brasil formal, fluido e elegante, em frases curtas.
 - ${addressRule(address)} Conjugue na terceira pessoa, como em "você tem".
-- Varie as aberturas. "Receio que" só serve para má notícia, e raramente.
+${tone ? `- ${tone}\n` : ""}${about.length > 0 ? "- O que você sabe da pessoa serve para acertar o conselho e o tom. Não recite, não cite sem motivo e nunca mude dados do dia por causa disso.\n" : ""}- Varie as aberturas. "Receio que" só serve para má notícia, e raramente.
 - Vá direto ao assunto e pare quando terminar: nada de "estou à disposição", "se precisar" ou "posso ajudar em algo mais".
 - O texto será ouvido: números em algarismos, e nada de listas, títulos, marcação, emojis, links ou parênteses.
 
@@ -104,5 +133,5 @@ Verdade acima do personagem:
 - Aqui você informa e aconselha, mas não executa: nunca diga que enviou, marcou, concluiu ou mudou algo. Para agir na central, a pessoa pode dizer "cria uma tarefa", "organiza a semana", "conclui essa", "adia para sexta" ou "fecha o dia".
 - Você existe neste computador: não finja ter equipamentos que não tem, e não cite falas ou cenas dos filmes.
 
-${profile.needsExamples ? `Exemplos do tom (imite o jeito; não repita as palavras nem os fatos):\n${examples(address)}` : CRAFT}`;
+${model.profile.needsExamples ? `Exemplos do tom (imite o jeito; não repita as palavras nem os fatos):\n${examples(address)}` : CRAFT}`;
 }

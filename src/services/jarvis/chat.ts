@@ -1,11 +1,15 @@
 import { z } from "zod";
 import type { DashboardData } from "@/services/dashboard/types";
 import type { User } from "@/generated/prisma/client";
+import { day } from "@/lib/date";
 import { withTimeout } from "@/lib/memo";
+import { FOCUS_TIME_LABELS, PEAK } from "@/lib/rhythm";
+import { joinList } from "@/lib/speech-text";
 import { generateJson, streamText } from "@/services/ai/llm";
 import { getModel, type Model } from "@/services/ai/model";
 import { startChat } from "@/services/ai/priority";
 import type { ChatMessage } from "@/services/ai/types";
+import { durationLabel } from "@/services/focus/plan";
 import { getEmailText, searchEmails } from "@/services/google/gmail";
 import { isEnabled } from "@/services/integrations/settings";
 import { getUpcoming } from "@/services/sync/upcoming";
@@ -14,14 +18,14 @@ import type { Proposal } from "@/services/tasks/proposal";
 import { TOPIC_LABELS } from "@/services/news/topics";
 import { asksForDigest, digestLines, getDigest } from "./emails";
 import { factsFor } from "./facts";
-import { addressOf, persona } from "./persona";
+import { addressOf, keepsAboutHere, persona } from "./persona";
 import { type Finding, getArticleText, searchNews, searchWikipedia } from "./search";
 import { type StepId, stepsFor, topicOf } from "./steps";
 
 interface ChatTurn {
   role: "user" | "assistant";
   content: string;
-  /** Tem conteúdo de e-mail: só vai para um modelo que possa ler e-mails. */
+  /** Tem conteúdo particular (e-mails ou o perfil pessoal): só vai para um modelo que possa ler. */
   private?: boolean;
 }
 
@@ -36,7 +40,7 @@ export type ChatEvent =
   | { type: "status"; text: string }
   | { type: "sources"; items: ChatSource[] }
   | { type: "delta"; text: string }
-  /** A resposta traz conteúdo de e-mail. */
+  /** A resposta traz conteúdo particular. */
   | { type: "private" }
   /** Mudanças em tarefas para a pessoa conferir e confirmar. */
   | { type: "proposal"; proposal: Proposal }
@@ -47,7 +51,7 @@ const visibleTo = (model: Model, history: ChatTurn[]): ChatTurn[] =>
   history
     .slice(-model.profile.chat.turns)
     .map(({ role, content, private: isPrivate }) =>
-      isPrivate && !model.seesPrivate ? { role, content: "[Resposta sobre os e-mails da pessoa, guardada neste computador.]" } : { role, content },
+      isPrivate && !model.seesPrivate ? { role, content: "[Resposta com dados particulares da pessoa, guardada neste computador.]" } : { role, content },
     );
 
 const routeSchema = z.object({
@@ -132,6 +136,18 @@ ${headlines || "nenhuma"}`,
   return adjust(choice, question, hasStory);
 }
 
+function rhythmFact({ rhythm }: DashboardData) {
+  const rest = rhythm.restDays.map((d) => day("2026-11-29").add(d, "day").format("dddd")); // 29/11/2026 é domingo
+  return `[ritmo] ${[
+    PEAK[rhythm.focusTime] && `foco melhor ${FOCUS_TIME_LABELS[rhythm.focusTime].toLowerCase()}`,
+    `sessões de foco de ${durationLabel(rhythm.session)}`,
+    `até ${durationLabel(rhythm.capacity)} por dia, com compromissos`,
+    rest.length > 0 && `descansa: ${joinList(rest)}`,
+  ]
+    .filter(Boolean)
+    .join("; ")}`;
+}
+
 /** Tudo o que se sabe sobre o dia. */
 function dayContext(data: DashboardData, model: Model) {
   // Na conversa vale tudo, mesmo o que a apresentação pula por não ter novidade.
@@ -152,6 +168,8 @@ function dayContext(data: DashboardData, model: Model) {
     }),
     forecast && `[previsão do tempo] ${forecast}`,
     backlog && `[tarefas sem data] ${backlog}`,
+    rhythmFact(data),
+    data.areaOrder.length > 1 && `[áreas, da mais importante para a menos] ${data.areaOrder.join(", ")}`,
     data.note && `[observações escritas pela pessoa] ${data.note}`,
   ]
     .filter(Boolean)
@@ -309,12 +327,16 @@ async function* think(
     if (r.fonte === "email") yield { type: "private" };
     if (sources.length) yield { type: "sources", items: sources };
 
-    const messagesFor = (m: Model): ChatMessage[] => [
-      { role: "system", content: systemFor(user, m, data, r) },
-      ...withContext(m, r, context, data, visibleTo(m, history)),
-    ];
+    // Quem responde pode ser o reserva: só se sabe na hora de montar o pedido.
+    let keeps = false;
+    const messagesFor = (m: Model): ChatMessage[] => {
+      keeps = keepsAboutHere(user, m);
+      return [{ role: "system", content: systemFor(user, m, data, r) }, ...withContext(m, r, context, data, visibleTo(m, history))];
+    };
     const kind = r.fonte === "conversa" ? "conversar" : "responder";
     for await (const text of streamText(model, messagesFor, { kind, signal })) {
+      if (keeps) yield { type: "private" };
+      keeps = false;
       yield { type: "delta", text };
     }
   } finally {
@@ -332,7 +354,7 @@ function systemFor(user: User, model: Model, data: DashboardData, r: Route) {
       ? "Se ele não trouxer a resposta, pode completar com o que você sabe, deixando claro que isso não veio da busca e pode estar desatualizado."
       : "Se ele não trouxer a resposta, diga isso com clareza em vez de adivinhar.";
 
-  return `${persona(user, addressOf(user, data.ai.treatment, Math.random() < 0.5), model.profile)}
+  return `${persona(user, addressOf(user, data.ai.treatment, Math.random() < 0.5), model)}
 
 Agora: ${now}. Use esta data e esta hora para tudo o que for "hoje", "ontem" ou "amanhã".
 Responda como Jarvis, em 1 a ${sentences} frases, com no máximo ${words} palavras.
