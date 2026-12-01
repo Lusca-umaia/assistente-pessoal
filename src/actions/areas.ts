@@ -7,7 +7,7 @@ import { requireUser } from "@/lib/session";
 import { addArea, countInArea, moveFromArea, removeArea } from "@/services/notion/areas";
 import { getNotionConfig, type NotionConfig } from "@/services/notion/client";
 import { setTaskOptions } from "@/services/notion/options";
-import { AREA_COLORS, areaNameSchema } from "@/services/tasks/areas";
+import { AREA_COLORS, areaNameSchema, areaOrderSchema } from "@/services/tasks/areas";
 
 type Result<T> = { ok: true; data: T } | { ok: false; error: string };
 
@@ -60,7 +60,20 @@ export async function removeAreaAction(name: string, keepTasks: boolean) {
     const area = existingName.parse(name);
     setTaskOptions(userId, config, await removeArea(config, area, keepTasks === true));
     await prisma.notionTask.updateMany({ where: { userId, area }, data: { area: null, areaColor: null } });
+    const { areaOrder } = await prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { areaOrder: true } });
+    const order = areaOrderSchema.safeParse(areaOrder);
+    if (order.success) await prisma.user.update({ where: { id: userId }, data: { areaOrder: order.data.filter((n) => n !== area) } });
     revalidatePath("/", "layout");
     return null;
   });
+}
+
+/** Guarda a ordem de importância das áreas. Fica só aqui: o Notion não tem isso. */
+export async function saveAreaOrderAction(names: string[]): Promise<Result<null>> {
+  const user = await requireUser();
+  const order = areaOrderSchema.safeParse(names);
+  if (!order.success) return { ok: false, error: "Ordem inválida." };
+  await prisma.user.update({ where: { id: user.id }, data: { areaOrder: [...new Set(order.data)] } });
+  revalidatePath("/", "layout");
+  return { ok: true, data: null };
 }

@@ -1,4 +1,6 @@
 import type { DashboardData, PersonalTask } from "@/services/dashboard/types";
+import { PEAK, type Rhythm } from "@/lib/rhythm";
+import { areaRank } from "@/services/tasks/areas";
 
 /**
  * Decide por onde começar e encaixa as tarefas nos horários livres.
@@ -52,6 +54,10 @@ const BREAK = 10;
 const MIN_GAP = 15;
 const MIN_FREE = 45;
 const DEEP_MIN = 60;
+/** Só desempata: vale menos que a menor prioridade. */
+const AREA_WEIGHT = 9;
+/** Guardar ou usar o melhor horário da pessoa. */
+const PEAK_WEIGHT = 15;
 /** Mais que isso num dia é lista de desejos: o resto aparece como "não cabe hoje". */
 const MAX_SUGGESTIONS = 6;
 const MAX_REASONS = 3;
@@ -67,10 +73,13 @@ function effortOf(task: PersonalTask): Effort {
   return null;
 }
 
-const MINUTES: Record<"deep" | "medium" | "light" | "none", number> = { deep: 90, medium: 45, light: 20, none: 30 };
+const MINUTES: Record<"medium" | "light" | "none", number> = { medium: 45, light: 20, none: 30 };
 
-/** Duração sugerida da tarefa, pelo esforço. */
-export const estimate = (task: PersonalTask) => MINUTES[effortOf(task) ?? "none"];
+/** Duração sugerida da tarefa, pelo esforço. Uma profunda leva uma sessão de foco. */
+export function estimate(task: PersonalTask, rhythm: Rhythm) {
+  const effort = effortOf(task);
+  return effort === "deep" ? rhythm.session : MINUTES[effort ?? "none"];
+}
 
 export function minutesOfDay(date: Date, timeZone: string) {
   const [h, m] = new Intl.DateTimeFormat("pt-BR", { timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
@@ -113,10 +122,20 @@ function eventsOf(data: DashboardData, now: Date): DayEvent[] {
     .sort((a, b) => a.start - b.start || a.end - b.end);
 }
 
-function score(task: PersonalTask, data: DashboardData, window: number, nextTitle: string | null): FocusCandidate {
-  const { today } = data;
+/** O melhor horário da pessoa, visto de agora: já é, ainda vem, ou não conta. */
+type Peak = "now" | "ahead" | null;
+
+/** Para onde a tarefa vai: o espaço, o compromisso seguinte e o horário. */
+interface Slot {
+  window: number;
+  nextTitle: string | null;
+  peak: Peak;
+}
+
+function score(task: PersonalTask, data: DashboardData, { window, nextTitle, peak }: Slot): FocusCandidate {
+  const { today, areaOrder, rhythm } = data;
   const effort = effortOf(task);
-  const minutes = MINUTES[effort ?? "none"];
+  const minutes = estimate(task, rhythm);
   const weighted: [points: number, reason: string | null][] = [];
 
   const dueIn = task.dueDate ? data.week.findIndex((d) => d.date === task.dueDate) : -1;
@@ -135,11 +154,21 @@ function score(task: PersonalTask, data: DashboardData, window: number, nextTitl
 
   if (data.startWith === task.key) weighted.push([60, "você escolheu começar por ela"]);
 
+  const rank = areaRank(areaOrder, task.area);
+  if (rank < areaOrder.length && areaOrder.length > 1) {
+    const points = Math.round(AREA_WEIGHT * (1 - rank / (areaOrder.length - 1)));
+    weighted.push([points, rank === 0 ? `${task.area} vem primeiro na sua ordem` : null]);
+  }
+  if (effort === "deep" && peak === "now") weighted.push([PEAK_WEIGHT, "pega o seu melhor horário"]);
+
   let fit: string | null = null;
-  if (effort === "deep" && window >= MINUTES.deep) {
+  if (effort === "deep" && peak === "ahead") {
+    // Pode esperar pelo melhor horário, a menos que o prazo fale mais alto.
+    weighted.push([-PEAK_WEIGHT, null]);
+  } else if (effort === "deep" && window >= minutes) {
     weighted.push([20, null]);
     fit = `cabe inteira na sua janela livre de ${window > LONG_WINDOW ? "mais de 4 horas" : durationLabel(window)}`;
-  } else if (effort === "deep" && window < DEEP_MIN) weighted.push([-30, null]);
+  } else if (effort === "deep" && window < Math.min(DEEP_MIN, minutes)) weighted.push([-30, null]);
   else if (effort === "light" && window < MIN_FREE) {
     weighted.push([15, null]);
     fit = nextTitle ? `cabe antes de ${nextTitle}` : "cabe no tempo que resta";
@@ -165,20 +194,20 @@ const byRank = (a: FocusCandidate, b: FocusCandidate) =>
   a.task.title.localeCompare(b.task.title, "pt-BR");
 
 /** Tempo mínimo para valer a pena começar. */
-const needs = (c: FocusCandidate) => (effortOf(c.task) === "deep" ? DEEP_MIN : Math.min(c.minutes, 30));
+const needs = (c: FocusCandidate) => Math.min(c.minutes, effortOf(c.task) === "deep" ? DEEP_MIN : 30);
 
-function rank(data: DashboardData, window: number, nextTitle: string | null, skipped: string[]): FocusCandidate[] {
+function rank(data: DashboardData, slot: Slot, skipped: string[]): FocusCandidate[] {
   const { today, overdue, doing, backlog } = data.tasks;
   // Prazos próximos que ainda não têm dia marcado (os que têm, ficam para o dia deles).
   const soon = data.week.slice(1, 4).flatMap((d) => d.deadlines.filter((t) => t.date === t.dueDate));
   const unique = new Map<string, PersonalTask>();
   for (const t of [...overdue, ...today, ...doing, ...soon]) if (t.statusGroup !== "done") unique.set(t.key, t);
 
-  let list = [...unique.values()].map((t) => score(t, data, window, nextTitle)).sort(byRank);
-  if (list.length === 0) {
-    // Dia livre: oferece algo sem data para adiantar.
+  let list = [...unique.values()].map((t) => score(t, data, slot)).sort(byRank);
+  if (list.length === 0 && !data.week[0].rest) {
+    // Nada para hoje: oferece algo sem data para adiantar, menos no descanso.
     list = backlog
-      .map((t) => ({ ...score(t, data, window, nextTitle), optional: true }))
+      .map((t) => ({ ...score(t, data, slot), optional: true }))
       .sort(byRank)
       .slice(0, 3)
       .map((c) => ({ ...c, reasons: ["não há nada pendente para hoje", "esta dá para adiantar"] }));
@@ -189,7 +218,7 @@ function rank(data: DashboardData, window: number, nextTitle: string | null, ski
 }
 
 /** Ordem de importância sem olhar o relógio: para planejar outro dia. */
-export const rankTasks = (data: DashboardData) => rank(data, MINUTES.deep, null, []);
+export const rankTasks = (data: DashboardData) => rank(data, { window: data.rhythm.session, nextTitle: null, peak: null }, []);
 
 export function buildDayPlan(data: DashboardData, nowDate: Date, skipped: string[] = []): DayPlan {
   const now = minutesOfDay(nowDate, data.timeZone);
@@ -204,7 +233,31 @@ export function buildDayPlan(data: DashboardData, nowDate: Date, skipped: string
   const windowEnd = Math.max(free, Math.min(firstAfter?.start ?? dayEnd, dayEnd));
   const window = windowEnd - free;
 
-  const candidates = rank(data, window, firstAfter?.title ?? null, skipped).filter(
+  const cursorStart = Math.ceil(free / 5) * 5;
+  const gaps: [number, number][] = [];
+  let cursor = cursorStart;
+  for (const e of events.filter((x) => x.end > free)) {
+    if (e.start > cursor) gaps.push([cursor, Math.min(e.start, dayEnd)]);
+    cursor = Math.max(cursor, e.end);
+  }
+  if (cursor < dayEnd) gaps.push([cursor, dayEnd]);
+
+  const range = PEAK[data.rhythm.focusTime];
+  const deepMinutes = Math.min(DEEP_MIN, data.rhythm.session);
+  // Começar o melhor horário abre um espaço novo na linha do dia.
+  if (range) {
+    const split = gaps.findIndex(([start, end]) => start < range[0] && range[0] < end);
+    if (split >= 0) gaps.splice(split, 1, [gaps[split][0], range[0]], [range[0], gaps[split][1]]);
+  }
+  const peakRoom = range ? gaps.reduce((sum, [start, end]) => sum + Math.max(0, Math.min(end, range[1]) - Math.max(start, range[0])), 0) : 0;
+  const peakAt = (at: number): Peak => {
+    if (!range || at >= range[1]) return null;
+    if (at >= range[0]) return "now";
+    // Só vale esperar se sobrar espaço nele.
+    return gaps.some(([start, end]) => Math.min(end, range[1]) - Math.max(start, range[0]) >= deepMinutes) ? "ahead" : null;
+  };
+
+  const candidates = rank(data, { window, nextTitle: firstAfter?.title ?? null, peak: peakAt(free) }, skipped).filter(
     (c) => !late || (c.task.dueDate !== null && c.task.dueDate <= data.today),
   );
   const focus =
@@ -222,27 +275,39 @@ export function buildDayPlan(data: DashboardData, nowDate: Date, skipped: string
   const waiting = candidates.filter((c) => !c.optional && c !== focus);
   if (focus && !focus.optional) waiting.unshift(focus);
 
-  let cursor = Math.ceil(free / 5) * 5;
-  const gaps: [number, number][] = [];
-  for (const e of events.filter((x) => x.end > free)) {
-    if (e.start > cursor) gaps.push([cursor, Math.min(e.start, dayEnd)]);
-    cursor = Math.max(cursor, e.end);
-  }
-  if (cursor < dayEnd) gaps.push([cursor, dayEnd]);
+  const urgent = (c: FocusCandidate) => c.task.dueDate !== null && c.task.dueDate <= data.today;
+  const isDeep = (c: FocusCandidate) => effortOf(c.task) === "deep";
+  // O que o dia ainda aguenta, descontando o que já foi feito. Os compromissos já ocupam o lugar deles.
+  // Prazo de hoje passa do limite.
+  let budget = data.rhythm.capacity - data.tasks.doneToday.reduce((sum, t) => sum + estimate(t, data.rhythm), 0);
+  const choose = (at: number, room: number) => {
+    const fits = waiting.filter((c) => needs(c) <= room && (c === focus || urgent(c) || c.minutes <= budget));
+    if (fits[0] === focus) return fits[0];
+    const peak = peakAt(at);
+    const due = fits.find(urgent);
+    if (due || peak === null) return due ?? fits[0];
+    if (peak === "now") return fits.find(isDeep) ?? fits[0];
+    // As profundas que cabem no melhor horário esperam por ele.
+    const held = waiting.filter((c) => isDeep(c) && !urgent(c)).slice(0, Math.floor(peakRoom / (data.rhythm.session + BREAK)) || 1);
+    return fits.find((c) => !isDeep(c)) ?? fits.find((c) => !held.includes(c));
+  };
 
   let placed = 0;
   for (const [start, end] of gaps) {
     let at = start;
     while (end - at >= MIN_GAP && placed < MAX_SUGGESTIONS) {
-      const index = waiting.findIndex((c) => needs(c) <= end - at);
-      if (index < 0) break;
-      const [c] = waiting.splice(index, 1);
+      const c = choose(at, end - at);
+      if (!c) break;
+      waiting.splice(waiting.indexOf(c), 1);
       placed++;
+      budget -= c.minutes;
       const stop = Math.min(at + c.minutes, end);
       timeline.push({ kind: "task", start: at, end: stop, task: c.task, current: !meeting && c === focus && at - now < 10 });
       at = Math.min(end, stop + BREAK);
     }
-    if (!late && end - at >= MIN_FREE) timeline.push({ kind: "free", start: at, end });
+    const last = timeline.at(-1);
+    if (last?.kind === "free" && last.end === at) last.end = end;
+    else if (!late && end - at >= MIN_FREE) timeline.push({ kind: "free", start: at, end });
   }
 
   return {

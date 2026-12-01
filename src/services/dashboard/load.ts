@@ -6,6 +6,7 @@ import { env } from "@/lib/env";
 import { memo, withTimeout } from "@/lib/memo";
 import { meetingInclude, toMeetingView } from "@/lib/meetings";
 import { prisma } from "@/lib/prisma";
+import { toRhythm } from "@/lib/rhythm";
 import { getInbox, isGmailConnected } from "@/services/google/gmail";
 import { getSettings } from "@/services/integrations/settings";
 import { addressOf } from "@/services/jarvis/persona";
@@ -15,6 +16,7 @@ import { getTaskOptions } from "@/services/notion/options";
 import { syncNotionTasks } from "@/services/notion/sync";
 import { agendaKey, refreshAgenda } from "@/services/sync/agenda";
 import { releaseStuckRuns, toSyncRunView } from "@/services/sync/sync";
+import { areaOrderSchema, areaRank } from "@/services/tasks/areas";
 import { voiceName } from "@/services/voice/catalog";
 import { installedVoices, resolveVoice } from "@/services/voice/piper";
 import { getQuotes } from "@/services/world/markets";
@@ -30,11 +32,12 @@ const STATUS_ORDER = { doing: 0, todo: 1, done: 2 };
 
 const priorityRank = (t: PersonalTask) => PRIORITY[t.priority?.toLowerCase() ?? ""] ?? 3;
 const effortRank = (t: PersonalTask) => EFFORT[t.effort?.toLowerCase() ?? ""] ?? 3;
-/** A ordem da visão "Hoje" da base: prioridade, esforço, área e data. */
-const byImportance = (a: PersonalTask, b: PersonalTask) =>
+/** A ordem da visão "Hoje" da base: prioridade, esforço, área (na ordem da pessoa) e data. */
+const importance = (areas: string[]) => (a: PersonalTask, b: PersonalTask) =>
   STATUS_ORDER[a.statusGroup] - STATUS_ORDER[b.statusGroup] ||
   priorityRank(a) - priorityRank(b) ||
   effortRank(a) - effortRank(b) ||
+  areaRank(areas, a.area) - areaRank(areas, b.area) ||
   (a.area ?? "").localeCompare(b.area ?? "", "pt-BR") ||
   (a.date ?? "9999").localeCompare(b.date ?? "9999") ||
   a.title.localeCompare(b.title, "pt-BR");
@@ -150,6 +153,11 @@ export async function loadDashboard(user: User): Promise<DashboardData> {
   // Agenda desligada: o histórico continua guardado, mas não aparece em Hoje.
   const agenda = calendar ? storedAgenda : [];
 
+  const rhythm = toRhythm(user);
+  const savedOrder = areaOrderSchema.safeParse(user.areaOrder);
+  const areaOrder = savedOrder.success ? savedOrder.data : [];
+  const byImportance = importance(areaOrder);
+
   const all = [...notionTasks.map(fromNotion), ...meetingTasks.map(fromMeeting), ...doneMeetingTasks.map(fromMeeting)];
   const open = all.filter((t) => t.statusGroup !== "done").sort(byImportance);
 
@@ -178,6 +186,7 @@ export async function loadDashboard(user: User): Promise<DashboardData> {
       weekdayLong: d.format("dddd"),
       dayOfMonth: d.format("DD"),
       isToday: i === 0,
+      rest: rhythm.restDays.includes(d.day()),
       tasks: (i === 0 ? todayTasks : all.filter((t) => t.date === date)).sort(byImportance),
       deadlines: all.filter((t) => t.dueDate === date),
       weather: weather?.week.find((w) => w.date === date) ?? null,
@@ -202,7 +211,12 @@ export async function loadDashboard(user: User): Promise<DashboardData> {
     conflictIds: findConflicts(agenda).flatMap((c) => [c.a.id, c.b.id]),
     tasks: { open, today: todayTasks, overdue, doing, backlog, recurring, doneToday },
     week,
-    taskOptions,
+    rhythm,
+    areaOrder,
+    taskOptions: taskOptions && {
+      ...taskOptions,
+      areas: [...taskOptions.areas].sort((a, b) => areaRank(areaOrder, a.name) - areaRank(areaOrder, b.name)),
+    },
     weather,
     quotes,
     email,

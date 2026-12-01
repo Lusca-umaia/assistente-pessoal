@@ -79,8 +79,8 @@ function calendarText(data: DashboardData, events: UpcomingEvent[]) {
   }).join("\n");
 }
 
-const taskText = (t: PersonalTask, i: number) =>
-  `${i + 1}. ${t.title} | área ${t.area ?? "—"} | quando ${t.when ?? "—"} | prazo ${t.dueDate ?? "—"} | prioridade ${t.priority ?? "—"} | ${t.status ?? ""} | ${estimate(t)} min`;
+const taskText = (data: DashboardData) => (t: PersonalTask, i: number) =>
+  `${i + 1}. ${t.title} | área ${t.area ?? "—"} | quando ${t.when ?? "—"} | prazo ${t.dueDate ?? "—"} | prioridade ${t.priority ?? "—"} | ${t.status ?? ""} | ${estimate(t, data.rhythm)} min`;
 
 /** A pessoa disse esse dia com todas as letras? */
 const mentions = (question: string, value: string) => question.toLowerCase().includes(value.trim().toLowerCase());
@@ -156,7 +156,7 @@ Regras:
       {
         role: "user",
         content: `${exact ? `<calendario>\n${calendarText(data, events)}\n</calendario>\n\n` : ""}<tarefas>
-${tasks.map(taskText).join("\n") || "nenhuma"}
+${tasks.map(taskText(data)).join("\n") || "nenhuma"}
 </tarefas>
 ${emails ? `\n<emails>\n${emails}\n</emails>\n` : ""}${before ? `\n<conversa>\n${before}\n</conversa>\n` : ""}
 Pedido: ${question}`,
@@ -189,7 +189,7 @@ Pedido: ${question}`,
     const note = a.motivo.trim().slice(0, 120) || null;
     if (a.tipo === "remarcar") {
       const task = tasks[a.numero - 1];
-      const to = task && dayFor(a.quando, task.title, task.dueDate, estimate(task));
+      const to = task && dayFor(a.quando, task.title, task.dueDate, estimate(task, data.rhythm));
       if (!task || !to || to === task.when) return [];
       // Prova sem Quando já aparece no calendário de prazos.
       if (a.quando.trim().toLowerCase() === CHOOSE && hasFixedDay(task)) return [];

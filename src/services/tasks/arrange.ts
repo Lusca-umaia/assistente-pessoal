@@ -5,13 +5,9 @@ import { estimate, rankTasks } from "@/services/focus/plan";
 import { dateLabel } from "./dates";
 import { type CreateItem, MAX_ITEMS, type MoveItem, newItemId, type Proposal, type ProposalItem } from "./proposal";
 
-/** Escolha do dia por regra: prazo, fim de semana, agenda e o que já está marcado. */
-
-/** Tarefas e compromissos que cabem num dia sem apertar. */
-export const DAY_CAPACITY = 6 * 60;
+/** Escolha do dia por regra: prazo, dias de descanso, horas por dia, agenda e o que já está marcado. */
 
 const isOpen = (t: PersonalTask) => t.statusGroup !== "done";
-export const isWeekend = (d: WeekDay) => /^(sábado|domingo)/.test(d.weekdayLong);
 
 /** Acontece num dia certo: não se adianta uma prova. */
 const FIXED = /(^|[\s-])(ap\s?\d|prova|exame|apresenta[çc][ãa]o|semin[áa]rio|reuni[ãa]o|entrevista|consulta)\b/i;
@@ -31,7 +27,7 @@ export function createPlacer(data: DashboardData, events: UpcomingEvent[], mode:
   const load = new Map(
     data.week.map((d) => [
       d.date,
-      events.filter((e) => e.date === d.date).reduce((sum, e) => sum + e.minutes, 0) + d.tasks.filter(isOpen).reduce((sum, t) => sum + estimate(t), 0),
+      events.filter((e) => e.date === d.date).reduce((sum, e) => sum + e.minutes, 0) + d.tasks.filter(isOpen).reduce((sum, t) => sum + estimate(t, data.rhythm), 0),
     ]),
   );
   const days = data.week.slice(1);
@@ -43,14 +39,17 @@ export function createPlacer(data: DashboardData, events: UpcomingEvent[], mode:
       const urgent = dueDate !== null && dueDate <= data.today;
       const fixed = dueDate !== null && !urgent && FIXED.test(title);
       const allowed = days.filter((d) => dueDate === null || urgent || d.date <= dueDate);
-      const weekdays = allowed.filter((d) => !isWeekend(d));
+      const workdays = allowed.filter((d) => !d.rest);
       const busy = (d: WeekDay) => load.get(d.date) ?? 0;
-      const fits = (d: WeekDay) => busy(d) + minutes <= DAY_CAPACITY;
-      const early = () => weekdays.find(fits) ?? allowed.find(fits) ?? weekdays[0] ?? allowed[0] ?? days[0];
+      const fits = (d: WeekDay) => busy(d) + minutes <= data.rhythm.capacity;
+      const lightest = (list: WeekDay[]) => list.reduce((best, d) => (busy(d) < busy(best) ? d : best));
+      // Descanso só se o prazo obrigar: sem prazo, aperta o dia mais leve.
+      const overflow = (dueDate !== null && allowed.find(fits)) || lightest([workdays, allowed, days].find((list) => list.length > 0)!);
+      const early = () => workdays.find(fits) ?? overflow;
       const light = () => {
-        const relaxed = weekdays.filter((d) => dueDate === null || d.date < dueDate);
-        const pool = [relaxed, weekdays, allowed].find((list) => list.some(fits));
-        return pool ? pool.filter(fits).reduce((best, d) => (busy(d) < busy(best) ? d : best)) : early();
+        const relaxed = workdays.filter((d) => dueDate === null || d.date < dueDate);
+        const pool = [relaxed, workdays].find((list) => list.some(fits));
+        return pool ? lightest(pool.filter(fits)) : overflow;
       };
       const chosen = fixed ? dueDate : urgent ? days[0].date : (mode === "cedo" ? early() : light()).date;
       load.set(chosen, (load.get(chosen) ?? 0) + minutes);
@@ -96,14 +95,14 @@ export function arrange(data: DashboardData, events: UpcomingEvent[], scope: Arr
   const order = [...ranked, ...[...wanted.values()].filter((t) => !ranked.some((r) => r.key === t.key))].slice(0, MAX_ITEMS);
   const placer = createPlacer(data, events, "espalhado");
   const items = order
-    .map((t) => moveOf(t, placer.place({ title: t.title, dueDate: t.dueDate, minutes: estimate(t) }), reasonFor(t, data)))
+    .map((t) => moveOf(t, placer.place({ title: t.title, dueDate: t.dueDate, minutes: estimate(t, data.rhythm) }), reasonFor(t, data)))
     .filter((i) => i.to !== i.from);
   return items.length > 0 ? { origin: "regra", message: describe(items, data.today), items } : null;
 }
 
 /** Encaixa uma tarefa só no primeiro dia que couber. */
 export function arrangeOne(data: DashboardData, events: UpcomingEvent[], task: PersonalTask): Proposal {
-  const to = createPlacer(data, events, "espalhado").place({ title: task.title, dueDate: task.dueDate, minutes: estimate(task) });
+  const to = createPlacer(data, events, "espalhado").place({ title: task.title, dueDate: task.dueDate, minutes: estimate(task, data.rhythm) });
   const items = [moveOf(task, to, task.dueDate ? `Prazo: ${dateLabel(task.dueDate, data.today)}.` : null)];
   return { origin: "regra", message: describe(items, data.today), items };
 }

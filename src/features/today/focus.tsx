@@ -80,7 +80,7 @@ function Nothing({ plan }: { plan: DayPlan }) {
     );
   }
   return (
-    <Frame eyebrow="Agora" title="Dia em dia">
+    <Frame eyebrow="Agora" title={data.week[0].rest ? "Dia de descanso" : "Dia em dia"}>
       <Text>Nada pendente para hoje.</Text>
       <Link href="/tarefas" className={buttonClass("quiet", "mt-6")}>
         Ver a semana

@@ -1,6 +1,6 @@
 import type { DashboardData, PersonalTask, WeekDay } from "@/services/dashboard/types";
 import { joinList, plural } from "@/lib/speech-text";
-import { createPlacer, DAY_CAPACITY, isDaily, isWeekend } from "@/services/tasks/arrange";
+import { createPlacer, isDaily } from "@/services/tasks/arrange";
 import { type FocusCandidate, rankTasks } from "./plan";
 
 /**
@@ -99,12 +99,12 @@ function projectDay(data: DashboardData, date: string, moves: Moves) {
   };
 }
 
-/** Amanhã; no fim de semana sem nada marcado, a segunda-feira. */
+/** Amanhã, ou o primeiro dia que não for de descanso nem vazio. */
 export function nextDay(data: DashboardData, events: UpcomingEvent[], moves: Moves): NextDay {
   const moved = new Set(Object.values(moves));
   const busy = (d: WeekDay) => moved.has(d.date) || d.tasks.some(isOpen) || events.some((e) => e.date === d.date);
   const days = data.week.slice(1);
-  const day = days.find((d) => !isWeekend(d) || busy(d)) ?? days[0];
+  const day = days.find((d) => !d.rest || busy(d)) ?? days[0];
   const projected = projectDay(data, day.date, moves);
   const keys = new Set([...projected.tasks.today, ...projected.tasks.overdue].map((t) => t.key));
   const tasks = rankTasks(projected).filter((c) => keys.has(c.task.key) && !c.optional);
@@ -118,7 +118,7 @@ export function nextDay(data: DashboardData, events: UpcomingEvent[], moves: Mov
     tasks,
     taskMinutes,
     eventMinutes: busyMinutes,
-    heavy: taskMinutes + busyMinutes > DAY_CAPACITY,
+    heavy: taskMinutes + busyMinutes > data.rhythm.capacity,
   };
 }
 

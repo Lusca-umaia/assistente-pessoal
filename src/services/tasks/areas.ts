@@ -16,6 +16,15 @@ export const AREA_COLOR_LABELS: Record<AreaColor, string> = {
   gray: "Cinza",
 };
 
+/** A ordem de importância, como fica guardada. */
+export const areaOrderSchema = z.array(z.string().min(1).max(100)).max(100);
+
+/** Posição da área na ordem da pessoa; as que estão fora dela vêm depois. */
+export function areaRank(order: string[], area: string | null) {
+  const index = area === null ? -1 : order.indexOf(area);
+  return index < 0 ? order.length : index;
+}
+
 /** O nome de uma área nova. O Notion não aceita vírgula em opções. */
 export const areaNameSchema = z
   .string()

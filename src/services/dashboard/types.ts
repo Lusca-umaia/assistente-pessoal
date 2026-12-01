@@ -1,4 +1,5 @@
 import type { MeetingView } from "@/lib/meetings";
+import type { Rhythm } from "@/lib/rhythm";
 import type { EmailSummary } from "@/services/google/gmail";
 import type { Treatment } from "@/services/integrations/settings";
 import type { NewsTopic } from "@/services/news/topics";
@@ -39,6 +40,8 @@ export interface WeekDay {
   weekdayLong: string; // "segunda-feira"
   dayOfMonth: string; // "30"
   isToday: boolean;
+  /** Dia de descanso da pessoa. */
+  rest: boolean;
   tasks: PersonalTask[];
   deadlines: PersonalTask[];
   weather: WeatherDay | null;
@@ -81,6 +84,9 @@ export interface DashboardData {
     doneToday: PersonalTask[];
   };
   week: WeekDay[];
+  rhythm: Rhythm;
+  /** Áreas, da mais importante para a menos. Vazia se a pessoa não ordenou. */
+  areaOrder: string[];
   /** Opções da base, para criar tarefas. Null sem o Notion. */
   taskOptions: TaskOptions | null;
   weather: Weather | null;
