@@ -2,11 +2,11 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
+import { type ProfileErrors, profileSchema, type ProfileValues } from "@/lib/profile";
 import { requireUser } from "@/lib/session";
-import { profileSchema, type ProfileErrors, type ProfileValues, type SaveProfileResult } from "@/features/settings/profile/types";
 
-/** Valida e salva o perfil; no primeiro envio marca o cadastro como concluído. */
-export async function saveProfile(values: ProfileValues): Promise<SaveProfileResult> {
+/** Valida e salva o perfil; no primeiro envio, conclui o cadastro. */
+export async function saveProfileAction(values: ProfileValues): Promise<{ ok: true } | { ok: false; errors: ProfileErrors }> {
   const user = await requireUser();
   const parsed = profileSchema.safeParse(values);
 

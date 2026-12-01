@@ -2,19 +2,18 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { CheckIcon, DownloadIcon, Loader2Icon, PlayIcon, SquareIcon } from "lucide-react";
+import { PlayIcon, SquareIcon } from "lucide-react";
 import { toast } from "sonner";
 import type { VoiceView } from "@/app/api/voices/route";
-import { cn } from "@/lib/utils";
+import { Button } from "@/components/button";
 import { JarvisAudio } from "@/features/voice/audio";
 import { useStored } from "@/lib/hooks";
-import { HudButton } from "@/components/hud";
 
-const SAMPLE = "Sistemas online. Bom dia. Hoje você tem três compromissos, e a chance de chuva é de quarenta por cento.";
+const SAMPLE = "Bom dia. Hoje você tem três compromissos, e a chance de chuva é de quarenta por cento.";
 const POLL_MS = 800;
 
-/** Escolha da voz local, com amostra e download. */
-export function VoiceSettings() {
+/** As vozes locais: ouvir, baixar e escolher. */
+export function VoiceList() {
   const router = useRouter();
   const [voices, setVoices] = useState<VoiceView[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -41,7 +40,7 @@ export function VoiceSettings() {
     return () => clearTimeout(timer);
   }, [load]);
 
-  // Acompanha o download e, quando termina, atualiza a situação da página.
+  // Acompanha o download e, quando termina, atualiza a página.
   const downloading = voices?.some((v) => v.progress !== null) ?? false;
   useEffect(() => {
     if (!downloading) return;
@@ -119,64 +118,49 @@ export function VoiceSettings() {
     }
   };
 
-  if (failed && !voices) return <p className="text-sm text-hud-red">Não foi possível carregar as vozes. Feche e abra de novo.</p>;
-  if (!voices) return <p className="text-sm text-gray-500">Carregando as vozes…</p>;
+  if (failed && !voices) return <p className="text-[15px] text-late">Não foi possível carregar as vozes. Recarregue a página.</p>;
+  if (!voices) return <p className="text-[15px] text-ink-3">Carregando as vozes…</p>;
 
   return (
-    <div className="space-y-4">
-      <ul className="divide-y divide-hud-cyan/10">
-        {voices.map((v) => (
-          <li key={v.id} className="flex flex-wrap items-center gap-x-4 gap-y-3 py-3.5 first:pt-0 last:pb-0">
-            <div className="min-w-0 flex-1 basis-44">
-              <p className={cn("text-base font-semibold", v.active ? "text-hud-cyan" : "text-gray-900")}>{v.name}</p>
-              <p className="text-sm text-gray-500">
-                {v.description}, {v.sizeMb} MB, {v.license}
-              </p>
-              {v.error && <p className="mt-1 text-sm text-hud-red">{v.error}</p>}
-            </div>
+    <ul className="divide-y">
+      {voices.map((v) => (
+        <li key={v.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
+          <div className="min-w-0 flex-1 basis-52">
+            <p className="text-[15px] text-ink">
+              {v.name}
+              {v.active && <span className="ml-3 text-sm text-arc">em uso</span>}
+            </p>
+            <p className="text-sm text-ink-3">
+              {v.description}, {v.sizeMb} MB, {v.license}
+            </p>
+            {v.error && <p className="text-sm text-late">{v.error}</p>}
+          </div>
 
-            {v.progress !== null ? (
-              <div
-                role="progressbar"
-                aria-label={`Baixando a voz ${v.name}`}
-                aria-valuenow={Math.round(v.progress * 100)}
-                aria-valuemin={0}
-                aria-valuemax={100}
-                className="flex w-48 items-center gap-3"
+          {v.progress !== null ? (
+            <progress value={v.progress} max={1} aria-label={`Baixando a voz ${v.name}`} className="h-1.5 w-40 accent-arc" />
+          ) : v.installed ? (
+            <div className="flex items-center gap-2">
+              <Button
+                onClick={() => void listen(v)}
+                busy={loading === v.id}
+                icon={playing === v.id ? <SquareIcon /> : <PlayIcon />}
+                aria-label={`${playing === v.id ? "Parar" : "Ouvir"} a voz ${v.name}`}
               >
-                <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-hud-cyan/15">
-                  <span className="block h-full rounded-full bg-hud-cyan transition-[width]" style={{ width: `${v.progress * 100}%` }} />
-                </span>
-                <span className="w-10 text-right text-sm text-gray-700 tabular-nums">{Math.round(v.progress * 100)}%</span>
-              </div>
-            ) : v.installed ? (
-              <div className="flex items-center gap-2">
-                <HudButton onClick={() => void listen(v)} aria-label={`${playing === v.id ? "Parar" : "Ouvir"} a voz ${v.name}`}>
-                  {loading === v.id ? <Loader2Icon className="animate-spin" /> : playing === v.id ? <SquareIcon /> : <PlayIcon />}
-                  {playing === v.id ? "Parar" : "Ouvir"}
-                </HudButton>
-                {v.active ? (
-                  <span className="flex h-9 items-center gap-2 px-3 text-sm text-hud-green">
-                    <CheckIcon className="size-4" aria-hidden /> Em uso
-                  </span>
-                ) : (
-                  <HudButton variant="primary" onClick={() => void send(v, "use")} aria-label={`Usar a voz ${v.name}`}>
-                    Usar
-                  </HudButton>
-                )}
-              </div>
-            ) : (
-              <HudButton variant="primary" onClick={() => void send(v, "install")} aria-label={`Baixar a voz ${v.name}`}>
-                <DownloadIcon /> Baixar
-              </HudButton>
-            )}
-          </li>
-        ))}
-      </ul>
-      <p className="text-xs text-gray-500">
-        Vozes do catálogo oficial do Piper, gravadas e publicadas para uso livre. A amostra toca com o efeito de IA, se ele estiver
-        ligado nos ajustes da barra do Jarvis.
-      </p>
-    </div>
+                {playing === v.id ? "Parar" : "Ouvir"}
+              </Button>
+              {!v.active && (
+                <Button onClick={() => void send(v, "use")} aria-label={`Usar a voz ${v.name}`}>
+                  Usar
+                </Button>
+              )}
+            </div>
+          ) : (
+            <Button onClick={() => void send(v, "install")} aria-label={`Baixar a voz ${v.name}`}>
+              Baixar
+            </Button>
+          )}
+        </li>
+      ))}
+    </ul>
   );
 }

@@ -17,7 +17,7 @@ export async function POST(request: Request) {
   if (typeof text !== "string" || !text.trim()) return new Response("Texto vazio.", { status: 400 });
 
   const voice = sample === undefined ? resolveVoice(settings.voice) : installedVoices().find((v) => v === sample);
-  if (!voice) return new Response("Voz local não instalada. Baixe uma em Integrações.", { status: 503 });
+  if (!voice) return new Response("Voz local não instalada. Baixe uma em Ajustes.", { status: 503 });
 
   try {
     const wav = await synthesize(voice, text);

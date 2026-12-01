@@ -1,9 +1,10 @@
 import { z } from "zod";
+import type { User } from "@/generated/prisma/client";
 
 const optional = z.string().trim().max(500).transform((v) => v || null);
 const time = z.string().regex(/^\d{2}:\d{2}$/, "Use o formato HH:MM");
 
-/** Regras do formulário de pré-cadastro (validadas no servidor). */
+/** Regras do perfil, conferidas no servidor. */
 export const profileSchema = z
   .object({
     displayName: z.string().trim().min(2, "Informe como prefere ser chamado").max(100),
@@ -21,7 +22,7 @@ export const profileSchema = z
     message: "O fim precisa ser depois do início",
   });
 
-/** Valores do formulário (tudo string, como nos inputs). */
+/** O perfil como fica nos campos: tudo texto. */
 export interface ProfileValues {
   displayName: string;
   nicknames: string;
@@ -36,4 +37,14 @@ export interface ProfileValues {
 
 export type ProfileErrors = Partial<Record<keyof ProfileValues, string>>;
 
-export type SaveProfileResult = { ok: true } | { ok: false; errors: ProfileErrors };
+export const toProfileValues = (user: User): ProfileValues => ({
+  displayName: user.displayName ?? user.name?.split(" ")[0] ?? "",
+  nicknames: user.nicknames ?? "",
+  role: user.role ?? "",
+  team: user.team ?? "",
+  area: user.area ?? "",
+  projects: user.projects ?? "",
+  summaryDetail: user.summaryDetail === "detalhado" ? "detalhado" : "curto",
+  workStart: user.workStart,
+  workEnd: user.workEnd,
+});

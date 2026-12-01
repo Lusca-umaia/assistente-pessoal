@@ -1,17 +1,14 @@
 import type { Metadata } from "next";
-import { PageHeader } from "@/components/page-header";
+import { Connections } from "@/features/settings/connections";
+import type { NotionStatus } from "@/features/settings/notion-settings";
 import { env } from "@/lib/env";
 import { prisma } from "@/lib/prisma";
 import { requireOnboardedUser } from "@/lib/session";
-import { getGeminiKey } from "@/services/ai/model";
-import { INTEGRATION_KEYS } from "@/services/integrations/settings";
 import { listIntegrations } from "@/services/integrations/status";
 import { getNotionConfig, maskToken } from "@/services/notion/client";
-import { describeNotionDatabase, type NotionDatabaseInfo } from "@/services/notion/tasks";
-import { IntegrationList } from "@/features/settings/connections";
-import type { NotionStatus } from "@/features/settings/notion-settings";
+import { describeNotionDatabase, type NotionDatabaseInfo } from "@/services/notion/databases";
 
-export const metadata: Metadata = { title: "Integrações" };
+export const metadata: Metadata = { title: "Conexões" };
 
 async function loadNotion(userId: number): Promise<NotionStatus> {
   const [config, saved] = await Promise.all([
@@ -47,26 +44,13 @@ async function loadNotion(userId: number): Promise<NotionStatus> {
   };
 }
 
-/** Todas as conexões do Jarvis em um só lugar. */
-export default async function IntegrationsPage({ searchParams }: { searchParams: Promise<{ erro?: string }> }) {
+export default async function ConnectionsPage({ searchParams }: { searchParams: Promise<{ erro?: string }> }) {
   const user = await requireOnboardedUser();
-  const [{ erro }, { views, city, ai }, notion, geminiKey] = await Promise.all([
+  const [{ erro }, { views, city }, notion] = await Promise.all([
     searchParams,
-    listIntegrations(user, INTEGRATION_KEYS),
+    listIntegrations(user, ["agenda", "drive", "gmail", "notion", "clima", "cotacoes", "noticias", "busca"]),
     loadNotion(user.id),
-    getGeminiKey(user.id),
   ]);
-  const aiStatus = {
-    ...ai,
-    localModel: env.ai.model,
-    keyMasked: geminiKey && maskToken(geminiKey.key),
-    keySource: geminiKey?.source ?? null,
-  };
 
-  return (
-    <>
-      <PageHeader title="Integrações" description="Tudo o que o Jarvis usa, em um só lugar" />
-      <IntegrationList views={views} account={user.email} city={city} notion={notion} ai={aiStatus} flowError={erro ?? null} />
-    </>
-  );
+  return <Connections views={views} account={user.email} city={city} notion={notion} flowError={erro ?? null} />;
 }

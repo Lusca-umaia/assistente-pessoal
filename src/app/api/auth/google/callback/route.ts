@@ -9,7 +9,7 @@ import { forgetChecks } from "@/services/integrations/status";
 interface OAuthCookie {
   state: string;
   codeVerifier: string;
-  /** Conectando um serviço pela tela Integrações (sem isso, é um login). */
+  /** Conectando um serviço em Ajustes (sem isso, é um login). */
   service?: GoogleService;
 }
 
@@ -17,7 +17,7 @@ const redirectTo = (path: string) => NextResponse.redirect(new URL(path, env.app
 
 /** Volta para a tela de onde o fluxo começou, com a mensagem de erro. */
 const failure = (message: string, service?: GoogleService) =>
-  redirectTo(`${service ? "/integracoes?erro" : "/login?error"}=${encodeURIComponent(message)}`);
+  redirectTo(`${service ? "/ajustes?erro" : "/login?error"}=${encodeURIComponent(message)}`);
 
 /** Retorno do Google: valida, salva tokens e abre a sessão. */
 export async function GET(request: NextRequest) {
@@ -49,7 +49,7 @@ export async function GET(request: NextRequest) {
       await setEnabled(current.id, service, true);
       forgetChecks(current.id);
 
-      const done = redirectTo("/integracoes");
+      const done = redirectTo("/ajustes");
       done.cookies.delete({ name: "google_oauth", path: "/api/auth/google" });
       return done;
     }
