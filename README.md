@@ -138,7 +138,10 @@ d'água da Resemble. Se falhar, o Piper assume. O navegador só libera som depoi
 [Gemini 3.8 Live](https://aistudio.google.com/docs/models/gemini-3.8-live), o Jarvis lê a apresentação com
 a voz do Gemini e ouve o tempo todo: quem fala por cima interrompe, pergunta e a apresentação continua de
 onde parou. O servidor só cria um token de uso único (`/api/live`) com as instruções do dia; o áudio vai do
-navegador direto ao Google, então só liga quem quiser. Comandos ditos ("pula", "conclui essa") continuam
+navegador direto ao Google. A voz do Google vem primeiro (*Ajustes, Voz e conversa*, ligado por padrão):
+havendo chave do Gemini, a conversa abre ao iniciar o dia, ao apertar o microfone, ao escrever uma pergunta
+ou quando o Jarvis vai falar. Se ela não abrir ou cair, ele volta para a voz deste computador e não tenta de
+novo sozinho naquela página; encerrada pela pessoa, também só reabre quando ela pedir. Comandos ditos ("pula", "conclui essa") continuam
 reconhecidos por regra, aqui; a resposta do Gemini a eles é descartada. O que não está nos dados do dia
 (procurar e-mails, notícias sobre um assunto, a enciclopédia, planejar tarefas) o Gemini pede à central pela
 função `consultar_central`, que roda a mesma conversa do chat, e fala o resultado; a resposta escrita fica no
