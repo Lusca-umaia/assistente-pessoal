@@ -65,7 +65,7 @@ function movable(data: DashboardData): PersonalTask[] {
   const { open, recurring } = data.tasks;
   const waiting = new Set(recurring.map((t) => t.key));
   return open
-    .filter((t) => t.source === "notion" && !isDaily(t) && !waiting.has(t.key))
+    .filter((t) => t.source === "local" && !isDaily(t) && !waiting.has(t.key))
     .sort((a, b) => (a.date ?? "9999").localeCompare(b.date ?? "9999"))
     .slice(0, MAX_LISTED);
 }
@@ -112,7 +112,6 @@ export const plannerModel = (userId: number, withEmails: boolean) => getModel(us
 
 export async function planTasks(model: Model, { user, data, turns, events, emails, signal }: PlanInput): Promise<PlanResult> {
   const options = data.taskOptions;
-  if (!options) return { proposal: null, reply: "O Notion está desconectado. Conecte em Ajustes para eu criar ou remarcar tarefas." };
 
   const tasks = movable(data);
   const maxActions = model.profile.planActions;

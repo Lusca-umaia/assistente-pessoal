@@ -54,7 +54,7 @@ function core(data: DashboardData, now: Date) {
   const time = clock(now, data.timeZone);
   const today = data.tasks.today.filter(isOpen).length;
   const day = [
-    data.notion.configured && `${plural(today, "tarefa", "tarefas")} para hoje`,
+    `${plural(today, "tarefa", "tarefas")} para hoje`,
     data.tasks.overdue.length > 0 && `${plural(data.tasks.overdue.length, "tarefa atrasada", "tarefas atrasadas")}`,
     data.calendar.connected && `${plural(upcoming(data, now).length, "compromisso", "compromissos")} pela frente`,
     data.email.connected && spokenUnread(data.email.unread),
@@ -100,9 +100,6 @@ function focusFact(data: DashboardData, now: Date) {
 }
 
 function tasks(data: DashboardData, now: Date) {
-  if (!data.notion.configured && data.tasks.today.length + data.tasks.overdue.length === 0) {
-    return ["O Notion ainda não está conectado, então não há tarefas para mostrar.", "A conexão é feita em Ajustes."];
-  }
   const { today, overdue, doing } = data.tasks;
   const open = today.filter(isOpen);
   const facts: string[] = [];

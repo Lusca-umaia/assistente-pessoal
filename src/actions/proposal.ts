@@ -5,6 +5,7 @@ import { withTimeout } from "@/lib/memo";
 import { requireUser } from "@/lib/session";
 import { startChat } from "@/services/ai/priority";
 import { loadDashboard } from "@/services/dashboard/load";
+import { mirrorLater } from "@/services/notion/later";
 import { getUpcoming } from "@/services/sync/upcoming";
 import { applyProposal, type ApplyResult, undoChanges } from "@/services/tasks/apply";
 import { plannerModel, planTasks } from "@/services/tasks/planner";
@@ -14,7 +15,7 @@ type Result<T> = { ok: true; data: T } | { ok: false; error: string };
 
 const fail = (error: unknown): { ok: false; error: string } => ({
   ok: false,
-  error: error instanceof Error ? error.message : "Não foi possível gravar no Notion.",
+  error: error instanceof Error ? error.message : "Não foi possível gravar.",
 });
 
 /** Grava o que a pessoa confirmou na proposta. */
@@ -24,6 +25,7 @@ export async function applyProposalAction(input: ProposalInput): Promise<Result<
   if (!parsed.success) return { ok: false, error: "A proposta tem algum campo inválido. Confira e tente de novo." };
   try {
     const data = await applyProposal(user.id, parsed.data);
+    mirrorLater(user.id);
     revalidatePath("/", "layout");
     return { ok: true, data };
   } catch (error) {
@@ -36,7 +38,8 @@ export async function undoProposalAction(ids: number[]): Promise<Result<{ undone
   const user = await requireUser();
   if (!Array.isArray(ids) || ids.length === 0 || ids.length > 50 || !ids.every(Number.isInteger)) return { ok: false, error: "Nada para desfazer." };
   try {
-    const data = await undoChanges(user.id, ids);
+    const { pages, ...data } = await undoChanges(user.id, ids);
+    mirrorLater(user.id, pages);
     revalidatePath("/", "layout");
     return { ok: true, data };
   } catch (error) {

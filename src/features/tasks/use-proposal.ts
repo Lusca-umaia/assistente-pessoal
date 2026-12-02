@@ -10,7 +10,7 @@ import { useDashboard } from "@/features/dashboard/context";
 import type { PersonalTask } from "@/services/dashboard/types";
 import type { ActionResult, TaskActions } from "./use-task-actions";
 
-const FAILED = "Não foi possível gravar no Notion. Tente de novo.";
+const FAILED = "Não foi possível gravar. Tente de novo.";
 
 /** A proposta aberta: correções, confirmação e desfazer. */
 export function useProposal(actions: TaskActions) {
@@ -40,7 +40,7 @@ export function useProposal(actions: TaskActions) {
 
   const openBlank = useCallback(() => open({ origin: "pessoa", message: "", items: [createItem({})] }), [open]);
 
-  /** Leva uma tarefa de reunião para o Notion, no formato da base. */
+  /** Leva uma tarefa de reunião para as tarefas, com área, dia e prioridade. */
   const openFromMeeting = useCallback(
     (task: PersonalTask) =>
       open({
@@ -135,7 +135,7 @@ export function useProposal(actions: TaskActions) {
             if (!undone?.ok) return { ok: false, message: undone?.error ?? FAILED };
             return undone.data.failed > 0
               ? { ok: false, message: "Parte das mudanças não pôde ser desfeita." }
-              : { ok: true, message: "Desfeito. A Central de Tarefas está como antes." };
+              : { ok: true, message: "Desfeito. As tarefas estão como antes." };
           });
         }
         if (failed.length > 0) {

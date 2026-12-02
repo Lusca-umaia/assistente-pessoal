@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { CalendarPlusIcon, PlusIcon } from "lucide-react";
 import { AreaDot } from "@/components/area";
-import { Button, buttonClass } from "@/components/button";
+import { Button } from "@/components/button";
 import { Empty, PageTitle, Section } from "@/components/section";
 import { useDashboard } from "@/features/dashboard/context";
 import { cn } from "@/lib/utils";
@@ -100,18 +100,6 @@ export function TasksView({ view, editAreas, newArea }: { view: TasksViewId; edi
     { id: "sem-data", label: "Sem data", count: backlog.length },
     { id: "recorrentes", label: "Recorrentes", count: recurring.length },
   ];
-
-  if (!data.notion.configured && data.tasks.open.length === 0) {
-    return (
-      <>
-        <PageTitle title="Tarefas" />
-        <Empty>Conecte a sua base de tarefas do Notion para vê-las aqui e criar novas.</Empty>
-        <Link href="/ajustes" className={buttonClass("primary", "mt-4 w-fit")}>
-          Conectar o Notion
-        </Link>
-      </>
-    );
-  }
 
   return (
     <ProposalProvider value={proposal}>

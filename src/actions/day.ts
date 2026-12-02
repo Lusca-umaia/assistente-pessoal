@@ -55,7 +55,7 @@ export async function closeDayAction(input: { done: number; moved: number; start
   const data = {
     done: count(input.done),
     moved: count(input.moved),
-    startWith: input.startWith && /^(notion|meeting)-\d+$/.test(input.startWith) ? input.startWith : null,
+    startWith: input.startWith && /^(local|meeting)-\d+$/.test(input.startWith) ? input.startWith : null,
   };
   await prisma.dailyClosing.upsert({
     where: { userId_date: { userId: user.id, date } },

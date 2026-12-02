@@ -16,7 +16,7 @@ const INFO = {
   agenda: { name: "Google Agenda", text: "Os compromissos do dia." },
   drive: { name: "Google Drive", text: "As transcrições das reuniões, de onde saem os resumos e as suas tarefas." },
   gmail: { name: "Gmail", text: "Os e-mails não lidos, só para leitura." },
-  notion: { name: "Notion", text: "A sua base de tarefas. O que muda aqui muda lá." },
+  notion: { name: "Notion", text: "Uma cópia das suas tarefas numa base do Notion. O que muda aqui vai para lá, e o que muda lá volta. Sem ele, as tarefas continuam aqui." },
   clima: { name: "Clima", text: "Tempo e previsão da semana, do Open-Meteo." },
   cotacoes: { name: "Cotações", text: "Dólar, euro e bitcoin, da AwesomeAPI." },
   noticias: { name: "Notícias", text: "Tecnologia, política, economia e games." },
@@ -114,7 +114,7 @@ function Account({ view, notion }: { view: IntegrationView; notion?: NotionStatu
           )}
         </div>
       </div>
-      {confirming && <p className="mt-3 text-sm text-ink-2">Apaga o token e as tarefas copiadas para cá. Nada é apagado no Notion.</p>}
+      {confirming && <p className="mt-3 text-sm text-ink-2">Apaga o token. As tarefas ficam aqui, e nada é apagado no Notion.</p>}
       {open && notion && (
         <div className="appear mt-6 mb-2">
           <NotionSettings status={notion} onClose={() => setOpen(false)} />

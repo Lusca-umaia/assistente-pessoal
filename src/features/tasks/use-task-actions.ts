@@ -2,8 +2,7 @@
 
 import { useCallback, useMemo, useRef } from "react";
 import { toast } from "sonner";
-import { moveTaskAction, setNotionTaskDoneAction } from "@/actions/notion";
-import { setTaskDone } from "@/actions/tasks";
+import { moveTaskAction, setTaskDone, setTaskItemDoneAction } from "@/actions/tasks";
 import { closeDayAction, reopenDayAction } from "@/actions/day";
 import { useDashboard } from "@/features/dashboard/context";
 import type { PersonalTask } from "@/services/dashboard/types";
@@ -24,7 +23,7 @@ async function setDone(task: PersonalTask, done: boolean): Promise<string | null
       return null;
     }
     // Ao reabrir, volta para o status que tinha (por exemplo, "Fazendo").
-    const result = await setNotionTaskDoneAction(task.id, done, done ? undefined : (task.status ?? undefined));
+    const result = await setTaskItemDoneAction(task.id, done, done ? undefined : (task.status ?? undefined));
     return result.ok ? null : result.error;
   } catch {
     return FAILED;

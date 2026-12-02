@@ -11,13 +11,13 @@ import type { Weather, WeatherDay } from "@/services/world/weather";
 export type { EmailSummary, NewsTopic, Quote, Weather, WeatherDay };
 
 /**
- * Tarefa pessoal, no formato da Central de Tarefas do Notion. As identificadas
- * em reuniões usam o mesmo formato e podem ser levadas para lá.
+ * Tarefa pessoal, guardada aqui (e copiada para o Notion, se conectado). As
+ * identificadas em reuniões usam o mesmo formato e podem ser levadas para lá.
  */
 export interface PersonalTask {
-  key: string; // "notion-12" | "meeting-3"
+  key: string; // "local-12" | "meeting-3"
   id: number;
-  source: "notion" | "meeting";
+  source: "local" | "meeting";
   title: string;
   status: string | null;
   statusGroup: "todo" | "doing" | "done";
@@ -31,6 +31,7 @@ export interface PersonalTask {
   /** Dia em que aparece: "Quando" ou, se vazio, o prazo (a fórmula "Data" da base). */
   date: string | null;
   dueDate: string | null; // "Prazo"
+  /** Página no Notion, se a tarefa tem uma. */
   url: string | null;
 }
 
@@ -87,8 +88,8 @@ export interface DashboardData {
   rhythm: Rhythm;
   /** Áreas, da mais importante para a menos. Vazia se a pessoa não ordenou. */
   areaOrder: string[];
-  /** Opções da base, para criar tarefas. Null sem o Notion. */
-  taskOptions: TaskOptions | null;
+  /** Áreas e opções para criar tarefas. */
+  taskOptions: TaskOptions;
   weather: Weather | null;
   quotes: Quote[] | null;
   email: { connected: boolean; unread: number; items: EmailSummary[]; error: string | null };

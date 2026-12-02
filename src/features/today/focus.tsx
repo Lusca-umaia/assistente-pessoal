@@ -69,12 +69,12 @@ function Nothing({ plan }: { plan: DayPlan }) {
     );
   }
   if (late) return <Frame eyebrow="Por hoje" title="Chega"><Text>Nada do que sobrou vence hoje.</Text></Frame>;
-  if (!data.notion.configured) {
+  if (data.tasks.open.length === 0 && data.tasks.doneToday.length === 0) {
     return (
-      <Frame eyebrow="Para começar" title="Traga as suas tarefas">
-        <Text>Com a sua base do Notion, o Jarvis diz por onde começar e encaixa as tarefas no dia.</Text>
-        <Link href="/ajustes" className={buttonClass("primary", "mt-6")}>
-          Conectar o Notion
+      <Frame eyebrow="Para começar" title="Crie a primeira tarefa">
+        <Text>Pelo botão de mais, no alto, ou falando: “cria uma tarefa revisar o relatório para sexta”. O Jarvis diz por onde começar e encaixa as tarefas no dia.</Text>
+        <Link href="/tarefas" className={buttonClass("primary", "mt-6")}>
+          Abrir as tarefas
         </Link>
       </Frame>
     );
@@ -142,8 +142,8 @@ export function Focus({ plan, onSkip, actions }: Props) {
             Trocar
           </Button>
         )}
-        {task.source === "notion" && !focus.optional && (
-          <Button onClick={() => postpone(task)} disabled={pending} title="Passa para amanhã no Notion">
+        {task.source === "local" && !focus.optional && (
+          <Button onClick={() => postpone(task)} disabled={pending} title="Passa para amanhã">
             Adiar
           </Button>
         )}

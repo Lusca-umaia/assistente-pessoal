@@ -53,15 +53,13 @@ export async function disconnectIntegrationAction(key: IntegrationKey): Promise<
 
   await setEnabled(user.id, key, false);
 
-  // O Notion guarda um token e uma cópia das tarefas: os dois saem daqui.
+  // O token sai. As tarefas ficam, porque moram aqui; a base é lembrada para, se voltar a
+  // mesma, as páginas de lá continuarem ligadas a elas.
   if (key === "notion") {
-    await prisma.$transaction([
-      prisma.notionTask.deleteMany({ where: { userId: user.id } }),
-      prisma.user.update({
-        where: { id: user.id },
-        data: { notionToken: null, notionDatabaseId: null, notionDatabaseTitle: null, notionSyncedAt: null, notionSyncError: null },
-      }),
-    ]);
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { notionToken: null, notionDatabaseTitle: null, notionSyncedAt: null, notionSyncError: null },
+    });
   }
   return done(user.id);
 }

@@ -54,6 +54,7 @@ function NewArea({ areas, initial, onCreated }: { areas: AreaOption[]; initial: 
       const result = await addAreaAction({ name: parsed.data, color });
       if (!result.ok) return setError(result.error);
       toast.success(`Área ${result.data} criada.`);
+      if (result.warning) toast.warning(result.warning);
       setName("");
       setPicked(null);
       setError(null);
@@ -88,6 +89,7 @@ function NewArea({ areas, initial, onCreated }: { areas: AreaOption[]; initial: 
 
 /** Apagar: com tarefas dentro, é preciso dizer para onde elas vão. */
 function Removal({ area, others, onDone, onCancel }: { area: AreaOption; others: AreaOption[]; onDone: () => void; onCancel: () => void }) {
+  const { data } = useDashboard();
   const [count, setCount] = useState<number | null>(null);
   const [target, setTarget] = useState("");
   const [left, setLeft] = useState<number | null>(null);
@@ -125,6 +127,7 @@ function Removal({ area, others, onDone, onCancel }: { area: AreaOption; others:
         const result = await removeAreaAction(area.name, target === NO_AREA);
         if (!result.ok) return setError(result.error);
         toast.success(`Área ${area.name} apagada.`);
+        if (result.warning) toast.warning(result.warning);
         onDone();
       } catch {
         setError("A conexão caiu no meio. O que já mudou continua valendo; tente de novo.");
@@ -140,7 +143,7 @@ function Removal({ area, others, onDone, onCancel }: { area: AreaOption; others:
       ) : (
         <p className="max-w-prose text-sm text-ink-2">
           {count === 0 ? "Nenhuma tarefa está nesta área." : `${plural(count, "tarefa está", "tarefas estão")} nesta área, contando as concluídas.`} Não dá para
-          desfazer, e visões do Notion que filtram por ela deixam de achar.
+          desfazer{data.notion.configured ? ", e a área também sai da base do Notion" : ""}.
         </p>
       )}
       {error && (
@@ -208,7 +211,7 @@ interface Props {
   onClose: () => void;
 }
 
-/** Criar e apagar as áreas da base, direto no Notion, e dizer quais importam mais. */
+/** Criar e apagar as áreas (e, com o Notion, as opções da base de lá), e dizer quais importam mais. */
 export function AreaManager({ initialName = "", onCreated, onRemoved, onClose }: Props) {
   const { data } = useDashboard();
   const [removing, setRemoving] = useState<string | null>(null);

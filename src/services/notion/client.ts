@@ -6,7 +6,7 @@ const API = process.env.NOTION_API_URL ?? "https://api.notion.com/v1";
 const VERSION = "2022-06-28";
 const TIMEOUT_MS = 15_000;
 
-class NotionError extends Error {
+export class NotionError extends Error {
   constructor(
     message: string,
     readonly status: number,

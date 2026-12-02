@@ -31,9 +31,9 @@ model User {
   team          String?
   area          String?
   projects      String? // projetos e responsabilidades (texto livre)
-  summaryDetail String  @default("curto") // "curto" | "detalhado"
-  workStart     String  @default("09:00")
-  workEnd       String  @default("18:00")
+  summaryDetail String    @default("curto") // "curto" | "detalhado"
+  workStart     String    @default("09:00")
+  workEnd       String    @default("18:00")
 
   // Ritmo e ordem das áreas: usados pelas regras que escolhem o que fazer e quando
   focusTime    String @default("livre") // src/lib/rhythm.ts
@@ -59,15 +59,16 @@ model User {
   // Chave do Gemini, colada na tela Integrações. Se vazia, usa a do .env.
   geminiApiKey String?
 
-  sessions    Session[]
-  meetings    Meeting[]
-  tasks       Task[]
-  notionTasks NotionTask[]
+  sessions     Session[]
+  meetings     Meeting[]
+  tasks        Task[]
+  taskItems    TaskItem[]
+  areas        Area[]
   integrations IntegrationSetting[]
-  notes       DailyNote[]
-  closings    DailyClosing[]
-  taskChanges TaskChange[]
-  syncRuns    SyncRun[]
+  notes        DailyNote[]
+  closings     DailyClosing[]
+  taskChanges  TaskChange[]
+  syncRuns     SyncRun[]
 }
 
 model Session {
@@ -136,35 +137,52 @@ model Task {
   dueDate     String?
   done        Boolean   @default(false)
   completedAt DateTime?
-  notionPageId String?  // levada para o Notion: passa a valer a de lá
+  taskItemId  Int? // levada para as tarefas: passa a valer a de lá
   createdAt   DateTime  @default(now())
 
   @@index([userId, done])
 }
 
-/// Tarefas pessoais sincronizadas de uma base do Notion (trabalho, faculdade, projetos...).
-model NotionTask {
-  id            Int      @id @default(autoincrement())
+/// Tarefas pessoais (trabalho, faculdade, projetos...). Moram aqui; com o Notion conectado,
+/// cada uma tem uma página espelhada lá, e as mudanças vão e voltam pela sincronização.
+model TaskItem {
+  id            Int       @id @default(autoincrement())
   userId        Int
-  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  notionPageId  String
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   title         String
-  status        String? // nome do status no Notion ("A fazer", "Fazendo", "Feito")
-  statusGroup   String   @default("todo") // "todo" | "doing" | "done"
+  status        String? // nome do status ("A fazer", "Fazendo", "Feito")
+  statusGroup   String    @default("todo") // "todo" | "doing" | "done"
   area          String? // Área / categoria
-  areaColor     String? // cor da opção no Notion
+  areaColor     String? // cor da área
   priority      String?
   effort        String?
   recurrence    String? // "Única", "Diária"...
   scheduledDate String? // YYYY-MM-DD — quando vou fazer
   dueDate       String? // YYYY-MM-DD — prazo
-  url           String
-  notionEditedAt DateTime
-  completedAt   DateTime? // quando vimos a tarefa passar para concluída
-  syncedAt      DateTime @default(now())
+  completedAt   DateTime? // quando foi concluída
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @default(now()) @updatedAt
+
+  // Cópia no Notion, se conectado
+  notionPageId   String?
+  url            String? // página no Notion
+  notionEditedAt DateTime? // última edição lá, como vista na sincronização
+  syncedAt       DateTime?
+  notionDirty    Boolean   @default(false) // mudou aqui e ainda não foi para lá
 
   @@unique([userId, notionPageId])
   @@index([userId, statusGroup])
+}
+
+/// Áreas das tarefas. Com o Notion conectado, espelham as opções da propriedade de área.
+model Area {
+  userId    Int
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String
+  color     String   @default("gray") // cores do Notion: src/services/tasks/areas.ts
+  createdAt DateTime @default(now())
+
+  @@id([userId, name])
 }
 
 /// Integrações ligadas ou desligadas na tela Integrações (sem linha = padrão).
@@ -189,20 +207,20 @@ model DailyNote {
   @@id([userId, date])
 }
 
-/// O que o Jarvis criou ou remarcou na Central de Tarefas. Serve para desfazer e para os limites da IA.
+/// O que o Jarvis criou ou remarcou nas tarefas. Serve para desfazer e para os limites da IA.
 model TaskChange {
-  id           Int       @id @default(autoincrement())
-  userId       Int
-  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  kind         String // "create" | "move"
-  origin       String // "pessoa" | "regra" | "ia"
-  notionPageId String
-  title        String
-  before       String? // Quando, antes de remarcar
-  after        String? // Quando, depois
+  id            Int       @id @default(autoincrement())
+  userId        Int
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind          String // "create" | "move"
+  origin        String // "pessoa" | "regra" | "ia"
+  taskId        Int
+  title         String
+  before        String? // Quando, antes de remarcar
+  after         String? // Quando, depois
   meetingTaskId Int?
-  createdAt    DateTime  @default(now())
-  undoneAt     DateTime?
+  createdAt     DateTime  @default(now())
+  undoneAt      DateTime?
 
   @@index([userId, createdAt])
 }
@@ -224,7 +242,7 @@ model DailyClosing {
   date      String
   done      Int // concluídas no dia
   moved     Int // remarcadas no fechamento
-  startWith String? // tarefa escolhida para começar o próximo dia ("notion-12")
+  startWith String? // tarefa escolhida para começar o próximo dia ("local-12")
   createdAt DateTime @default(now())
 
   @@id([userId, date])

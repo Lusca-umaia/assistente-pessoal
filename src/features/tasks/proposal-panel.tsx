@@ -190,8 +190,9 @@ function MoveRow({ item, state }: { item: MoveItem; state: ProposalState }) {
   );
 }
 
-/** O que o Jarvis propõe gravar no Notion: dá para corrigir antes de confirmar. */
+/** O que o Jarvis propõe gravar nas tarefas: dá para corrigir antes de confirmar. */
 export function ProposalPanel({ state, onClose }: { state: ProposalState; onClose: () => void }) {
+  const { data } = useDashboard();
   const [, startTransition] = useTransition();
   const { proposal, saving, confirm, addBlank } = state;
   if (!proposal) return null;
@@ -241,7 +242,7 @@ export function ProposalPanel({ state, onClose }: { state: ProposalState; onClos
         <Button onClick={addBlank} disabled={saving} icon={<PlusIcon />}>
           Outra tarefa
         </Button>
-        <p className="text-sm text-ink-3">Grava na sua base do Notion. Dá para desfazer.</p>
+        <p className="text-sm text-ink-3">{data.notion.configured ? "Grava aqui e na sua base do Notion." : "Grava nas suas tarefas."} Dá para desfazer.</p>
       </div>
     </section>
   );

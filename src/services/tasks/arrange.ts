@@ -87,7 +87,7 @@ export function arrange(data: DashboardData, events: UpcomingEvent[], scope: Arr
     week: [...overdue, ...soon, ...backlog.filter((t) => /alta|high/i.test(t.priority ?? ""))],
     undated: [...soon, ...backlog],
   };
-  const wanted = new Map(pool[scope].filter((t) => t.source === "notion" && !isDaily(t) && (area === null || t.area === area)).map((t) => [t.key, t]));
+  const wanted = new Map(pool[scope].filter((t) => t.source === "local" && !isDaily(t) && (area === null || t.area === area)).map((t) => [t.key, t]));
   if (wanted.size === 0) return null;
 
   // Na ordem de importância: quem é mais urgente escolhe o dia primeiro.

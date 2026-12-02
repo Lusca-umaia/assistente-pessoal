@@ -1,15 +1,14 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { isDateKey } from "@/lib/date";
 import { parseNotionId } from "@/lib/notion-id";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/session";
 import { setEnabled } from "@/services/integrations/settings";
-import { getNotionConfig, notionFetch } from "@/services/notion/client";
+import { notionFetch } from "@/services/notion/client";
 import { syncNotionTasks } from "@/services/notion/sync";
 import { describeNotionDatabase, listNotionDatabases } from "@/services/notion/databases";
-import { setNotionTaskDate, setNotionTaskDone } from "@/services/notion/tasks";
+import { forgetNotionOptions } from "@/services/tasks/options";
 
 type Result<T> = { ok: true; data: T } | { ok: false; error: string };
 
@@ -33,47 +32,6 @@ export async function syncNotionAction(force = true) {
   const result = await syncNotionTasks(user.id, { force });
   if (!result.skipped) revalidatePath("/", "layout");
   return result;
-}
-
-/** Conclui ou reabre uma tarefa no Notion e no banco local. */
-export async function setNotionTaskDoneAction(taskId: number, done: boolean, previous?: string): Promise<Result<null>> {
-  const user = await requireUser();
-  try {
-    const [task, config] = await Promise.all([
-      prisma.notionTask.findFirst({ where: { id: taskId, userId: user.id } }),
-      getNotionConfig(user.id),
-    ]);
-    if (!config) return { ok: false, error: "O Notion está desconectado. Conecte em Ajustes." };
-    if (!task) return { ok: false, error: "Tarefa não encontrada." };
-
-    const status = await setNotionTaskDone(config, task.notionPageId, done, previous);
-    await prisma.notionTask.update({ where: { id: task.id }, data: { ...status, completedAt: done ? new Date() : null } });
-    revalidatePath("/");
-    return { ok: true, data: null };
-  } catch (error) {
-    return fail(error);
-  }
-}
-
-/** Muda a data no Notion e no banco local. Devolve a anterior, para desfazer. */
-export async function moveTaskAction(taskId: number, date: string | null): Promise<Result<{ previous: string | null }>> {
-  const user = await requireUser();
-  if (date !== null && !isDateKey(date)) return { ok: false, error: "Data inválida." };
-  try {
-    const [task, config] = await Promise.all([
-      prisma.notionTask.findFirst({ where: { id: taskId, userId: user.id } }),
-      getNotionConfig(user.id),
-    ]);
-    if (!config) return { ok: false, error: "O Notion está desconectado. Conecte em Ajustes." };
-    if (!task) return { ok: false, error: "Tarefa não encontrada." };
-
-    await setNotionTaskDate(config, task.notionPageId, date);
-    await prisma.notionTask.update({ where: { id: task.id }, data: { scheduledDate: date } });
-    revalidatePath("/");
-    return { ok: true, data: { previous: task.scheduledDate } };
-  } catch (error) {
-    return fail(error);
-  }
 }
 
 /** Lista as bases que a integração enxerga, para escolher na tela. */
@@ -108,13 +66,13 @@ export async function connectNotionAction(input: { token: string; database: stri
       return { ok: false, error: `A base "${info.title}" não tem uma propriedade de Status ou caixa de seleção para marcar as tarefas.` };
     }
 
-    const changedDatabase = await prisma.user.findFirst({
-      where: { id: user.id, notionDatabaseId: { not: databaseId } },
-      select: { id: true },
-    });
+    const { notionDatabaseId: previous } = await prisma.user.findUniqueOrThrow({ where: { id: user.id }, select: { notionDatabaseId: true } });
+    if (previous) forgetNotionOptions(user.id, previous);
     await prisma.$transaction([
-      // Trocou de base: as tarefas antigas saem.
-      ...(changedDatabase ? [prisma.notionTask.deleteMany({ where: { userId: user.id } })] : []),
+      // Trocou de base: as tarefas continuam aqui e ganham páginas na base nova.
+      ...(previous && previous !== databaseId
+        ? [prisma.taskItem.updateMany({ where: { userId: user.id }, data: { notionPageId: null, url: null, notionEditedAt: null, syncedAt: null, notionDirty: false } })]
+        : []),
       prisma.user.update({
         where: { id: user.id },
         data: {

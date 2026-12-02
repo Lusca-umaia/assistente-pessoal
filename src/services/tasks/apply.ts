@@ -1,8 +1,7 @@
 import { day, today as getToday } from "@/lib/date";
 import { prisma } from "@/lib/prisma";
-import { getNotionConfig } from "@/services/notion/client";
-import { createNotionTask, setNotionTaskDate, trashNotionTask } from "@/services/notion/tasks";
 import { MAX_DAYS_AHEAD, type ProposalInput } from "./proposal";
+import { createTask, deleteTask, setTaskDate } from "./store";
 
 /** Quantas mudanças sugeridas pela IA podem ser gravadas por dia. */
 const AI_CHANGES_PER_DAY = 25;
@@ -15,8 +14,6 @@ export interface ApplyResult {
   changeIds: number[];
 }
 
-const DISCONNECTED = "O Notion está desconectado. Conecte em Ajustes.";
-
 function checkDate(date: string | null, label: string) {
   if (date === null) return;
   const parsed = day(date);
@@ -26,11 +23,11 @@ function checkDate(date: string | null, label: string) {
   if (parsed.diff(today, "day") > MAX_DAYS_AHEAD) throw new Error(`${label}: a data está longe demais.`);
 }
 
-/** Grava a proposta confirmada, um item por vez. O que falhar não impede o resto. */
+/**
+ * Grava a proposta confirmada, um item por vez, nas tarefas daqui. O que falhar não
+ * impede o resto. A cópia no Notion vai depois (src/services/notion/later.ts).
+ */
 export async function applyProposal(userId: number, { origin, items }: ProposalInput): Promise<ApplyResult> {
-  const config = await getNotionConfig(userId);
-  if (!config) throw new Error(DISCONNECTED);
-
   if (origin === "ia") {
     const used = await prisma.taskChange.count({ where: { userId, origin: "ia", createdAt: { gte: day(getToday()).startOf("day").toDate() } } });
     if (used + items.length > AI_CHANGES_PER_DAY) throw new Error(`A IA já fez ${used} mudanças hoje, e o limite é ${AI_CHANGES_PER_DAY}.`);
@@ -44,34 +41,27 @@ export async function applyProposal(userId: number, { origin, items }: ProposalI
         checkDate(item.fields.when, "Quando");
         checkDate(item.fields.due, "Prazo");
         if (item.meetingTaskId !== null) {
-          const meeting = await prisma.task.findFirst({ where: { id: item.meetingTaskId, userId, notionPageId: null } });
-          if (!meeting) throw new Error("Esta tarefa de reunião já foi levada para o Notion.");
+          const meeting = await prisma.task.findFirst({ where: { id: item.meetingTaskId, userId, taskItemId: null } });
+          if (!meeting) throw new Error("Esta tarefa de reunião já foi levada para as tarefas.");
         }
-        const task = await createNotionTask(config, item.fields);
-        await prisma.notionTask.upsert({
-          where: { userId_notionPageId: { userId, notionPageId: task.notionPageId } },
-          create: { userId, ...task },
-          update: task,
-        });
+        const task = await createTask(userId, item.fields);
         if (item.meetingTaskId !== null) {
-          await prisma.task.updateMany({ where: { id: item.meetingTaskId, userId }, data: { notionPageId: task.notionPageId } });
+          await prisma.task.updateMany({ where: { id: item.meetingTaskId, userId }, data: { taskItemId: task.id } });
         }
         const change = await prisma.taskChange.create({
-          data: { userId, kind: "create", origin, notionPageId: task.notionPageId, title: task.title, after: task.scheduledDate, meetingTaskId: item.meetingTaskId },
+          data: { userId, kind: "create", origin, taskId: task.id, title: task.title, after: task.scheduledDate, meetingTaskId: item.meetingTaskId },
         });
         result.changeIds.push(change.id);
         result.created.push(task.title);
       } else {
         checkDate(item.to, "Quando");
-        const task = await prisma.notionTask.findFirst({ where: { id: item.taskId, userId } });
-        if (!task) throw new Error("Tarefa não encontrada.");
-        await setNotionTaskDate(config, task.notionPageId, item.to);
-        await prisma.notionTask.update({ where: { id: task.id }, data: { scheduledDate: item.to } });
+        const moved = await setTaskDate(userId, item.taskId, item.to);
+        if (!moved) throw new Error("Tarefa não encontrada.");
         const change = await prisma.taskChange.create({
-          data: { userId, kind: "move", origin, notionPageId: task.notionPageId, title: task.title, before: task.scheduledDate, after: item.to },
+          data: { userId, kind: "move", origin, taskId: item.taskId, title: moved.title, before: moved.previous, after: item.to },
         });
         result.changeIds.push(change.id);
-        result.moved.push(task.title);
+        result.moved.push(moved.title);
       }
     } catch (error) {
       result.failed.push({ title, error: error instanceof Error ? error.message : "Não foi possível gravar." });
@@ -80,28 +70,27 @@ export async function applyProposal(userId: number, { origin, items }: ProposalI
   return result;
 }
 
-/** Desfaz mudanças do próprio Jarvis: a criada vai para a lixeira do Notion, a remarcada volta. */
-export async function undoChanges(userId: number, ids: number[]): Promise<{ undone: number; failed: number }> {
-  const config = await getNotionConfig(userId);
-  if (!config) throw new Error(DISCONNECTED);
-
+/**
+ * Desfaz mudanças do próprio Jarvis: a criada é apagada, a remarcada volta.
+ * Devolve as páginas do Notion que devem ir para a lixeira de lá.
+ */
+export async function undoChanges(userId: number, ids: number[]) {
   // Só o que o Jarvis registrou e ainda não foi desfeito, do mais novo para o mais antigo.
   const changes = await prisma.taskChange.findMany({ where: { userId, id: { in: ids }, undoneAt: null }, orderBy: { id: "desc" } });
+  const pages: string[] = [];
   let failed = 0;
   for (const change of changes) {
     try {
       if (change.kind === "create") {
-        await trashNotionTask(config, change.notionPageId);
-        await prisma.notionTask.deleteMany({ where: { userId, notionPageId: change.notionPageId } });
-        if (change.meetingTaskId !== null) await prisma.task.updateMany({ where: { id: change.meetingTaskId, userId }, data: { notionPageId: null } });
-      } else {
-        await setNotionTaskDate(config, change.notionPageId, change.before);
-        await prisma.notionTask.updateMany({ where: { userId, notionPageId: change.notionPageId }, data: { scheduledDate: change.before } });
+        const removed = await deleteTask(userId, change.taskId);
+        if (removed?.notionPageId) pages.push(removed.notionPageId);
+      } else if (!(await setTaskDate(userId, change.taskId, change.before))) {
+        throw new Error("Tarefa não encontrada.");
       }
       await prisma.taskChange.update({ where: { id: change.id }, data: { undoneAt: new Date() } });
     } catch {
       failed++;
     }
   }
-  return { undone: changes.length - failed, failed };
+  return { undone: changes.length - failed, failed, pages };
 }

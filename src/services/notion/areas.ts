@@ -38,6 +38,13 @@ export async function addArea(config: NotionConfig, name: string, color: string)
   return optionsOf(saved);
 }
 
+/** Garante a opção na base, com a cor daqui. Não faz nada se ela já existe. */
+export async function ensureArea(config: NotionConfig, name: string, color: string): Promise<TaskOptions> {
+  const { schema, area, options } = await load(config);
+  if (options.some((o) => sameName(o.name, name))) return optionsOf(schema);
+  return optionsOf(await saveOptions(config, area, [...options, { name, color }]));
+}
+
 const MAX_PAGES = 10;
 
 /** As tarefas da área em toda a base, inclusive as concluídas há tempos, que não ficam copiadas aqui. */

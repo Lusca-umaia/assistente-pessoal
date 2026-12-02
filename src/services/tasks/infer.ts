@@ -20,6 +20,13 @@ const DEEP = /\b(?:estud\w*|escrev\w*|redig\w*|reda[çc][ãa]o|program\w*|implem
 const MEDIUM = /\b(?:exerc[íi]cios?|lista|corrig\w*|corre[çc][õo]es|revis\w*|reuni[ãa]o|resumo|leitura|ler)\b/i;
 const LIGHT = /\b(?:lig\w*|telefon\w*|pag\w*|compr\w*|mand\w*|envi\w*|respond\w*|marc\w*|agend\w*|lev\w*|busc\w*|imprim\w*|confirm\w*|avis\w*|renov\w*)\b/i;
 
+/** A opção da lista com o mesmo nível do valor ("Alta" e "High"), para levar de uma base a outra. */
+export function sameLevel(value: string, options: string[], field: "priority" | "effort") {
+  const table = field === "priority" ? PRIORITY : EFFORT;
+  const level = (Object.keys(table) as Level[]).find((l) => table[l].test(value));
+  return level ? optionOf(options, table, level) : null;
+}
+
 const quote = (name: string | null, text: string) => (name ? [`  - "${name}": ${text}`] : []);
 
 /** As regras de dedução, com os nomes das opções desta base. */

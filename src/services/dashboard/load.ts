@@ -1,5 +1,5 @@
 import type { DashboardData, NewsCard, PersonalTask, WeekDay } from "./types";
-import type { NotionTask, Task, User } from "@/generated/prisma/client";
+import type { Task, TaskItem, User } from "@/generated/prisma/client";
 import { findConflicts } from "@/lib/agenda";
 import { day, formatDayLong, toDateKey, today as getToday } from "@/lib/date";
 import { env } from "@/lib/env";
@@ -12,11 +12,11 @@ import { getSettings } from "@/services/integrations/settings";
 import { addressOf } from "@/services/jarvis/persona";
 import { getNews } from "@/services/news/news";
 import { getNotionConfig } from "@/services/notion/client";
-import { getTaskOptions } from "@/services/notion/options";
 import { syncNotionTasks } from "@/services/notion/sync";
 import { agendaKey, refreshAgenda } from "@/services/sync/agenda";
 import { releaseStuckRuns, toSyncRunView } from "@/services/sync/sync";
 import { areaOrderSchema, areaRank } from "@/services/tasks/areas";
+import { getTaskOptions } from "@/services/tasks/options";
 import { voiceName } from "@/services/voice/catalog";
 import { isParakeetInstalled } from "@/services/voice/parakeet";
 import { installedVoices, resolveVoice } from "@/services/voice/voices";
@@ -45,10 +45,10 @@ const importance = (areas: string[]) => (a: PersonalTask, b: PersonalTask) =>
 
 const isRecurring = (t: PersonalTask) => t.recurrence !== null && !/^(única|unica|once)$/i.test(t.recurrence);
 
-const fromNotion = (t: NotionTask): PersonalTask => ({
-  key: `notion-${t.id}`,
+const fromItem = (t: TaskItem): PersonalTask => ({
+  key: `local-${t.id}`,
   id: t.id,
-  source: "notion",
+  source: "local",
   title: t.title,
   status: t.status,
   statusGroup: t.statusGroup as PersonalTask["statusGroup"],
@@ -113,14 +113,14 @@ export async function loadDashboard(user: User): Promise<DashboardData> {
   const { enabled, city, voice, treatment } = await getSettings(user.id);
   const calendar = enabled.agenda && user.googleRefreshToken !== null;
 
-  // Notion e agenda: atualiza o que estiver velho, sem segurar a página por muito tempo.
+  // Cópia no Notion e agenda: atualiza o que estiver velho, sem segurar a página por muito tempo.
   await Promise.all([
     releaseStuckRuns(user.id),
     withTimeout(syncNotionTasks(user.id), WAIT_MS, null),
     calendar && withTimeout(memo(agendaKey(user.id), AGENDA_TTL_MS, () => refreshAgenda(user.id)), WAIT_MS, null),
   ]);
 
-  const [storedAgenda, meetingTasks, doneMeetingTasks, notionTasks, closings, note, latestRun, lastSuccess, freshUser, notionConfig, weather, quotes, email, news, taskOptions] =
+  const [storedAgenda, meetingTasks, doneMeetingTasks, items, closings, note, latestRun, lastSuccess, freshUser, notionConfig, weather, quotes, email, news, taskOptions] =
     await Promise.all([
       prisma.meeting.findMany({
         where: { userId: user.id, date: today },
@@ -128,16 +128,19 @@ export async function loadDashboard(user: User): Promise<DashboardData> {
         orderBy: [{ allDay: "desc" }, { startAt: "asc" }],
       }),
       prisma.task.findMany({
-        where: { userId: user.id, done: false, notionPageId: null },
+        where: { userId: user.id, done: false, taskItemId: null },
         include: { meeting: { select: { title: true } } },
         orderBy: { createdAt: "desc" },
         take: 30,
       }),
       prisma.task.findMany({
-        where: { userId: user.id, done: true, notionPageId: null, completedAt: { gte: startOfToday } },
+        where: { userId: user.id, done: true, taskItemId: null, completedAt: { gte: startOfToday } },
         include: { meeting: { select: { title: true } } },
       }),
-      prisma.notionTask.findMany({ where: { userId: user.id } }),
+      // Concluídas: só as mexidas na última semana. As antigas ficam guardadas, fora do dia.
+      prisma.taskItem.findMany({
+        where: { userId: user.id, OR: [{ statusGroup: { not: "done" } }, { updatedAt: { gte: day(today).subtract(7, "day").toDate() } }] },
+      }),
       prisma.dailyClosing.findMany({ where: { userId: user.id, date: { gte: since, lte: today } }, orderBy: { date: "desc" } }),
       prisma.dailyNote.findUnique({ where: { userId_date: { userId: user.id, date: today } } }),
       prisma.syncRun.findFirst({ where: { userId: user.id }, orderBy: { id: "desc" } }),
@@ -148,7 +151,7 @@ export async function loadDashboard(user: User): Promise<DashboardData> {
       enabled.cotacoes ? getQuotes() : null,
       loadEmails(user.id),
       enabled.noticias ? loadNews() : [],
-      withTimeout(getTaskOptions(user.id), WAIT_MS, null),
+      getTaskOptions(user.id),
     ]);
 
   // Agenda desligada: o histórico continua guardado, mas não aparece em Hoje.
@@ -159,7 +162,7 @@ export async function loadDashboard(user: User): Promise<DashboardData> {
   const areaOrder = savedOrder.success ? savedOrder.data : [];
   const byImportance = importance(areaOrder);
 
-  const all = [...notionTasks.map(fromNotion), ...meetingTasks.map(fromMeeting), ...doneMeetingTasks.map(fromMeeting)];
+  const all = [...items.map(fromItem), ...meetingTasks.map(fromMeeting), ...doneMeetingTasks.map(fromMeeting)];
   const open = all.filter((t) => t.statusGroup !== "done").sort(byImportance);
 
   // Como na visão "Hoje": vale o que chegou pelo Quando ou pelo Prazo.
@@ -195,7 +198,7 @@ export async function loadDashboard(user: User): Promise<DashboardData> {
   });
 
   const doneToday = [
-    ...notionTasks.filter((t) => t.statusGroup === "done" && t.completedAt && t.completedAt >= startOfToday).map(fromNotion),
+    ...items.filter((t) => t.statusGroup === "done" && t.completedAt && t.completedAt >= startOfToday).map(fromItem),
     ...doneMeetingTasks.map(fromMeeting),
   ];
   const closing = closings.find((c) => c.date === today) ?? null;
@@ -214,7 +217,7 @@ export async function loadDashboard(user: User): Promise<DashboardData> {
     week,
     rhythm,
     areaOrder,
-    taskOptions: taskOptions && {
+    taskOptions: {
       ...taskOptions,
       areas: [...taskOptions.areas].sort((a, b) => areaRank(areaOrder, a.name) - areaRank(areaOrder, b.name)),
     },
@@ -227,7 +230,7 @@ export async function loadDashboard(user: User): Promise<DashboardData> {
       disabled: !enabled.notion,
       syncedAt: freshUser.notionSyncedAt?.toISOString() ?? null,
       error: freshUser.notionSyncError,
-      count: notionTasks.length,
+      count: items.filter((t) => t.notionPageId !== null).length,
     },
     ai: { enabled: enabled.ia, treatment },
     // Um por dia na apresentação: se mudasse a cada carga, as falas seriam reescritas.

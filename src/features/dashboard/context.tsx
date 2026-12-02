@@ -39,7 +39,7 @@ export function DashboardProvider({ data, children }: { data: DashboardData; chi
 
   const [isSyncingNotion, setSyncingNotion] = useState(false);
 
-  /** Puxa a Central de Tarefas do Notion e recarrega a página. */
+  /** Troca as mudanças com a cópia no Notion e recarrega a página. */
   const syncNotion = useCallback(
     async ({ force = true, silent = false } = {}) => {
       if (!data.notion.configured) return;

@@ -92,7 +92,7 @@ async function checkNotion(userId: number): Promise<Check> {
   if (!config) return OFF;
   const [saved, count] = await Promise.all([
     prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { notionDatabaseTitle: true, notionSyncError: true } }),
-    prisma.notionTask.count({ where: { userId } }),
+    prisma.taskItem.count({ where: { userId, notionPageId: { not: null } } }),
   ]);
   if (saved.notionSyncError) return failed(saved.notionSyncError);
   const tasks = count === 1 ? "1 tarefa" : `${count} tarefas`;

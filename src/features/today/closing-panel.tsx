@@ -168,7 +168,7 @@ export function ClosingPanel({ closing, actions, onClose }: { closing: Closing; 
           {moving > 0 ? `Mudar ${moving} e fechar` : "Fechar o dia"}
         </Button>
         <p className="text-sm text-ink-3">
-          {moving > 0 ? `${plural(moving, "tarefa muda", "tarefas mudam")} de data no Notion. Dá para desfazer.` : "Nenhuma tarefa muda de data."}
+          {moving > 0 ? `${plural(moving, "tarefa muda", "tarefas mudam")} de data. Dá para desfazer.` : "Nenhuma tarefa muda de data."}
         </p>
       </div>
     </section>

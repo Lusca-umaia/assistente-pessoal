@@ -3,8 +3,7 @@
 import { useOptimistic, useTransition } from "react";
 import { CalendarPlusIcon, SendIcon } from "lucide-react";
 import { toast } from "sonner";
-import { setNotionTaskDoneAction } from "@/actions/notion";
-import { setTaskDone } from "@/actions/tasks";
+import { setTaskDone, setTaskItemDoneAction } from "@/actions/tasks";
 import { Area } from "@/components/area";
 import { IconButton } from "@/components/button";
 import { CheckButton } from "@/components/check-button";
@@ -34,7 +33,7 @@ interface Props {
   placeable?: boolean;
 }
 
-/** Tarefa com caixa de seleção; conclui no Notion (ou no banco, se veio de reunião). */
+/** Tarefa com caixa de seleção; concluir também vai para o Notion, se a tarefa tem página lá. */
 export function TaskRow({ task, showDay = false, hideArea = false, placeable = false }: Props) {
   const { data } = useDashboard();
   const proposal = useProposalContext();
@@ -47,8 +46,8 @@ export function TaskRow({ task, showDay = false, hideArea = false, placeable = f
       const next = !done;
       setGroup(next ? "done" : "todo");
       try {
-        if (task.source === "notion") {
-          const result = await setNotionTaskDoneAction(task.id, next);
+        if (task.source === "local") {
+          const result = await setTaskItemDoneAction(task.id, next);
           if (!result.ok) {
             toast.error(result.error);
             return;
@@ -95,13 +94,13 @@ export function TaskRow({ task, showDay = false, hideArea = false, placeable = f
         {details.length > 0 && !done && <p className="flex flex-wrap gap-x-4 gap-y-0.5 text-sm text-ink-3">{details.map((d, i) => <span key={i}>{d}</span>)}</p>}
       </div>
 
-      {placeable && proposal && task.source === "notion" && (
+      {placeable && proposal && task.source === "local" && (
         <IconButton label={`Encaixar "${task.title}" num dia`} onClick={() => void proposal.openPlace(task)} className="-my-1.5">
           <CalendarPlusIcon />
         </IconButton>
       )}
       {task.source === "meeting" && !done && proposal && data.taskOptions && (
-        <IconButton label={`Levar "${task.title}" para o Notion`} onClick={() => proposal.openFromMeeting(task)} className="-my-1.5">
+        <IconButton label={`Levar "${task.title}" para as tarefas`} onClick={() => proposal.openFromMeeting(task)} className="-my-1.5">
           <SendIcon />
         </IconButton>
       )}

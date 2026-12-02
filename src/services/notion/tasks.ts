@@ -1,6 +1,6 @@
 import { toDateKey } from "@/lib/date";
-import type { TaskFields, TaskOptions } from "@/services/tasks/proposal";
-import { type NotionConfig, notionFetch } from "./client";
+import type { TaskOptions } from "@/services/tasks/proposal";
+import { type NotionConfig, NotionError, notionFetch } from "./client";
 import { areaOptions, type DatabaseSchema, detectMapping, fetchSchema, groupForName, type StatusGroup, type TaskMapping } from "./schema";
 
 interface PropertyValue {
@@ -13,7 +13,7 @@ interface PropertyValue {
   date?: { start: string; end: string | null } | null;
 }
 
-interface Page {
+export interface Page {
   id: string;
   url: string;
   last_edited_time: string;
@@ -49,7 +49,7 @@ export interface NotionTaskData {
 const dateKey = (value: string | undefined | null) =>
   !value ? null : value.length === 10 ? value : toDateKey(value);
 
-function toTask(page: Page, m: TaskMapping): NotionTaskData {
+export function toTask(page: Page, m: TaskMapping): NotionTaskData {
   const p = page.properties;
   const statusValue = m.status ? p[m.status.name] : undefined;
 
@@ -108,9 +108,8 @@ function buildFilter(m: TaskMapping) {
 const MAX_PAGES = 10;
 
 /** Lê a base inteira (em aberto + concluídas recentes). */
-export async function fetchNotionTasks({ token, databaseId }: NotionConfig) {
-  const schema = await fetchSchema({ token, databaseId });
-  const mapping = detectMapping(schema);
+export async function fetchNotionTasks({ token, databaseId }: NotionConfig, known?: TaskMapping) {
+  const mapping = known ?? detectMapping(await fetchSchema({ token, databaseId }));
   const filter = buildFilter(mapping);
 
   const tasks: NotionTaskData[] = [];
@@ -133,39 +132,18 @@ export async function fetchNotionTasks({ token, databaseId }: NotionConfig) {
   return { tasks, mapping };
 }
 
-/** Marca a tarefa como feita (ou reabre, de preferência com o status que tinha) direto no Notion. */
-export async function setNotionTaskDone({ token, databaseId }: NotionConfig, pageId: string, done: boolean, previous?: string) {
-  const schema = await fetchSchema({ token, databaseId });
-  const m = detectMapping(schema);
-  if (!m.status) throw new Error("A base do Notion não tem uma propriedade de status ou checkbox.");
-
-  let value: unknown;
-  let name: string;
-  if (m.status.type === "checkbox") {
-    value = { checkbox: done };
-    name = done ? "Feito" : "A fazer";
-  } else {
-    const restored = previous && m.groupOf[previous] && m.groupOf[previous] !== "done" ? previous : null;
-    const option = done ? m.statusOptions.done : (restored ?? m.statusOptions.todo);
-    if (!option) throw new Error(`Não achei uma opção de status para "${done ? "concluído" : "a fazer"}".`);
-    value = { [m.status.type]: { name: option } };
-    name = option;
+/**
+ * Uma página só. "archived": a pessoa apagou ou arquivou lá. "missing": o Notion
+ * não acha a página (apagada da lixeira, ou sem acesso), e não dá para saber qual.
+ */
+export async function fetchNotionPage({ token }: NotionConfig, mapping: TaskMapping, pageId: string): Promise<NotionTaskData | "archived" | "missing"> {
+  try {
+    const page = await notionFetch<Page>(token, `/pages/${pageId}`);
+    return page.archived || page.in_trash ? "archived" : toTask(page, mapping);
+  } catch (error) {
+    if (error instanceof NotionError && error.status === 404) return "missing";
+    throw error;
   }
-
-  await notionFetch(token, `/pages/${pageId}`, { method: "PATCH", body: { properties: { [m.status.name]: value } } });
-  return { status: name, statusGroup: done ? ("done" as const) : (m.groupOf[name] ?? "todo") };
-}
-
-/** Muda o dia em que a tarefa será feita ("Quando"). Null limpa a data. */
-export async function setNotionTaskDate({ token, databaseId }: NotionConfig, pageId: string, date: string | null) {
-  const schema = await fetchSchema({ token, databaseId });
-  const { scheduled } = detectMapping(schema);
-  if (!scheduled) throw new Error('A base do Notion não tem uma data do tipo "Quando" para remarcar a tarefa.');
-
-  await notionFetch(token, `/pages/${pageId}`, {
-    method: "PATCH",
-    body: { properties: { [scheduled]: { date: date === null ? null : { start: date } } } },
-  });
 }
 
 /** As opções de cada campo, do jeito que estão na base. */
@@ -183,43 +161,6 @@ export function optionsOf(schema: DatabaseSchema): TaskOptions {
 
 export async function fetchTaskOptions({ token, databaseId }: NotionConfig): Promise<TaskOptions> {
   return optionsOf(await fetchSchema({ token, databaseId }));
-}
-
-/**
- * Cria a tarefa no formato da base. Só preenche o que foi informado, e recusa
- * opção que não existe: o Notion criaria uma nova em silêncio.
- */
-export async function createNotionTask({ token, databaseId }: NotionConfig, fields: TaskFields): Promise<NotionTaskData> {
-  const schema = await fetchSchema({ token, databaseId });
-  const m = detectMapping(schema);
-  const options = optionsOf(schema);
-  const check = (label: string, value: string | null, allowed: string[]) => {
-    if (value !== null && !allowed.includes(value)) throw new Error(`"${value}" não existe em ${label} na sua base.`);
-  };
-  check("Área", fields.area, options.areas.map((a) => a.name));
-  check("Prioridade", fields.priority, options.priorities);
-  check("Esforço", fields.effort, options.efforts);
-  check("Recorrência", fields.recurrence, options.recurrences);
-  if (fields.when && !m.scheduled) throw new Error('A base não tem uma data do tipo "Quando".');
-  if (fields.due && !m.due) throw new Error('A base não tem uma data do tipo "Prazo".');
-
-  const properties: Record<string, unknown> = { [m.title]: { title: [{ text: { content: fields.title } }] } };
-  const select = (name: string | null, value: string | null) => {
-    if (name && value) properties[name] = { select: { name: value } };
-  };
-  if (m.area && fields.area) {
-    properties[m.area.name] = m.area.type === "multi_select" ? { multi_select: [{ name: fields.area }] } : { select: { name: fields.area } };
-  }
-  select(m.priority, fields.priority);
-  select(m.effort, fields.effort);
-  select(m.recurrence, fields.recurrence);
-  if (m.scheduled && fields.when) properties[m.scheduled] = { date: { start: fields.when } };
-  if (m.due && fields.due) properties[m.due] = { date: { start: fields.due } };
-  // O status do tipo "status" já nasce no padrão da base; os outros precisam ser ditos.
-  if (m.status?.type === "select" && m.statusOptions.todo) properties[m.status.name] = { select: { name: m.statusOptions.todo } };
-
-  const page = await notionFetch<Page>(token, "/pages", { method: "POST", body: { parent: { database_id: databaseId }, properties } });
-  return toTask(page, m);
 }
 
 /** Manda para a lixeira do Notion, de onde dá para recuperar. */

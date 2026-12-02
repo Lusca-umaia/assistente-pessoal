@@ -2,11 +2,11 @@ import { z } from "zod";
 import type { GuessedField } from "./infer";
 
 /**
- * O que o Jarvis propõe mudar na Central de Tarefas. Nada é gravado antes de a
+ * O que o Jarvis propõe mudar nas tarefas. Nada é gravado antes de a
  * pessoa confirmar, e o servidor confere tudo de novo na hora de gravar.
  */
 
-/** Os campos que a Central de Tarefas usa. "Notas" e "Avaliação" ficam de fora de propósito. */
+/** Os campos de uma tarefa, os mesmos da Central de Tarefas do Notion. "Notas" e "Avaliação" ficam de fora de propósito. */
 export interface TaskFields {
   title: string; // Tarefa
   area: string | null; // Área
@@ -17,7 +17,7 @@ export interface TaskFields {
   recurrence: string | null; // Recorrência
 }
 
-/** Opções que existem na base. Fora delas, o Notion criaria uma opção nova. */
+/** Opções de cada campo. Fora delas, a tarefa não é gravada. */
 export interface TaskOptions {
   areas: { name: string; color: string | null }[];
   priorities: string[];
@@ -30,7 +30,7 @@ export interface CreateItem {
   id: string;
   fields: TaskFields;
   note: string | null;
-  /** Tarefa de reunião que está sendo levada para o Notion. */
+  /** Tarefa de reunião que está sendo levada para as tarefas. */
   meetingTaskId: number | null;
   /** O que o Jarvis deduziu, e não foi dito. Sai da lista quando a pessoa muda o campo. */
   guessed: GuessedField[];

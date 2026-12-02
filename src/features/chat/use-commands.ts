@@ -82,7 +82,7 @@ export function useCommands({ desk, show, openClosing }: { desk: Desk; show: Sho
     async (command: TaskCommand, task: PersonalTask): Promise<Outcome> => {
       const { complete, postpone } = desk.actions;
       if (command.type === "place") {
-        if (task.source === "meeting") return reply(`${task.title} veio de uma reunião. Leve para o Notion antes de marcar um dia.`);
+        if (task.source === "meeting") return reply(`${task.title} veio de uma reunião. Leve para as tarefas antes de marcar um dia.`);
         if (show.phase !== "done") show.finish();
         return reply((await desk.proposal.openPlace(task)).message, { stay: true });
       }
@@ -99,7 +99,6 @@ export function useCommands({ desk, show, openClosing }: { desk: Desk; show: Sho
   const create = useCallback(
     async (request: string): Promise<Outcome> => {
       const options = data.taskOptions;
-      if (!options) return reply("O Notion está desconectado. Conecte em Ajustes para eu criar tarefas.");
       if (show.phase !== "done") show.finish();
       desk.setDrawer(null);
       desk.closing.close();
@@ -206,7 +205,6 @@ export function useCommands({ desk, show, openClosing }: { desk: Desk; show: Sho
           openClosing();
           return SILENT;
         case "arrange": {
-          if (!data.taskOptions) return reply("O Notion está desconectado. Conecte em Ajustes para eu remarcar tarefas.");
           const area = command.area === null ? null : data.taskOptions.areas.find((a) => normalize(a.name) === command.area);
           if (area === undefined) return CHAT; // não é o nome de uma área
           if (show.phase !== "done") show.finish();

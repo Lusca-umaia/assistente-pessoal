@@ -3,7 +3,7 @@
 import { createContext, useContext } from "react";
 import type { ProposalState } from "./use-proposal";
 
-/** Deixa qualquer tarefa da tela abrir uma proposta (levar para o Notion, encaixar num dia). */
+/** Deixa qualquer tarefa da tela abrir uma proposta (levar para as tarefas, encaixar num dia). */
 const ProposalContext = createContext<ProposalState | null>(null);
 
 export const ProposalProvider = ProposalContext.Provider;
