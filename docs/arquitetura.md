@@ -15,6 +15,8 @@ Como as partes se ligam, o que roda neste computador e o que vai para fora. Os d
 - [Banco de dados](#banco-de-dados)
 - [Privacidade](#privacidade)
 
+O resumo por funcionalidade, com as APIs e os prompts de cada uma, está em [requisicoes.md](requisicoes.md).
+
 ## Visão geral
 
 Um app Next.js que roda no computador da pessoa. O navegador mostra as telas, toca a voz e capta o

@@ -160,7 +160,8 @@ todas sem chave.
 ## Estrutura
 
 Os diagramas da arquitetura (visão geral, camadas, fluxos, escolha do modelo, voz e banco) estão em
-[docs/arquitetura.md](docs/arquitetura.md).
+[docs/arquitetura.md](docs/arquitetura.md). O caminho de cada funcionalidade, com as APIs e os prompts, está em
+[docs/requisicoes.md](docs/requisicoes.md).
 
 ```
 src/
