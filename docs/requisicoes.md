@@ -12,7 +12,7 @@ O mesmo, em faixas Mermaid:
 flowchart TB
   subgraph L1["Abrir o dia"]
     direction LR
-    a1["página /"] --> a2["loadDashboard"] --> a3[("Notion, Google Agenda,<br/>Open-Meteo, AwesomeAPI, RSS")]
+    a1["página /"] --> a2["loadDashboard"] --> a3[("SQLite, Google Agenda,<br/>Open-Meteo, AwesomeAPI, RSS")]
   end
   subgraph L2["Apresentação"]
     direction LR
@@ -24,15 +24,15 @@ flowchart TB
   end
   subgraph L4["Comando"]
     direction LR
-    d1["regra no navegador"] --> d2["server action"] --> d3[("Notion")]
+    d1["regra no navegador"] --> d2["server action"] --> d3[("SQLite")] -.-> d4[("Notion, se conectado")]
   end
   subgraph L5["Tarefa nova"]
     direction LR
-    e1["regra: rascunho"] --> e2["draftTaskAction"] --> e3{{"LLM: título, área, datas,<br/>prioridade e esforço"}} --> e4["ficha, confirmação"] --> e5["applyProposalAction"] --> e6[("Notion")]
+    e1["regra: rascunho"] --> e2["draftTaskAction"] --> e3{{"LLM: título, área, datas,<br/>prioridade e esforço"}} --> e4["ficha, confirmação"] --> e5["applyProposalAction"] --> e6[("SQLite")] -.-> e7[("Notion, se conectado")]
   end
   subgraph L6["Organizar a semana, fechar o dia"]
     direction LR
-    f1["regra: arrange, closing"] --> f2["proposta, confirmação"] --> f3["applyProposalAction<br/>closeDayAction"] --> f4[("Notion")]
+    f1["regra: arrange, closing"] --> f2["proposta, confirmação"] --> f3["applyProposalAction<br/>closeDayAction"] --> f4[("SQLite")] -.-> f5[("Notion, se conectado")]
   end
   subgraph L7["E-mails úteis"]
     direction LR
@@ -56,7 +56,7 @@ flowchart TB
   end
   subgraph L12["Áreas"]
     direction LR
-    l1["actions/areas"] --> l2[("Notion")]
+    l1["actions/areas"] --> l2[("SQLite")] -.-> l3[("Notion, se conectado")]
   end
   subgraph L13["Entrar"]
     direction LR
@@ -75,16 +75,16 @@ Em laranja, os passos com prompt; em verde, as APIs e o banco.
 
 | Funcionalidade | Entra por | APIs | Prompt |
 | --- | --- | --- | --- |
-| Abrir o dia | página `/` | Notion, Agenda, Open-Meteo, AwesomeAPI, RSS | não |
+| Abrir o dia | página `/` | SQLite, Agenda, Open-Meteo, AwesomeAPI, RSS (e a troca com o Notion, se conectado) | não |
 | Apresentação | `/api/jarvis/script` | LLM | sim: destaques do dia e resumo das notícias |
 | Pergunta no chat | `/api/jarvis/chat` | LLM, Google Notícias, Wikipédia, site da matéria, Gmail | sim: classificar e responder |
-| Comando | regra no navegador, server actions | Notion | não |
-| Tarefa nova | `draftTaskAction`, depois `applyProposalAction` | LLM, Notion | sim: título, área, datas, prioridade e esforço |
-| Organizar a semana, fechar o dia | regra, `applyProposalAction`, `closeDayAction` | Notion | não |
+| Comando | regra no navegador, server actions | SQLite; Notion depois, se conectado | não |
+| Tarefa nova | ficha (à mão) ou `draftTaskAction`, depois `applyProposalAction` | LLM (só pela conversa), SQLite; Notion depois, se conectado | pela conversa: título, área, datas, prioridade e esforço |
+| Organizar a semana, fechar o dia | regra, `applyProposalAction`, `closeDayAction` | SQLite; Notion depois, se conectado | não |
 | E-mails úteis | `/api/jarvis/emails` | Gmail, LLM | sim: triagem e resumo |
 | Reuniões | `startSyncAction` ou `npm run sync` | Agenda, Drive, LLM | sim: análise da transcrição |
 | Conversa ao vivo | `/api/live`, depois WebSocket | Gemini Live, e a central pelo chat | sim: instruções do dia |
 | Voz | `/api/tts` (ou Gemini Live) | processos locais | não |
 | Escuta | `/api/stt` | Parakeet, local | não |
-| Áreas | `actions/areas` | Notion | não |
+| Áreas | `actions/areas` | SQLite; Notion junto, se conectado | não |
 | Entrar | `/api/auth/google` | Google OAuth | não |

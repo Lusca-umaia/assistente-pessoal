@@ -10,7 +10,7 @@ Como as partes se ligam, o que roda neste computador e o que vai para fora. Os d
 - [Carregar o dia](#carregar-o-dia)
 - [Apresentação do dia](#apresentação-do-dia)
 - [Pergunta ou comando](#pergunta-ou-comando)
-- [Tarefas: da fala ao Notion](#tarefas-da-fala-ao-notion)
+- [Tarefas: da fala ao banco](#tarefas-da-fala-ao-banco)
 - [Conversa ao vivo](#conversa-ao-vivo)
 - [Qual modelo responde](#qual-modelo-responde)
 - [Voz e escuta](#voz-e-escuta)
@@ -53,7 +53,7 @@ flowchart TB
     direction LR
     live["Gemini Live<br/>voz ao vivo"]
     gemini["Gemini API<br/>conversa e textos"]
-    notion["Notion<br/>tarefas e áreas"]
+    notion["Notion<br/>cópia opcional das tarefas"]
     google["Google<br/>login, Agenda, Drive, Gmail"]
     web["Open-Meteo, AwesomeAPI,<br/>RSS, Google Notícias, Wikipédia"]
   end
@@ -203,11 +203,12 @@ flowchart TB
 Enquanto a pessoa pergunta, o que roda ao fundo no modelo local (resumos de reunião, por exemplo)
 espera a vez (`services/ai/priority.ts`).
 
-## Tarefas: da fala ao Notion
+## Tarefas: da fala ao banco
 
 Nada é gravado sem confirmação. A IA só propõe criar ou mudar o Quando, com opções de uma lista
 fechada, e não calcula datas: copia o que foi dito, e a data é resolvida por regra. O servidor confere
-tudo de novo ao gravar, e cada mudança fica registrada para desfazer.
+tudo de novo ao gravar, e cada mudança fica registrada para desfazer. As tarefas moram no SQLite; o
+Notion, se conectado, recebe a cópia depois da resposta, sem a tela esperar.
 
 ```mermaid
 sequenceDiagram
@@ -218,8 +219,8 @@ sequenceDiagram
   participant A as draftTaskAction
   participant IA as planner.ts + modelo
   participant AP as applyProposal
-  participant N as Notion
   participant DB as SQLite
+  participant N as Notion (opcional)
 
   P->>C: "cria uma tarefa entregar o trabalho de Script sexta"
   C->>F: rascunho por regra, na hora<br/>(título, datas, dedução por palavras)
@@ -231,8 +232,10 @@ sequenceDiagram
   P->>F: confirma (ou corrige antes)
   F->>AP: proposta
   AP->>AP: confere de novo (zod, opções, datas)
-  AP->>N: cria ou remarca
+  AP->>DB: cria ou remarca a tarefa (TaskItem)
   AP->>DB: TaskChange (para desfazer)
+  AP-->>P: pronto, com desfazer
+  AP-)N: depois da resposta: cria ou atualiza a página
 ```
 
 Pedidos livres pelo chat ("tenho que estudar para a prova de CG na quinta") chegam ao mesmo
@@ -318,8 +321,9 @@ Cada voz e a escuta rodam num processo próprio (`scripts/*-worker.mjs`), para n
 
 ## Banco de dados
 
-SQLite pelo Prisma. As tarefas do Notion ficam espelhadas em `NotionTask`; o Notion continua sendo a
-fonte. A sessão guarda só o hash do token.
+SQLite pelo Prisma. As tarefas (`TaskItem`) e as áreas (`Area`) moram aqui. Com o Notion conectado,
+cada tarefa guarda a página espelhada (`notionPageId`) e se ainda falta enviar alguma mudança
+(`notionDirty`). A sessão guarda só o hash do token.
 
 ```mermaid
 erDiagram
@@ -328,7 +332,9 @@ erDiagram
   Meeting ||--o{ Transcript : "tem"
   Meeting ||--o{ Task : "gera"
   User ||--o{ Task : "tarefas de reunião"
-  User ||--o{ NotionTask : "espelho do Notion"
+  User ||--o{ TaskItem : "tarefas"
+  User ||--o{ Area : "áreas"
+  Task |o--o| TaskItem : "levada para"
   User ||--o{ TaskChange : "mudanças, para desfazer"
   User ||--o{ IntegrationSetting : "liga e configura"
   User ||--o{ DailyNote : "anotação do dia"
@@ -343,13 +349,18 @@ erDiagram
     json restDays
     json areaOrder
   }
-  NotionTask {
-    string status
+  TaskItem {
+    string title
+    string statusGroup
     string area
     string scheduledDate
     string dueDate
-    string priority
-    string effort
+    string notionPageId
+    bool notionDirty
+  }
+  Area {
+    string name
+    string color
   }
   TaskChange {
     string kind
@@ -369,7 +380,7 @@ erDiagram
 
 | Dado | Fica aqui | Vai para fora |
 | --- | --- | --- |
-| Tarefas, reuniões, anotações | SQLite | Notion (tarefas), Gemini só se ele for o modelo escolhido |
+| Tarefas, áreas, reuniões, anotações | SQLite | Notion (tarefas e áreas), só se conectado; Gemini só se ele for o modelo escolhido |
 | E-mails e transcrições | resumos na memória | Gemini só se *Ajustes, Inteligência* permitir |
 | Áudio do microfone | escuta local (Parakeet) | Google, enquanto a conversa ao vivo estiver aberta, ou o navegador, se escolhido |
 | Chaves e tokens | SQLite, só no servidor | nunca vão ao navegador; a conversa ao vivo usa um token de uso único |

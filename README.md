@@ -1,7 +1,7 @@
 # Jarvis
 
-Assistente pessoal que fala o seu dia em voz alta. Junta as tarefas do Notion, a Google Agenda, o
-Gmail, as reuniões do Meet, o clima, as cotações e as notícias, diz o que fazer primeiro e atende por
+Assistente pessoal que fala o seu dia em voz alta. Junta as suas tarefas (guardadas aqui, com cópia
+opcional no Notion), a Google Agenda, o Gmail, as reuniões do Meet, o clima, as cotações e as notícias, diz o que fazer primeiro e atende por
 voz ou por escrito. Roda no seu computador, com modelo local (Ollama) ou Gemini.
 
 ## As telas
@@ -27,8 +27,9 @@ No Google Cloud, crie uma credencial **Aplicativo da Web** com o redirecionament
 `http://localhost:3000/api/auth/google/callback` e ative as APIs Calendar e Drive (e Gmail, se for
 usar). Com a tela de consentimento em modo de teste, o seu e-mail precisa estar em *Usuários de teste*.
 
-No Notion, crie uma integração interna em https://www.notion.so/profile/integrations, adicione-a à sua
-base de tarefas (menu •••, Conexões) e cole o token em *Ajustes*. Sem conexão salva pela tela, valem
+O Notion é opcional: as tarefas e as áreas moram no banco daqui. Para ter uma cópia numa base de lá,
+crie uma integração interna em https://www.notion.so/profile/integrations, adicione-a à sua base de
+tarefas (menu •••, Conexões) e cole o token em *Ajustes*. Sem conexão salva pela tela, valem
 `NOTION_TOKEN` e `NOTION_DATABASE_ID`. As propriedades são reconhecidas pelo tipo e pelo nome; se a sua
 base usa outros, defina `NOTION_PROP_*`.
 
@@ -51,12 +52,21 @@ encerra.
 
 **O que fazer agora.** Por regra (`services/focus/plan.ts`): prazo, atraso, prioridade, andamento,
 esforço, o tamanho da janela livre, o melhor horário da pessoa e, para desempatar, a ordem das áreas.
-*Trocar* mostra outra tarefa; *Adiar* passa para amanhã no Notion.
+*Trocar* mostra outra tarefa; *Adiar* passa para amanhã.
 
-**Tarefas.** Mesmo formato da base: Tarefa, Status, Área, Quando, Prazo, Prioridade, Esforço e
-Recorrência. "Hoje" vale pelo Quando ou pelo Prazo, como nas visões de lá. Notas, relações e as diárias
-criadas por modelo do Notion não são tocadas. Criar e remarcar passa sempre por uma proposta, e dá para
-desfazer. Comandos e dias são resolvidos por regra (`services/tasks/parse.ts` e `arrange.ts`).
+**Tarefas** (`services/tasks/store.ts`). Ficam no SQLite, com os campos da Central de Tarefas do
+Notion: Tarefa, Status, Área, Quando, Prazo, Prioridade, Esforço e Recorrência. "Hoje" vale pelo Quando
+ou pelo Prazo. Dá para criar à mão (*Nova tarefa*, em Tarefas e no alto de Hoje), por comando ou pela
+conversa. Criar e remarcar passa por uma proposta, e dá para desfazer. Comandos e dias são resolvidos
+por regra (`services/tasks/parse.ts` e `arrange.ts`).
+
+**Cópia no Notion** (`services/notion/sync.ts`), se conectado. Cada mudança daqui vai para a página de
+lá logo depois de gravada, sem a tela esperar; a sincronização (ao abrir o dia, em *Atualizar* e a cada
+poucos minutos) manda o que ficou pendente e traz o que mudou lá. Na mesma tarefa, vale a mudança daqui
+que ainda não foi enviada. Prioridade e esforço viram a opção do mesmo nível (Alta e High), e a área
+criada aqui é criada lá. Página arquivada no Notion apaga a tarefa daqui; página que sumiu sem rastro
+ganha uma nova. Com o Notion fora do ar, tudo continua funcionando, e o aviso aparece em Hoje.
+Desconectar não apaga nada. Notas, relações e as diárias criadas por modelo do Notion não são tocadas.
 
 **Tarefa nova pela conversa.** Basta falar da tarefa ("tenho que entregar o trabalho de Script na
 sexta"): a IA tira o título (no padrão "Disciplina - Entrega" da base), a área, o Quando e o Prazo, e
@@ -67,10 +77,11 @@ a marca. Com "cria uma tarefa…" a ficha abre na hora com o que a regra entende
 seguida, sem passar por cima do que a pessoa já tiver mudado. Sem IA, as mesmas deduções valem por
 palavras-chave. O que a pessoa disse com todas as letras ("prioridade baixa") sempre vale.
 
-**Áreas** (`services/notion/areas.ts`). Dá para criar e apagar na própria criação de tarefas e em *Por
-área*. Apagar pede para onde vão as tarefas, contando as concluídas, e não tem volta. Só a pessoa faz
-isso, pela tela: a voz leva até lá e a IA não tem acesso. A ordem de importância, por arraste ou pelas
-setas, fica só neste banco, porque o Notion não tem isso.
+**Áreas** (`actions/areas.ts`). Ficam no banco daqui; quem começa sem o Notion ganha Trabalho, Estudos,
+Pessoal e Casa. Dá para criar e apagar na própria criação de tarefas e em *Por área*, e, com o Notion,
+a mesma mudança é feita lá. Apagar pede para onde vão as tarefas, contando as concluídas, e não tem
+volta. Só a pessoa faz isso, pela tela: a voz leva até lá e a IA não tem acesso. A ordem de importância,
+por arraste ou pelas setas, fica só neste banco.
 
 **Ritmo** (`lib/rhythm.ts`), em *Ajustes, Perfil*: melhor horário para foco, duração da sessão, limite de
 horas por dia e dias de descanso. As tarefas profundas esperam pelo melhor horário quando há espaço nele;
