@@ -4,6 +4,10 @@
  * local (/api/stt), e nada é gravado.
  */
 
+import { MICROPHONE_ERRORS, openMicrophone, toPcm16 } from "./microphone";
+
+export { canRecord } from "./microphone";
+
 // O TypeScript não traz os tipos do reconhecimento de fala; só o que usamos.
 interface RecognitionResult {
   readonly isFinal: boolean;
@@ -42,39 +46,10 @@ const PARTIAL_MS = 1000;
 const MIN_VOLUME = 0.008;
 const OVER_NOISE = 3;
 
-/** Roda na linha de áudio: junta as amostras em pedaços e os entrega. */
-const CAPTURE = `
-registerProcessor("captura", class extends AudioWorkletProcessor {
-  constructor({ processorOptions }) {
-    super();
-    this.frame = new Float32Array(processorOptions.size);
-    this.at = 0;
-  }
-  process([[channel]]) {
-    if (!channel) return true;
-    for (let i = 0; i < channel.length; i++) {
-      this.frame[this.at++] = channel[i];
-      if (this.at < this.frame.length) continue;
-      const full = this.frame;
-      this.frame = new Float32Array(full.length); // enviado, o pedaço fica sem tamanho
-      this.port.postMessage(full, [full.buffer]);
-      this.at = 0;
-    }
-    return true;
-  }
-});`;
-
-const MICROPHONE_ERRORS: Record<string, string> = { NotAllowedError: "not-allowed", SecurityError: "not-allowed", NotFoundError: "audio-capture" };
-
 const rms = (frame: Float32Array) => Math.sqrt(frame.reduce((sum, s) => sum + s * s, 0) / frame.length);
 
-/** O navegador dá acesso ao microfone? */
-export const canRecord = () => typeof AudioWorkletNode !== "undefined" && navigator.mediaDevices?.getUserMedia !== undefined;
-
 async function transcribe(frames: Float32Array[], rate: number, signal: AbortSignal, partial = false) {
-  const audio = new Int16Array(frames.reduce((sum, f) => sum + f.length, 0));
-  let at = 0;
-  for (const frame of frames) for (const s of frame) audio[at++] = Math.max(-1, Math.min(1, s)) * 32767;
+  const audio = toPcm16(frames);
   const response = await fetch("/api/stt", { method: "POST", body: audio, headers: { "x-sample-rate": String(rate), ...(partial && { "x-partial": "1" }) }, signal });
   if (!response.ok) throw new Error(await response.text());
   return ((await response.json()) as { text: string }).text;
@@ -118,49 +93,14 @@ export class LocalRecognition implements Recognition {
 
   private async open() {
     const { signal } = this.closing;
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
-    let ctx: AudioContext | null = null;
-    const close = () => {
-      for (const track of stream.getTracks()) track.stop();
-      void ctx?.close();
-    };
-    if (signal.aborted) return close();
-    signal.addEventListener("abort", close, { once: true });
-
-    let source: MediaStreamAudioSourceNode;
-    try {
-      ctx = new AudioContext({ sampleRate: SAMPLE_RATE });
-      source = ctx.createMediaStreamSource(stream);
-    } catch {
-      // O Firefox não converte a taxa do microfone: o servidor converte.
-      void ctx?.close();
-      ctx = new AudioContext();
-      source = ctx.createMediaStreamSource(stream);
-    }
-    this.rate = ctx.sampleRate;
-
-    const url = URL.createObjectURL(new Blob([CAPTURE], { type: "text/javascript" }));
-    try {
-      await ctx.audioWorklet.addModule(url);
-    } finally {
-      URL.revokeObjectURL(url);
-    }
-    if (signal.aborted) return;
-
-    const node = new AudioWorkletNode(ctx, "captura", { channelCount: 1, channelCountMode: "explicit", processorOptions: { size: Math.round((this.rate * FRAME_MS) / 1000) } });
-    node.port.onmessage = (event) => {
-      if (!signal.aborted) this.hear(event.data as Float32Array);
-    };
-    // Sem saída, o navegador não roda o nó.
-    source.connect(node).connect(new GainNode(ctx, { gain: 0 })).connect(ctx.destination);
-
-    // Desconectar o microfone encerra a escuta.
-    stream.getTracks()[0].addEventListener("ended", () => this.fail("audio-capture"), { signal });
-    // Aberta sem clique, a linha de áudio só anda depois do primeiro.
-    const context = ctx;
-    const wake = () => void context.resume();
-    wake();
-    for (const name of ["pointerdown", "keydown"]) window.addEventListener(name, wake, { signal });
+    this.rate = await openMicrophone({
+      rate: SAMPLE_RATE,
+      frameMs: FRAME_MS,
+      signal,
+      onFrame: (frame) => this.hear(frame),
+      // Desconectar o microfone encerra a escuta.
+      onEnded: () => this.fail("audio-capture"),
+    });
   }
 
   private hear(frame: Float32Array) {
