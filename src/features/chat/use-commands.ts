@@ -5,8 +5,10 @@ import { useRouter } from "next/navigation";
 import { chooseTask, type Command, type DrawerId, findTask, isRefusal, normalize, parseCommand } from "@/services/jarvis/commands";
 import { reasonSentence } from "@/services/focus/plan";
 import { describe } from "@/services/tasks/arrange";
+import { draftTaskAction } from "@/actions/proposal";
+import { type GuessedField, guessByRule } from "@/services/tasks/infer";
 import { newTaskRequest, parseNewTask } from "@/services/tasks/parse";
-import { createItem, problemOf } from "@/services/tasks/proposal";
+import { createItem, problemOf, type Proposal, type TaskFields } from "@/services/tasks/proposal";
 import { useDashboard } from "@/features/dashboard/context";
 import type { PersonalTask } from "@/services/dashboard/types";
 import { readStored } from "@/lib/hooks";
@@ -90,22 +92,56 @@ export function useCommands({ desk, show, openClosing }: { desk: Desk; show: Sho
     [desk.actions, desk.proposal, show],
   );
 
-  /** "Cria uma tarefa…": monta a proposta; grava direto se a pessoa preferir e nada faltar. */
+  /**
+   * "Cria uma tarefa…": a ficha abre na hora com o que a regra entendeu, e a IA completa
+   * título, área, dia, prioridade e esforço. Grava direto se a pessoa preferir e nada faltar.
+   */
   const create = useCallback(
     async (request: string): Promise<Outcome> => {
-      if (!data.taskOptions) return reply("O Notion está desconectado. Conecte em Ajustes para eu criar tarefas.");
+      const options = data.taskOptions;
+      if (!options) return reply("O Notion está desconectado. Conecte em Ajustes para eu criar tarefas.");
       if (show.phase !== "done") show.finish();
       desk.setDrawer(null);
       desk.closing.close();
-      const { fields, guessedArea } = parseNewTask(request, data.today, data.taskOptions, [...data.tasks.open, ...data.tasks.doneToday]);
-      const items = [createItem(fields)];
-      const proposal = { origin: "pessoa" as const, message: describe(items, data.today), items };
-      if (readStored(DIRECT_KEY) === "1" && !guessedArea && problemOf(items[0], data.taskOptions) === null) {
-        return reply((await desk.proposal.apply(proposal)).message);
-      }
-      desk.proposal.open(proposal);
+
+      const { fields, guessedArea } = parseNewTask(request, data.today, options, [...data.tasks.open, ...data.tasks.doneToday]);
+      // O que a pessoa disse com todas as letras vale mais que o que a IA deduzir.
+      const said: Partial<TaskFields> = {
+        ...(fields.area && !guessedArea && { area: fields.area }),
+        ...(fields.priority && { priority: fields.priority }),
+        ...(fields.effort && { effort: fields.effort }),
+        ...(fields.recurrence && { recurrence: fields.recurrence }),
+      };
+      const hint = guessByRule(fields.title, options);
+      const guessed: GuessedField[] = guessedArea && fields.area ? ["area"] : [];
+      if (!fields.priority && hint.priority) guessed.push("priority");
+      if (!fields.effort && hint.effort) guessed.push("effort");
+      const items = [
+        createItem(
+          { ...fields, priority: fields.priority ?? hint.priority, effort: fields.effort ?? hint.effort },
+          { guessed, reason: guessed.some((f) => f !== "area") ? hint.reason : null },
+        ),
+      ];
+      const draft: Proposal = { origin: "pessoa", message: describe(items, data.today), items, pending: data.ai.enabled && fields.title !== "" };
+      desk.proposal.open(draft);
       if (!fields.title) return reply("Qual é a tarefa?", { stay: true });
-      return reply(guessedArea ? `${proposal.message} A área eu deduzi.` : proposal.message, { stay: true });
+
+      let proposal = draft;
+      if (draft.pending) {
+        const drafted = await draftTaskAction(request).catch(() => null);
+        const better = drafted?.proposal?.items.map((i) =>
+          i.kind === "create" && drafted.proposal?.items.length === 1 ? { ...i, fields: { ...i.fields, ...said }, guessed: i.guessed.filter((f) => !(f in said)) } : i,
+        );
+        const next: Proposal = better ? { origin: "ia", message: describe(better, data.today), items: better } : { ...draft, pending: false };
+        // A pessoa já mexeu na ficha (ou fechou): fica o que ela fez.
+        if (!desk.proposal.replace(draft, next)) return SILENT;
+        proposal = next;
+      }
+
+      const only = proposal.items.length === 1 ? proposal.items[0] : null;
+      const sure = only?.kind === "create" && !only.guessed.includes("area") && problemOf(only, options) === null;
+      if (readStored(DIRECT_KEY) === "1" && sure) return reply((await desk.proposal.apply(proposal)).message);
+      return reply(proposal.message, { stay: true });
     },
     [data, desk, show],
   );

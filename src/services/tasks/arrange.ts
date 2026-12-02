@@ -114,6 +114,8 @@ function createText({ fields }: CreateItem, today: string) {
     fields.area && `em ${fields.area}`,
     fields.when && `para ${dateLabel(fields.when, today)}`,
     fields.due && `com prazo em ${dateLabel(fields.due, today)}`,
+    fields.priority && `prioridade ${fields.priority.toLowerCase()}`,
+    fields.effort && `esforço ${fields.effort.toLowerCase()}`,
   ].filter(Boolean);
   return `criar ${fields.title}${parts.length ? `, ${parts.join(", ")}` : ", sem dia marcado"}`;
 }

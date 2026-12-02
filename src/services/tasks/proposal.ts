@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { GuessedField } from "./infer";
 
 /**
  * O que o Jarvis propõe mudar na Central de Tarefas. Nada é gravado antes de a
@@ -31,6 +32,10 @@ export interface CreateItem {
   note: string | null;
   /** Tarefa de reunião que está sendo levada para o Notion. */
   meetingTaskId: number | null;
+  /** O que o Jarvis deduziu, e não foi dito. Sai da lista quando a pessoa muda o campo. */
+  guessed: GuessedField[];
+  /** Por que deduziu ("entrega de trabalho"). */
+  reason: string | null;
 }
 
 export interface MoveItem {
@@ -54,6 +59,8 @@ export interface Proposal {
   /** O que o Jarvis diz ao mostrar. */
   message: string;
   items: ProposalItem[];
+  /** Rascunho por regra: a IA ainda está completando. */
+  pending?: boolean;
 }
 
 export const MAX_ITEMS = 12;
@@ -66,12 +73,14 @@ const EMPTY_FIELDS: TaskFields = { title: "", area: null, when: null, due: null,
 let counter = 0;
 export const newItemId = () => `item-${Date.now().toString(36)}-${counter++}`;
 
-export const createItem = (fields: Partial<TaskFields>, extra: Partial<Pick<CreateItem, "note" | "meetingTaskId">> = {}): CreateItem => ({
+export const createItem = (fields: Partial<TaskFields>, extra: Partial<Pick<CreateItem, "note" | "meetingTaskId" | "guessed" | "reason">> = {}): CreateItem => ({
   kind: "create",
   id: newItemId(),
   fields: { ...EMPTY_FIELDS, ...fields },
   note: null,
   meetingTaskId: null,
+  guessed: [],
+  reason: null,
   ...extra,
 });
 

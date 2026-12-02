@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { applyProposalAction, undoProposalAction } from "@/actions/proposal";
 import { arrange, arrangeOne, type ArrangeScope, describeDone } from "@/services/tasks/arrange";
@@ -20,12 +20,23 @@ export function useProposal(actions: TaskActions) {
   const [arranging, setArranging] = useState(false);
   const [showProblems, setShowProblems] = useState(false);
   const { remember } = actions;
+  const latest = useRef(proposal);
+  useEffect(() => {
+    latest.current = proposal;
+  });
 
   const open = useCallback((next: Proposal) => {
     setShowProblems(false);
     setProposal(next);
   }, []);
   const close = useCallback(() => setProposal(null), []);
+  /** Troca o rascunho pela versão completa, se a pessoa ainda não mexeu nele. */
+  const replace = useCallback((from: Proposal, to: Proposal) => {
+    if (latest.current !== from) return false;
+    latest.current = to;
+    setProposal((p) => (p === from ? to : p));
+    return true;
+  }, []);
 
   const openBlank = useCallback(() => open({ origin: "pessoa", message: "", items: [createItem({})] }), [open]);
 
@@ -75,12 +86,17 @@ export function useProposal(actions: TaskActions) {
     setProposal((p) => {
       if (!p) return p;
       const items = edit(p.items);
-      return items.length > 0 ? { ...p, items } : null;
+      // Mexeu: o que a pessoa escolheu vale mais que o que a IA ainda vai sugerir.
+      return items.length > 0 ? { ...p, items, pending: false } : null;
     });
   }, []);
   const patch = useCallback(
     (id: string, fields: Partial<TaskFields>) =>
-      change((items) => items.map((i) => (i.id === id && i.kind === "create" ? { ...i, fields: { ...i.fields, ...fields } } : i))),
+      change((items) =>
+        items.map((i) =>
+          i.id === id && i.kind === "create" ? { ...i, fields: { ...i.fields, ...fields }, guessed: i.guessed.filter((f) => !(f in fields)) } : i,
+        ),
+      ),
     [change],
   );
   /** A área deixou de existir: quem a usava precisa escolher outra. */
@@ -147,8 +163,8 @@ export function useProposal(actions: TaskActions) {
   );
 
   return useMemo(
-    () => ({ proposal, saving, arranging, showProblems, open, close, openBlank, openFromMeeting, openArrange, openPlace, patch, dropArea, setDay, remove, addBlank, apply, confirm }),
-    [addBlank, apply, arranging, close, confirm, dropArea, open, openArrange, openBlank, openFromMeeting, openPlace, patch, proposal, remove, saving, setDay, showProblems],
+    () => ({ proposal, saving, arranging, showProblems, open, close, replace, openBlank, openFromMeeting, openArrange, openPlace, patch, dropArea, setDay, remove, addBlank, apply, confirm }),
+    [addBlank, apply, arranging, close, confirm, dropArea, open, openArrange, openBlank, openFromMeeting, openPlace, patch, proposal, remove, replace, saving, setDay, showProblems],
   );
 }
 

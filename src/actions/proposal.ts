@@ -1,9 +1,14 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { withTimeout } from "@/lib/memo";
 import { requireUser } from "@/lib/session";
+import { startChat } from "@/services/ai/priority";
+import { loadDashboard } from "@/services/dashboard/load";
+import { getUpcoming } from "@/services/sync/upcoming";
 import { applyProposal, type ApplyResult, undoChanges } from "@/services/tasks/apply";
-import { type ProposalInput, proposalSchema } from "@/services/tasks/proposal";
+import { plannerModel, planTasks } from "@/services/tasks/planner";
+import { type Proposal, type ProposalInput, proposalSchema } from "@/services/tasks/proposal";
 
 type Result<T> = { ok: true; data: T } | { ok: false; error: string };
 
@@ -36,5 +41,40 @@ export async function undoProposalAction(ids: number[]): Promise<Result<{ undone
     return { ok: true, data };
   } catch (error) {
     return fail(error);
+  }
+}
+
+const MAX_REQUEST = 600;
+const DRAFT_TIMEOUT_MS = 45_000;
+
+/**
+ * "Cria uma tarefa…" com a IA: ela tira o título, a área e o dia do que foi dito e deduz
+ * prioridade e esforço pelo tipo da tarefa. Null quando não há IA para isso: vale a regra.
+ */
+export async function draftTaskAction(request: string): Promise<{ proposal: Proposal | null; reply: string } | null> {
+  const user = await requireUser();
+  const text = typeof request === "string" ? request.trim().slice(0, MAX_REQUEST) : "";
+  if (!text) return null;
+  const data = await loadDashboard(user);
+  if (!data.ai.enabled || !data.taskOptions) return null;
+  const model = await plannerModel(user.id, false);
+  if (!model) return null;
+  // O modelo local atende um pedido por vez: a conversa passa na frente do resto.
+  const end = model.provider === "local" ? startChat() : () => {};
+  try {
+    const events = await withTimeout(getUpcoming(user), 4000, null);
+    return await planTasks(model, {
+      user,
+      data,
+      turns: [{ role: "user", content: `Criar tarefa: ${text}` }],
+      events: events ?? [],
+      emails: null,
+      signal: AbortSignal.timeout(DRAFT_TIMEOUT_MS),
+    });
+  } catch (error) {
+    console.warn("[tarefa nova]", error);
+    return null;
+  } finally {
+    end();
   }
 }
