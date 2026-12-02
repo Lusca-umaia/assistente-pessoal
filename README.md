@@ -58,6 +58,15 @@ Recorrência. "Hoje" vale pelo Quando ou pelo Prazo, como nas visões de lá. No
 criadas por modelo do Notion não são tocadas. Criar e remarcar passa sempre por uma proposta, e dá para
 desfazer. Comandos e dias são resolvidos por regra (`services/tasks/parse.ts` e `arrange.ts`).
 
+**Tarefa nova pela conversa.** Basta falar da tarefa ("tenho que entregar o trabalho de Script na
+sexta"): a IA tira o título (no padrão "Disciplina - Entrega" da base), a área, o Quando e o Prazo, e
+deduz prioridade e esforço pelo tipo (`services/tasks/infer.ts`): entrega, prova e conta são prioridade
+alta; estudar, escrever e programar são esforço profundo; ligar, pagar e marcar são rasos. A proposta
+aparece como uma ficha, "Entendi assim", com o que foi deduzido marcado e o motivo; mudar um campo tira
+a marca. Com "cria uma tarefa…" a ficha abre na hora com o que a regra entendeu e a IA completa em
+seguida, sem passar por cima do que a pessoa já tiver mudado. Sem IA, as mesmas deduções valem por
+palavras-chave. O que a pessoa disse com todas as letras ("prioridade baixa") sempre vale.
+
 **Áreas** (`services/notion/areas.ts`). Dá para criar e apagar na própria criação de tarefas e em *Por
 área*. Apagar pede para onde vão as tarefas, contando as concluídas, e não tem volta. Só a pessoa faz
 isso, pela tela: a voz leva até lá e a IA não tem acesso. A ordem de importância, por arraste ou pelas
