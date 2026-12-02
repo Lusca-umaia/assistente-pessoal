@@ -55,6 +55,12 @@ export function useShow({ data, voice, capture, finished }: Options) {
   const position = useRef({ step: 0, line: 0 });
   const scripts = useRef(new Map<StepId, Promise<StepScript>>());
   const greetingAt = useRef(0);
+  // A voz pode mudar no meio da apresentação (a conversa ao vivo termina de abrir, ou cai):
+  // cada fala usa a voz do momento, não a do início.
+  const speaker = useRef(voice);
+  useEffect(() => {
+    speaker.current = voice;
+  });
 
   const scriptFor = useCallback((step: StepId) => {
     const current = scripts.current.get(step);
@@ -126,11 +132,11 @@ export function useShow({ data, voice, capture, finished }: Options) {
         if (!isCurrent()) return;
         setWaiting(false);
         keep(step, script);
-        voice.warm(script.lines.slice(startLine, startLine + 2));
+        speaker.current.warm(script.lines.slice(startLine, startLine + 2));
 
         // Adianta o próximo passo enquanto este é apresentado.
         const following = steps[i + 1];
-        if (following) void scriptFor(following).then((s) => isCurrent() && voice.warm(s.lines.slice(0, 1)));
+        if (following) void scriptFor(following).then((s) => isCurrent() && speaker.current.warm(s.lines.slice(0, 1)));
 
         if (startLine === 0) {
           reveal(step, i);
@@ -138,7 +144,7 @@ export function useShow({ data, voice, capture, finished }: Options) {
           if (!isCurrent()) return;
         }
 
-        const completed = await voice.say(script.lines.slice(startLine), (text, k) => {
+        const completed = await speaker.current.say(script.lines.slice(startLine), (text, k) => {
           position.current = { step: i, line: startLine + k };
           setCaption(text);
         });
@@ -147,10 +153,10 @@ export function useShow({ data, voice, capture, finished }: Options) {
         if (!isCurrent()) return;
       }
 
-      voice.sound("done");
+      speaker.current.sound("done");
       finish();
     },
-    [finish, keep, reveal, scriptFor, steps, voice],
+    [finish, keep, reveal, scriptFor, steps],
   );
 
   /** Mostra as seções em sequência, sem fala nem som. */
