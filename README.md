@@ -125,6 +125,16 @@ fica desligada e tudo depende do Gemini. Na bateria pode falar com pausas. A voz
 (`scripts/chatterbox-reference.wav`) é sintética, feita com o Kokoro (Apache 2.0). O áudio não leva a marca
 d'água da Resemble. Se falhar, o Piper assume. O navegador só libera som depois de um clique.
 
+**Conversa ao vivo** (`features/live/`, botão de ondas na barra do Jarvis). Com o
+[Gemini 3.8 Live](https://aistudio.google.com/docs/models/gemini-3.8-live), o Jarvis lê a apresentação com
+a voz do Gemini e ouve o tempo todo: quem fala por cima interrompe, pergunta e a apresentação continua de
+onde parou. O servidor só cria um token de uso único (`/api/live`) com as instruções do dia; o áudio vai do
+navegador direto ao Google, então só liga quem quiser. Comandos ditos ("pula", "conclui essa") continuam
+reconhecidos por regra, aqui; a resposta do Gemini a eles é descartada. A voz se escolhe em *Ajustes, Voz e
+conversa*. No plano grátis, a busca do Google não entra (derruba a conversa por cota) e os dados podem ser
+usados pelo Google para melhorar os produtos. Com caixa de som, conte com o cancelamento de eco do navegador;
+com fone, ele não é preciso.
+
 **Reuniões.** Na primeira visita do dia, ou pelo botão de atualizar: busca os eventos do último dia útil
 até hoje, procura a transcrição nos anexos ou no Drive, baixa só o que mudou e chama a IA só quando a
 transcrição, o modelo ou o perfil mudaram. A IA devolve JSON, e o código confere antes de salvar.
