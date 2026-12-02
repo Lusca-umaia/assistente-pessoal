@@ -4,6 +4,10 @@ O caminho de cada funcionalidade: onde entra no servidor, que APIs chama e se us
 modelo escolhido em *Ajustes, Inteligência* (Gemini ou Ollama); o resto é regra. Quase tudo também lê e
 grava no SQLite.
 
+![Funcionalidades do Jarvis: o caminho de cada requisição, as APIs e os prompts](funcionalidades.svg)
+
+O mesmo, em faixas Mermaid:
+
 ```mermaid
 flowchart TB
   subgraph L1["Abrir o dia"]
