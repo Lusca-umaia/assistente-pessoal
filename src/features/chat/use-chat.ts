@@ -19,6 +19,14 @@ interface ChatMessageView {
 /** Cada modelo usa até onde dá conta. */
 const MAX_TURNS = 24;
 
+/** Resposta da central, sem fala: para outra voz dizer (a conversa ao vivo). */
+export interface Consultation {
+  text: string;
+  /** Traz e-mails ou o que a pessoa guardou só neste computador. */
+  private: boolean;
+  error: boolean;
+}
+
 /** Fila em que as frases entram conforme são escritas e saem conforme são faladas. */
 class SentenceQueue implements AsyncIterable<string> {
   private items: string[] = [];
@@ -65,10 +73,12 @@ export function useChat({ voice, silent, onProposal }: { voice: Voice; silent: b
     voice.stop();
   }, [voice]);
 
-  /** Pergunta e fala a resposta. Devolve true se foi até o fim. */
-  const ask = useCallback(
-    async (question: string) => {
-      stop();
+  /** Pergunta e, se `speak`, fala a resposta enquanto ela é escrita. */
+  const run = useCallback(
+    async (question: string, speak: boolean): Promise<{ completed: boolean; result: Consultation }> => {
+      // Sem falar, quem está falando (o Gemini avisando que vai consultar) continua.
+      if (speak) stop();
+      else abort.current?.abort();
       const controller = new AbortController();
       abort.current = controller;
       const { signal } = controller;
@@ -85,15 +95,19 @@ export function useChat({ voice, silent, onProposal }: { voice: Voice; silent: b
       setStatus("Entendendo a pergunta");
       const sentences = new SentenceBuffer();
       const queue = new SentenceQueue();
-      const speech = silent ? Promise.resolve(true) : voice.say(queue);
+      const speech = silent || !speak ? Promise.resolve(true) : voice.say(queue);
+      const result: Consultation = { text: "", private: false, error: false };
 
       const onEvent = (event: ChatEvent) => {
         if (event.type === "status") setStatus(event.text);
         else if (event.type === "sources") patch((m) => ({ ...m, sources: event.items }));
         else if (event.type === "proposal") onProposal(event.proposal);
-        else if (event.type === "private") patch((m) => ({ ...m, private: true }));
-        else if (event.type === "delta") {
+        else if (event.type === "private") {
+          result.private = true;
+          patch((m) => ({ ...m, private: true }));
+        } else if (event.type === "delta") {
           setStatus(null);
+          result.text += event.text;
           patch((m) => ({ ...m, content: m.content + event.text }));
           queue.push(sentences.push(event.text));
         } else throw new Error(event.text);
@@ -122,20 +136,27 @@ export function useChat({ voice, silent, onProposal }: { voice: Voice; silent: b
         }
         queue.push(sentences.flush());
       } catch (error) {
-        if (signal.aborted) return false;
+        if (signal.aborted) return { completed: false, result: { text: "", private: false, error: true } };
         const text = error instanceof Error ? error.message : "Não foi possível responder.";
         patch((m) => ({ ...m, content: text, error: true }));
         queue.push([text]);
+        Object.assign(result, { text, error: true });
       } finally {
         queue.close();
         if (!signal.aborted) setStatus(null);
       }
 
       const completed = await speech;
-      return completed && !signal.aborted;
+      return { completed: completed && !signal.aborted, result };
     },
     [onProposal, silent, stop, update, voice],
   );
+
+  /** Pergunta e fala a resposta. Devolve true se foi até o fim. */
+  const ask = useCallback(async (question: string) => (await run(question, true)).completed, [run]);
+
+  /** Pergunta sem falar: a resposta fica na conversa e volta para quem perguntou. */
+  const consult = useCallback(async (question: string) => (await run(question, false)).result, [run]);
 
   /** Resposta pronta (de um comando): mostra e fala, sem passar pela IA. */
   const answer = useCallback(
@@ -161,7 +182,7 @@ export function useChat({ voice, silent, onProposal }: { voice: Voice; silent: b
 
   useEffect(() => () => abort.current?.abort(), []);
 
-  return { messages, status, ask, answer, stop, clear };
+  return { messages, status, ask, consult, answer, stop, clear };
 }
 
 export type Chat = ReturnType<typeof useChat>;

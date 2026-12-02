@@ -43,6 +43,12 @@ export function Dock({ voice, show, chat, listener, live, onLive, onAsk, onStopC
     setWasRunning(running);
     if (running) setOpen(false);
   }
+  // Resposta nova na conversa (também as consultas da conversa ao vivo): mostra.
+  const [count, setCount] = useState(chat.messages.length);
+  if (chat.messages.length !== count) {
+    setCount(chat.messages.length);
+    if (chat.messages.length > count) setOpen(true);
+  }
   const chatting = chat.status !== null || (voice.speaking && !running);
   const line = listener.listening ? listener.transcript || "Estou ouvindo" : running && show.caption ? show.caption : live.caption;
   const placeholder = live.status === "connecting" ? "Abrindo a conversa ao vivo" : live.on ? "Ao vivo: fale quando quiser ou escreva" : listener.handsFree ? "Diga “Jarvis” ou escreva" : "Pergunte ou peça algo";

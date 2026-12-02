@@ -62,7 +62,7 @@ export function TodayView() {
     onUserSpeech: () => liveEvents.current?.onUserSpeech(),
     onHeard: (text) => liveEvents.current?.onHeard(text) ?? false,
     onAnswerEnd: () => liveEvents.current?.onAnswerEnd(),
-    onTool: async (name, args) => (await liveEvents.current?.onTool(name, args)) ?? "Indisponível.",
+    onTool: async (name, args, seesPrivate) => (await liveEvents.current?.onTool(name, args, seesPrivate)) ?? "Indisponível.",
     onDropped: () => liveEvents.current?.onDropped(),
   });
   const voice = speakerFor(ownVoice, live);
@@ -80,7 +80,7 @@ export function TodayView() {
   const { phase, pause, resume, finish, skip } = show;
   const desk = useDesk();
   const chat = useChat({ voice, silent: false, onProposal: desk.proposal.open });
-  const { ask, answer, stop: stopChat } = chat;
+  const { ask, answer, consult, stop: stopChat } = chat;
 
   // Falar com o Jarvis pausa a apresentação, que continua de onde parou.
   const interrupted = useRef(false);
@@ -168,6 +168,9 @@ export function TodayView() {
     [continueShow, live, runCommand, voice],
   );
 
+  /** Consultas da conversa ao vivo em andamento: até a resposta ser falada, a apresentação espera. */
+  const consulting = useRef(0);
+
   // Ao sair da conversa ao vivo, a apresentação segue com a voz de sempre (a do próximo render).
   const resumeLater = useRef(continueShow);
   useEffect(() => {
@@ -192,10 +195,25 @@ export function TodayView() {
         return true;
       },
       onAnswerEnd: () => {
+        if (consulting.current > 0) return;
         const id = turn.current;
-        setTimeout(() => turn.current === id && continueShow(), 900);
+        setTimeout(() => turn.current === id && consulting.current === 0 && continueShow(), 900);
       },
-      onTool: async (_name, args) => {
+      onTool: async (name, args, seesPrivate) => {
+        if (name === "consultar_central") {
+          const question = String(args.pergunta ?? "").trim();
+          if (!question) return "Faltou a pergunta.";
+          consulting.current++;
+          try {
+            const result = await consult(question);
+            if (result.error) return `Não deu para consultar: ${result.text}`;
+            // E-mails e o que a pessoa guardou aqui só vão para o Google se ela permitiu.
+            if (result.private && !seesPrivate) return "A resposta tem dados particulares e ficou escrita na tela. Diga só que está lá, sem adivinhar o conteúdo.";
+            return result.text ? `Fale isto agora, com as suas palavras e em até 3 frases: ${result.text}` : "A central não encontrou nada. Diga isso.";
+          } finally {
+            consulting.current--;
+          }
+        }
         const intent = parse(String(args.frase ?? ""));
         if (!intent) return "Isso não é um comando conhecido. Responda como conversa.";
         const outcome = await runCommand(intent);

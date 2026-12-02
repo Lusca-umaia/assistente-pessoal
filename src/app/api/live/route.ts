@@ -15,7 +15,8 @@ export async function POST(request: Request) {
 
   try {
     const [token, data, settings] = await Promise.all([createLiveToken(saved.key, request.signal), loadDashboard(user), getSettings(user.id)]);
-    return Response.json({ token, model: LIVE_MODEL, instructions: liveInstructions(user, data, settings.ai.allowPrivate) }, { headers: { "Cache-Control": "no-store" } });
+    const seesPrivate = settings.ai.allowPrivate;
+    return Response.json({ token, model: LIVE_MODEL, instructions: liveInstructions(user, data, seesPrivate), seesPrivate }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     if (request.signal.aborted) return new Response(null, { status: 499 });
     console.warn("[ao vivo]", error);

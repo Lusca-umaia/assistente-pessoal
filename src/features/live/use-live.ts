@@ -30,7 +30,9 @@ export const LIVE_VOICE_KEY = "jarvis:voz-ao-vivo";
 const LIVE_ON_KEY = "jarvis:ao-vivo";
 const DEFAULT_LIVE_VOICE = "Charon";
 
-type Handlers = Pick<LiveEvents, "onUserSpeech" | "onHeard" | "onAnswerEnd" | "onTool"> & {
+type Handlers = Pick<LiveEvents, "onUserSpeech" | "onHeard" | "onAnswerEnd"> & {
+  /** Função chamada pelo Gemini. `seesPrivate`: o que é particular pode ir para ele. */
+  onTool: (name: string, args: Record<string, unknown>, seesPrivate: boolean) => Promise<string>;
   /** A conversa caiu sozinha (cota, rede, microfone). */
   onDropped: () => void;
 };
@@ -74,7 +76,7 @@ export function useLive(voice: Voice, handlers: Handlers) {
       onUserSpeech: () => latest.current.onUserSpeech(),
       onHeard: (text) => latest.current.onHeard(text),
       onAnswerEnd: () => latest.current.onAnswerEnd(),
-      onTool: (name, args) => latest.current.onTool(name, args),
+      onTool: (name, args) => latest.current.onTool(name, args, live.seesPrivate),
     });
     session.current = live;
     setWanted("1");

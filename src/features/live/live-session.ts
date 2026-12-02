@@ -35,6 +35,23 @@ const COMMAND_TOOL = {
   },
 };
 
+/** Perguntas que precisam de busca: a central do Jarvis responde, e o Gemini fala. */
+const CONSULT_TOOL = {
+  name: "consultar_central",
+  description:
+    "Pergunta à central do Jarvis quando a resposta precisa de algo que não está em <dia> nem em <noticias>: procurar ou ler e-mails, buscar notícias sobre um assunto, fatos de enciclopédia, ou planejar e reorganizar tarefas. Devolve a resposta pronta.",
+  parameters: {
+    type: "OBJECT",
+    properties: {
+      pergunta: {
+        type: "STRING",
+        description: "A pergunta da pessoa, completa e compreensível sozinha: troque \"isso\" ou \"esse\" pelo assunto.",
+      },
+    },
+    required: ["pergunta"],
+  },
+};
+
 export type LiveStatus = "connecting" | "open" | "closed";
 
 export interface LiveEvents {
@@ -113,6 +130,8 @@ function fromBase64(data: string) {
 }
 
 export class LiveSession {
+  /** O que é particular pode ir para o Google (Ajustes, Inteligência). */
+  seesPrivate = false;
   private ws: WebSocket | null = null;
   private readonly closing = new AbortController();
   private ready: Promise<boolean>;
@@ -124,7 +143,13 @@ export class LiveSession {
   /** O próximo turno veio de algo escrito, não falado: não espera o texto do que foi ouvido. */
   private typed = false;
   private heard = "";
-  private heardDone = false;
+  /** O que a pessoa disse por último já foi conferido (comando ou pergunta). */
+  private heardDone = true;
+  /** A pessoa está falando agora. */
+  private talking = false;
+  /** O último pedido era comando, já executado pelo app: a resposta do Gemini a ele não toca
+   * e o executar_comando que ele chamar não roda de novo. Vale até a pessoa falar ou escrever. */
+  private muteAnswer = false;
   private sources = new Set<AudioBufferSourceNode>();
   private playhead = 0;
   private timers = new Set<ReturnType<typeof setTimeout>>();
@@ -145,8 +170,9 @@ export class LiveSession {
     try {
       const response = await fetch("/api/live", { method: "POST", signal });
       if (!response.ok) throw new Error(await response.text());
-      const { token, model, instructions } = (await response.json()) as { token: string; model: string; instructions: string };
+      const { token, model, instructions, seesPrivate } = (await response.json()) as { token: string; model: string; instructions: string; seesPrivate: boolean };
       if (signal.aborted) return;
+      this.seesPrivate = seesPrivate;
 
       const ws = new WebSocket(`${URL_BASE}?access_token=${encodeURIComponent(token)}`);
       this.ws = ws;
@@ -158,7 +184,7 @@ export class LiveSession {
               generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName } } } },
               systemInstruction: { parts: [{ text: instructions }] },
               // A busca do Google não entra: no plano grátis, ela derruba a conversa por cota.
-              tools: [{ functionDeclarations: [COMMAND_TOOL] }],
+              tools: [{ functionDeclarations: [COMMAND_TOOL, CONSULT_TOOL] }],
               inputAudioTranscription: {},
               outputAudioTranscription: {},
               contextWindowCompression: { slidingWindow: {} },
@@ -211,6 +237,7 @@ export class LiveSession {
     if (!(await this.ready)) return;
     this.silence();
     this.muteNext = false;
+    this.muteAnswer = false;
     this.typed = true;
     this.send({ clientContent: { turns: [{ role: "user", parts: [{ text }] }], turnComplete: true } });
   }
@@ -259,14 +286,22 @@ export class LiveSession {
 
     if (message.setupComplete) return this.setReady(true);
     if (message.goAway) return this.end("A conversa ao vivo chegou ao limite de tempo.");
-    if (message.toolCall) return void this.answerTools(message.toolCall.functionCalls ?? []);
+    if (message.toolCall) {
+      // O que a pessoa disse pode ser um comando que o app já executa: não executa duas vezes.
+      const handled = this.settleHeard();
+      return void this.answerTools(message.toolCall.functionCalls ?? [], handled);
+    }
     if (message.voiceActivity?.type === "ACTIVITY_START") return this.userStarted();
     if (message.voiceActivity?.type === "ACTIVITY_END") return this.userStopped();
 
     const content = message.serverContent;
     if (!content) return;
     if (content.interrupted) return this.interrupted();
-    if (content.inputTranscription?.text) this.heard += content.inputTranscription.text;
+    if (content.inputTranscription?.text) {
+      this.heard += content.inputTranscription.text;
+      // O texto chegou depois de ela parar de falar: confere já.
+      if (!this.talking) this.settleHeard();
+    }
 
     const chunks = (content.modelTurn?.parts ?? []).flatMap((p) => (p.inlineData?.data ? [fromBase64(p.inlineData.data)] : []));
     if (chunks.length || content.outputTranscription?.text) {
@@ -289,9 +324,9 @@ export class LiveSession {
     const answer = !read;
     const turn: Turn = {
       kind: read ? "read" : "answer",
-      muted: this.muteNext,
-      // Resposta a algo falado: espera o texto, que pode ser um comando.
-      held: answer && !this.typed ? [] : null,
+      muted: this.muteNext || (answer && this.muteAnswer),
+      // Resposta a algo falado e ainda não conferido: espera o texto, que pode ser um comando.
+      held: answer && !this.typed && !this.heardDone ? [] : null,
       read,
       letters: 0,
       line: -1,
@@ -306,13 +341,21 @@ export class LiveSession {
     return turn;
   }
 
+  /** Confere uma vez o que a pessoa disse. True: era comando, e o app já executou. */
+  /** Confere o que a pessoa disse uma vez só; depois, diz se era comando. */
+  private settleHeard() {
+    if (this.heardDone) return this.muteAnswer;
+    this.heardDone = true;
+    const said = this.heard.trim();
+    this.muteAnswer = said !== "" && this.events.onHeard(said);
+    return this.muteAnswer;
+  }
+
   /** Comando: o app executa e o Gemini se cala. Pergunta: toca a resposta guardada. */
   private decide(turn: Turn) {
     const held = turn.held ?? [];
     turn.held = null;
-    this.heardDone = true;
-    const said = this.heard.trim();
-    if (said && this.events.onHeard(said)) {
+    if (this.settleHeard()) {
       turn.muted = true;
       return;
     }
@@ -387,17 +430,30 @@ export class LiveSession {
 
   private userStarted() {
     clearTimeout(this.noAnswer);
+    this.talking = true;
+    this.muteAnswer = false;
     this.heard = "";
     this.heardDone = false;
     this.events.onUserSpeech();
   }
 
-  private userStopped() {
+  /** Depois de uma função, o Gemini deveria falar; se não falar, a apresentação segue. */
+  private waitAnswer() {
     clearTimeout(this.noAnswer);
     this.noAnswer = setTimeout(() => {
-      if (this.turn || this.pendingRead) return;
+      if (!this.turn && !this.pendingRead) this.events.onAnswerEnd();
+    }, NO_ANSWER_MS);
+  }
+
+  private userStopped() {
+    clearTimeout(this.noAnswer);
+    this.talking = false;
+    // Comando dito: o app executa sem esperar o Gemini, que pode nem responder.
+    if (this.heard.trim() && this.settleHeard()) return;
+    this.noAnswer = setTimeout(() => {
+      if ((this.turn && !this.turn.muted) || this.pendingRead) return;
       // Ninguém respondeu: talvez seja um comando, senão foi ruído.
-      if (!this.heardDone && this.heard.trim() && this.events.onHeard(this.heard.trim())) return;
+      if (this.settleHeard()) return;
       this.events.onAnswerEnd();
     }, NO_ANSWER_MS);
   }
@@ -411,11 +467,13 @@ export class LiveSession {
     this.events.onCaption(null);
   }
 
-  private async answerTools(calls: { id: string; name: string; args?: Record<string, unknown> }[]) {
-    const functionResponses = await Promise.all(
-      calls.map(async ({ id, name, args }) => ({ id, name, response: { resultado: await this.events.onTool(name, args ?? {}).catch(() => "Não foi possível executar.") } })),
-    );
+  private async answerTools(calls: { id: string; name: string; args?: Record<string, unknown> }[], handled: boolean) {
+    const run = (name: string, args: Record<string, unknown>) =>
+      handled && name === COMMAND_TOOL.name ? Promise.resolve("Já foi feito pela central. Não diga nada.") : this.events.onTool(name, args).catch(() => "Não foi possível executar.");
+    const functionResponses = await Promise.all(calls.map(async ({ id, name, args }) => ({ id, name, response: { resultado: await run(name, args ?? {}) } })));
+    if (this.closing.signal.aborted) return;
     this.send({ toolResponse: { functionResponses } });
+    this.waitAnswer();
   }
 
   private stopAudio() {
