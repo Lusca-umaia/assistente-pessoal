@@ -3,6 +3,8 @@
 Como as partes se ligam, o que roda neste computador e o que vai para fora. Os diagramas são em
 [Mermaid](https://mermaid.js.org) e aparecem desenhados no GitHub.
 
+![Arquitetura do Jarvis: o caminho de uma pergunta falada, de 1 a 9, e a conversa ao vivo, A e B](visao-geral.svg)
+
 - [Visão geral](#visão-geral)
 - [Camadas do código](#camadas-do-código)
 - [Carregar o dia](#carregar-o-dia)
