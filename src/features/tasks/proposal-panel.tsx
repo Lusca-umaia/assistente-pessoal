@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { PlusIcon, XIcon } from "lucide-react";
 import { AreaDot } from "@/components/area";
 import { Button, IconButton } from "@/components/button";
-import { Field, inputClass, Select } from "@/components/form";
+import { inputClass } from "@/components/form";
 import { useDashboard } from "@/features/dashboard/context";
 import { plural } from "@/lib/speech-text";
 import { cn } from "@/lib/utils";
@@ -13,45 +13,79 @@ import { type CreateItem, MAX_TITLE, type MoveItem, problemOf, type TaskFields }
 import { AreaManager } from "./area-manager";
 import type { ProposalState } from "./use-proposal";
 
-function Pick({ label, value, options, onChange, disabled, empty = "—" }: {
+/** Campo da ficha: rótulo, valor editável no lugar e, se veio deduzido, a marca. */
+function Fact({ label, guessed, children }: { label: string; guessed: boolean; children: React.ReactNode }) {
+  return (
+    <div className="min-w-0 border-l border-line pl-3">
+      <dt className="text-sm text-ink-3">{label}</dt>
+      <dd className="mt-0.5">
+        {children}
+        {guessed && <span className="block text-xs text-arc">deduzido</span>}
+      </dd>
+    </div>
+  );
+}
+
+const factInput =
+  "h-8 w-full min-w-0 cursor-pointer appearance-none rounded-sm bg-transparent text-[15px] text-ink [color-scheme:dark] hover:text-arc focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-arc disabled:opacity-50";
+
+function PickFact({ label, value, options, onChange, disabled, guessed, empty = "—", missing = false }: {
   label: string;
   value: string | null;
   options: string[];
   onChange: (value: string | null) => void;
   disabled: boolean;
+  guessed: boolean;
   empty?: string;
+  missing?: boolean;
 }) {
   if (options.length === 0) return null;
   return (
-    <Field label={label}>
-      <Select value={value ?? ""} onChange={(e) => onChange(e.target.value || null)} disabled={disabled}>
+    <Fact label={label} guessed={guessed}>
+      <select
+        value={value ?? ""}
+        onChange={(e) => onChange(e.target.value || null)}
+        disabled={disabled}
+        aria-label={label}
+        aria-invalid={missing || undefined}
+        className={cn(factInput, !value && "text-ink-3", missing && "text-late")}
+      >
         <option value="">{empty}</option>
         {options.map((o) => (
           <option key={o} value={o}>
             {o}
           </option>
         ))}
-      </Select>
-    </Field>
+      </select>
+    </Fact>
   );
 }
 
-function DateField({ label, value, min, onChange, disabled }: {
+function DateFact({ label, value, min, onChange, disabled, guessed }: {
   label: string;
   value: string | null;
   min: string;
   onChange: (value: string | null) => void;
   disabled: boolean;
+  guessed: boolean;
 }) {
   return (
-    <Field label={label}>
-      <input type="date" value={value ?? ""} min={min} onChange={(e) => onChange(e.target.value || null)} disabled={disabled} className={inputClass} />
-    </Field>
+    <Fact label={label} guessed={guessed}>
+      <input
+        type="date"
+        value={value ?? ""}
+        min={min}
+        onChange={(e) => onChange(e.target.value || null)}
+        disabled={disabled}
+        aria-label={label}
+        className={cn(factInput, !value && "text-ink-3")}
+      />
+    </Fact>
   );
 }
 
-/** Tarefa nova, com os campos que a base usa. */
-function CreateRow({ item, state, alone }: { item: CreateItem; state: ProposalState; alone: boolean }) {
+/** Tarefa nova como uma ficha: o que o Jarvis entendeu, com o que ele deduziu marcado. */
+function CreateRow({ item, state, alone, pending }: { item: CreateItem; state: ProposalState; alone: boolean; pending: boolean }) {
   const { data } = useDashboard();
   const { saving, patch, remove, showProblems } = state;
   const options = data.taskOptions;
@@ -59,9 +93,10 @@ function CreateRow({ item, state, alone }: { item: CreateItem; state: ProposalSt
   const set = (change: Partial<TaskFields>) => patch(item.id, change);
   const problem = showProblems ? problemOf(item, options) : null;
   const [editingAreas, setEditingAreas] = useState(false);
+  const guessed = (field: CreateItem["guessed"][number]) => item.guessed.includes(field);
 
   return (
-    <li className="space-y-4 py-5 first:pt-0">
+    <li className="space-y-5 py-6 first:pt-0">
       <div className="flex items-center gap-3">
         {fields.area && <AreaDot color={options?.areas.find((a) => a.name === fields.area)?.color} />}
         <input
@@ -72,7 +107,7 @@ function CreateRow({ item, state, alone }: { item: CreateItem; state: ProposalSt
           maxLength={MAX_TITLE}
           disabled={saving}
           autoFocus={fields.title === ""}
-          className="wide min-w-0 flex-1 border-b bg-transparent pb-2 text-2xl placeholder:text-ink-3 focus:border-arc focus:outline-none"
+          className="wide min-w-0 flex-1 border-b border-transparent bg-transparent pb-2 text-2xl placeholder:text-ink-3 hover:border-line focus:border-arc focus:outline-none"
         />
         {!alone && (
           <IconButton label={`Tirar "${fields.title || "tarefa nova"}"`} onClick={() => remove(item.id)} disabled={saving}>
@@ -80,14 +115,32 @@ function CreateRow({ item, state, alone }: { item: CreateItem; state: ProposalSt
           </IconButton>
         )}
       </div>
-      <div className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3 lg:grid-cols-6">
-        <Pick label="Área" value={fields.area} options={options?.areas.map((a) => a.name) ?? []} onChange={(area) => set({ area })} disabled={saving} empty="Escolha" />
-        <DateField label="Quando" value={fields.when} min={data.today} onChange={(when) => set({ when })} disabled={saving} />
-        <DateField label="Prazo" value={fields.due} min={data.today} onChange={(due) => set({ due })} disabled={saving} />
-        <Pick label="Prioridade" value={fields.priority} options={options?.priorities ?? []} onChange={(priority) => set({ priority })} disabled={saving} />
-        <Pick label="Esforço" value={fields.effort} options={options?.efforts ?? []} onChange={(effort) => set({ effort })} disabled={saving} />
-        <Pick label="Recorrência" value={fields.recurrence} options={options?.recurrences ?? []} onChange={(recurrence) => set({ recurrence })} disabled={saving} />
-      </div>
+
+      <dl className={cn("grid grid-cols-2 gap-x-4 gap-y-4 sm:grid-cols-3 lg:grid-cols-6", pending && "motion-safe:animate-pulse")}>
+        <PickFact
+          label="Área"
+          value={fields.area}
+          options={options?.areas.map((a) => a.name) ?? []}
+          onChange={(area) => set({ area })}
+          disabled={saving}
+          guessed={guessed("area")}
+          empty="Escolha"
+          missing={showProblems && !fields.area}
+        />
+        <DateFact label="Quando" value={fields.when} min={data.today} onChange={(when) => set({ when })} disabled={saving} guessed={guessed("when")} />
+        <DateFact label="Prazo" value={fields.due} min={data.today} onChange={(due) => set({ due })} disabled={saving} guessed={false} />
+        <PickFact label="Prioridade" value={fields.priority} options={options?.priorities ?? []} onChange={(priority) => set({ priority })} disabled={saving} guessed={guessed("priority")} />
+        <PickFact label="Esforço" value={fields.effort} options={options?.efforts ?? []} onChange={(effort) => set({ effort })} disabled={saving} guessed={guessed("effort")} />
+        <PickFact label="Recorrência" value={fields.recurrence} options={options?.recurrences ?? []} onChange={(recurrence) => set({ recurrence })} disabled={saving} guessed={false} />
+      </dl>
+
+      {pending ? (
+        <p className="text-sm text-ink-3">Completando com a IA. Pode corrigir o que quiser enquanto isso.</p>
+      ) : (
+        item.reason && item.guessed.some((f) => f !== "when") && <p className="max-w-prose text-sm text-ink-2">{item.reason}</p>
+      )}
+      {(problem || item.note) && <p className={cn("text-sm", problem ? "text-late" : "text-due")}>{problem ?? item.note}</p>}
+
       {editingAreas ? (
         <AreaManager
           onCreated={(area) => {
@@ -102,7 +155,6 @@ function CreateRow({ item, state, alone }: { item: CreateItem; state: ProposalSt
           Editar áreas
         </button>
       )}
-      {(problem || item.note) && <p className={cn("text-sm", problem ? "text-late" : "text-due")}>{problem ?? item.note}</p>}
     </li>
   );
 }
@@ -152,7 +204,9 @@ export function ProposalPanel({ state, onClose }: { state: ProposalState; onClos
       : creating.length === 0
         ? `Remarcar ${plural(moving.length, "tarefa", "tarefas")}`
         : `Criar ${creating.length} e remarcar ${moving.length}`;
-  const title = moving.length === 0 ? "Nova tarefa" : creating.length === 0 ? "Remarcar" : "Mudanças";
+  // Preenchida pelo Jarvis a partir do que a pessoa disse: ele mostra o que entendeu.
+  const understood = proposal.pending || creating.some((i) => i.guessed.length > 0 || i.reason);
+  const title = moving.length === 0 ? (understood ? "Entendi assim" : "Nova tarefa") : creating.length === 0 ? "Remarcar" : "Mudanças";
 
   return (
     <section aria-label="Proposta de tarefas" className="appear">
@@ -167,7 +221,7 @@ export function ProposalPanel({ state, onClose }: { state: ProposalState; onClos
         {creating.length > 0 && (
           <ul className="divide-y">
             {creating.map((item) => (
-              <CreateRow key={item.id} item={item} state={state} alone={proposal.items.length === 1} />
+              <CreateRow key={item.id} item={item} state={state} alone={proposal.items.length === 1} pending={proposal.pending === true} />
             ))}
           </ul>
         )}
