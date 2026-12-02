@@ -97,6 +97,12 @@ export function useVoice({ piperAvailable, model }: { piperAvailable: boolean; m
     return audio.current;
   }, []);
 
+  /** Onde tocar uma voz que vem de fora (a conversa ao vivo), com o mesmo tratamento. */
+  const output = useCallback(() => {
+    const a = unlock();
+    return { ctx: a.ctx, node: a.voice(fx) };
+  }, [fx, unlock]);
+
   const sound = useCallback((name: SoundName, index?: number) => {
     if (audio.current?.ctx.state === "running") audio.current.play(name, index);
   }, []);
@@ -264,6 +270,7 @@ export function useVoice({ piperAvailable, model }: { piperAvailable: boolean; m
     setVoiceURI,
     speaking,
     unlock,
+    output,
     sound,
     level,
     warm,

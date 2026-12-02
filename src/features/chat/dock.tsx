@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowUpIcon, MicIcon, PlayIcon, RotateCcwIcon, SkipForwardIcon, SquareIcon } from "lucide-react";
+import { ArrowUpIcon, AudioLinesIcon, MicIcon, PlayIcon, RotateCcwIcon, SkipForwardIcon, SquareIcon } from "lucide-react";
 import { IconButton } from "@/components/button";
+import type { Live } from "@/features/live/use-live";
 import type { Show } from "@/features/show/use-show";
 import type { Listener } from "@/features/voice/use-listen";
 import type { Voice } from "@/features/voice/use-voice";
@@ -24,12 +25,15 @@ interface Props {
   show: Show;
   chat: Chat;
   listener: Listener;
+  live: Live;
+  /** Liga ou desliga a conversa ao vivo. */
+  onLive: () => void;
   onAsk: (question: string) => void;
   onStopChat: () => void;
 }
 
 /** A barra do Jarvis: falar, escrever e conduzir a apresentação. */
-export function Dock({ voice, show, chat, listener, onAsk, onStopChat }: Props) {
+export function Dock({ voice, show, chat, listener, live, onLive, onAsk, onStopChat }: Props) {
   const [question, setQuestion] = useState("");
   const [open, setOpen] = useState(true);
   const running = show.phase === "running";
@@ -40,6 +44,8 @@ export function Dock({ voice, show, chat, listener, onAsk, onStopChat }: Props) 
     if (running) setOpen(false);
   }
   const chatting = chat.status !== null || (voice.speaking && !running);
+  const line = listener.listening ? listener.transcript || "Estou ouvindo" : running && show.caption ? show.caption : live.caption;
+  const placeholder = live.status === "connecting" ? "Abrindo a conversa ao vivo" : live.on ? "Ao vivo: fale quando quiser ou escreva" : listener.handsFree ? "Diga “Jarvis” ou escreva" : "Pergunte ou peça algo";
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -55,37 +61,52 @@ export function Dock({ voice, show, chat, listener, onAsk, onStopChat }: Props) 
       <div className="mx-auto max-w-3xl space-y-3">
         {open && chat.messages.length > 0 && !running && <Conversation chat={chat} onClose={() => setOpen(false)} />}
 
-        {(listener.listening || (running && show.caption)) && (
+        {line && (
           <p className="wide px-2 text-center text-xl leading-8 text-balance" aria-live="polite">
-            {listener.listening ? listener.transcript || "Estou ouvindo" : show.caption}
+            {line}
           </p>
         )}
-        {listener.error && <p className="text-center text-sm text-late">{listener.error}</p>}
+        {(live.error ?? listener.error) && <p className="text-center text-sm text-late">{live.error ?? listener.error}</p>}
 
         <form onSubmit={submit} className="relative flex items-center gap-1 rounded-full border bg-raise p-1.5 focus-within:border-ink-3">
           {voice.speaking && <Level voice={voice} />}
-          <button
-            type="button"
-            onClick={() => {
-              if (listener.listening) return listener.cancel();
-              setOpen(true);
-              listener.listen();
-            }}
-            aria-pressed={listener.listening}
-            aria-label={listener.listening ? "Parar de ouvir" : "Falar com o Jarvis"}
-            title={listener.listening ? "Parar de ouvir" : "Falar com o Jarvis (barra de espaço)"}
-            className={cn(
-              "flex size-11 shrink-0 items-center justify-center rounded-full transition-colors",
-              listener.listening ? "bg-late text-black" : "bg-arc text-black hover:bg-ink",
-            )}
-          >
-            <MicIcon className="size-5" />
-          </button>
+          {live.on ? (
+            <button
+              type="button"
+              onClick={onLive}
+              aria-label="Encerrar a conversa ao vivo"
+              title="Encerrar a conversa ao vivo: o microfone para de ir para o Gemini"
+              className={cn(
+                "flex size-11 shrink-0 items-center justify-center rounded-full bg-arc text-black transition-colors hover:bg-ink",
+                live.status === "connecting" && "animate-pulse",
+              )}
+            >
+              <AudioLinesIcon className="size-5" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                if (listener.listening) return listener.cancel();
+                setOpen(true);
+                listener.listen();
+              }}
+              aria-pressed={listener.listening}
+              aria-label={listener.listening ? "Parar de ouvir" : "Falar com o Jarvis"}
+              title={listener.listening ? "Parar de ouvir" : "Falar com o Jarvis (barra de espaço)"}
+              className={cn(
+                "flex size-11 shrink-0 items-center justify-center rounded-full transition-colors",
+                listener.listening ? "bg-late text-black" : "bg-arc text-black hover:bg-ink",
+              )}
+            >
+              <MicIcon className="size-5" />
+            </button>
+          )}
 
           <input
             value={question}
             onChange={(e) => setQuestion(e.target.value)}
-            placeholder={listener.handsFree ? "Diga “Jarvis” ou escreva" : "Pergunte ou peça algo"}
+            placeholder={placeholder}
             aria-label="Pergunta para o Jarvis"
             maxLength={1000}
             className="h-11 min-w-0 flex-1 bg-transparent px-3 text-base text-ink outline-none placeholder:text-ink-3"
@@ -97,6 +118,11 @@ export function Dock({ voice, show, chat, listener, onAsk, onStopChat }: Props) 
             </button>
           ) : (
             <>
+              {!live.on && (
+                <IconButton label="Conversa ao vivo com o Gemini: interrompa quando quiser" onClick={onLive}>
+                  <AudioLinesIcon />
+                </IconButton>
+              )}
               {running && (
                 <>
                   <IconButton label="Próxima seção" onClick={show.skip}>

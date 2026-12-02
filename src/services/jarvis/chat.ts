@@ -149,7 +149,7 @@ function rhythmFact({ rhythm }: DashboardData) {
 }
 
 /** Tudo o que se sabe sobre o dia. */
-function dayContext(data: DashboardData, model: Model) {
+export function dayContext(data: DashboardData, model: Pick<Model, "seesPrivate">) {
   // Na conversa vale tudo, mesmo o que a apresentação pula por não ter novidade.
   const steps = [...new Set<StepId>([...stepsFor(data), "tarefas", "semana"])].filter(
     (s): s is StepId => topicOf(s) === null && s !== "motivacao" && (s !== "email" || model.seesPrivate),

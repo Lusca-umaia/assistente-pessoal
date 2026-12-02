@@ -5,12 +5,13 @@ import { Dock } from "@/features/chat/dock";
 import { useChat } from "@/features/chat/use-chat";
 import { useCommands } from "@/features/chat/use-commands";
 import { useDashboard } from "@/features/dashboard/context";
+import { type Live, useLive } from "@/features/live/use-live";
 import { BootOverlay } from "@/features/show/boot-overlay";
 import { ShowSection } from "@/features/show/sections";
 import { useFlip } from "@/features/show/use-flip";
 import { useShow } from "@/features/show/use-show";
 import { useListen } from "@/features/voice/use-listen";
-import { useVoice } from "@/features/voice/use-voice";
+import { type Voice, useVoice } from "@/features/voice/use-voice";
 import { readStored, writeStored } from "@/lib/hooks";
 import { splitSentences } from "@/lib/speech-text";
 import { cn } from "@/lib/utils";
@@ -30,10 +31,41 @@ function subscribeSession(onChange: () => void) {
 const LAYOUT: SectionId[] = ["nucleo", "clima", "mercado", "tarefas", "agenda", "semana", "email", "noticias", "motivacao"];
 const HALF: SectionId[] = ["tarefas", "agenda"];
 
+type LiveHandlers = Parameters<typeof useLive>[1];
+
+/** Com a conversa ao vivo aberta, quem fala é o Gemini; o resto da voz continua igual. */
+function speakerFor(voice: Voice, live: Live): Voice {
+  if (!live.on) return voice;
+  return {
+    ...voice,
+    speaking: voice.speaking || live.speaking,
+    say: async (lines, onLine) => {
+      const all: string[] = [];
+      for await (const line of lines) all.push(line);
+      return live.read(all, onLine);
+    },
+    stop: () => {
+      voice.stop();
+      live.silence();
+    },
+    warm: () => {},
+  };
+}
+
 /** A apresentação do dia e, depois dela, a mesa de trabalho. */
 export function TodayView() {
   const { data, allowAutoSync } = useDashboard();
-  const voice = useVoice({ piperAvailable: data.voice.piper, model: data.voice.model });
+  const ownVoice = useVoice({ piperAvailable: data.voice.piper, model: data.voice.model });
+  // Os eventos da conversa ao vivo dependem do que vem abaixo; são ligados no fim.
+  const liveEvents = useRef<LiveHandlers | null>(null);
+  const live = useLive(ownVoice, {
+    onUserSpeech: () => liveEvents.current?.onUserSpeech(),
+    onHeard: (text) => liveEvents.current?.onHeard(text) ?? false,
+    onAnswerEnd: () => liveEvents.current?.onAnswerEnd(),
+    onTool: async (name, args) => (await liveEvents.current?.onTool(name, args)) ?? "Indisponível.",
+    onDropped: () => liveEvents.current?.onDropped(),
+  });
+  const voice = speakerFor(ownVoice, live);
   const [stage, capture] = useFlip<HTMLDivElement>();
 
   // null no servidor: até saber se já houve apresentação nesta aba, a tela fica vazia.
@@ -105,16 +137,83 @@ export function TodayView() {
       }
       if (outcome.kind === "reply" && outcome.stay) interrupted.current = false;
 
-      const completed = await (outcome.kind === "reply" ? answer(question, outcome.text) : ask(question));
+      if (live.on && outcome.kind === "chat") {
+        live.ask(question); // a resposta vem com a voz do Gemini; ao terminar, a apresentação segue
+        return;
+      }
+      const completed = await (outcome.kind !== "reply" ? ask(question) : live.on ? voice.say([outcome.text]) : answer(question, outcome.text));
       if (outcome.kind === "reply") outcome.after?.();
       // Um respiro antes de retomar; se vier outra pergunta nesse meio-tempo, espera por ela.
       if (completed) setTimeout(() => turn.current === id && continueShow(), 900);
     },
-    [answer, ask, continueShow, hold, parse, runCommand, voice],
+    [answer, ask, continueShow, hold, live, parse, runCommand, voice],
   );
+
+  /** O que foi dito na conversa ao vivo e é comando: executa aqui, por regra. */
+  const runSpoken = useCallback(
+    async (text: string, intent: NonNullable<ReturnType<typeof parse>>) => {
+      const id = turn.current;
+      const outcome = await runCommand(intent);
+      if (turn.current !== id) return;
+      if (outcome.kind === "silent") {
+        interrupted.current = false;
+        return;
+      }
+      if (outcome.kind === "chat") return live.ask(text);
+      if (outcome.stay) interrupted.current = false;
+      const completed = await voice.say([outcome.text]);
+      outcome.after?.();
+      if (completed) setTimeout(() => turn.current === id && continueShow(), 900);
+    },
+    [continueShow, live, runCommand, voice],
+  );
+
+  // Ao sair da conversa ao vivo, a apresentação segue com a voz de sempre (a do próximo render).
+  const resumeLater = useRef(continueShow);
+  useEffect(() => {
+    resumeLater.current = continueShow;
+  });
+  const leaveLive = useCallback(() => {
+    hold();
+    setTimeout(() => resumeLater.current(), 300);
+  }, [hold]);
+
+  useEffect(() => {
+    liveEvents.current = {
+      onDropped: leaveLive,
+      onUserSpeech: () => {
+        ownVoice.unlock();
+        hold();
+      },
+      onHeard: (text) => {
+        const intent = parse(text);
+        if (!intent) return false;
+        void runSpoken(text, intent);
+        return true;
+      },
+      onAnswerEnd: () => {
+        const id = turn.current;
+        setTimeout(() => turn.current === id && continueShow(), 900);
+      },
+      onTool: async (_name, args) => {
+        const intent = parse(String(args.frase ?? ""));
+        if (!intent) return "Isso não é um comando conhecido. Responda como conversa.";
+        const outcome = await runCommand(intent);
+        if (outcome.kind === "chat") return "Não deu para executar como comando. Responda como conversa.";
+        if (outcome.kind === "silent") {
+          interrupted.current = false;
+          return "Feito.";
+        }
+        if (outcome.stay) interrupted.current = false;
+        outcome.after?.();
+        return outcome.text;
+      },
+    };
+  });
 
   const listener = useListen({
     installed: data.voice.listener,
+    suspended: live.on,
     onQuestion: (text) => void handleAsk(text),
     onListen: () => {
       voice.unlock();
@@ -131,6 +230,7 @@ export function TodayView() {
       if (target.closest?.("input, textarea, select, button, a, [contenteditable]") && e.key !== "Escape") return;
       if (phase === "idle") return;
       if (e.code === "Space") {
+        if (live.on) return; // ao vivo, o microfone já está aberto
         e.preventDefault();
         if (listening) cancelListening();
         else listen();
@@ -143,7 +243,7 @@ export function TodayView() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [cancelListening, finish, listen, listening, phase, skip, stopChat]);
+  }, [cancelListening, finish, listen, listening, live.on, phase, skip, stopChat]);
 
   // A apresentação ocupa a tela toda.
   const presenting = presented === null || phase !== "done";
@@ -162,6 +262,7 @@ export function TodayView() {
 
   const start = (withVoice: boolean) => {
     if (withVoice) voice.unlock();
+    if (withVoice && live.wanted) live.start();
     show.start(withVoice);
     setTimeout(() => setBootGone(true), 800);
   };
@@ -210,9 +311,17 @@ export function TodayView() {
           show={show}
           chat={chat}
           listener={listener}
+          live={live}
+          onLive={() => {
+            ownVoice.unlock();
+            if (!live.on) return live.start();
+            leaveLive();
+            live.stop();
+          }}
           onAsk={(q) => void handleAsk(q)}
           onStopChat={() => {
             stopChat();
+            live.silence();
             interrupted.current = false;
           }}
         />

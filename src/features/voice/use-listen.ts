@@ -55,6 +55,8 @@ const RESTART_MS = 400;
 interface Options {
   /** O reconhecimento deste computador está instalado. */
   installed: boolean;
+  /** Outro já usa o microfone (a conversa ao vivo): mãos livres em pausa. */
+  suspended?: boolean;
   onQuestion: (text: string) => void;
   /** Começou a ouvir uma pergunta: quem fala se cala. */
   onListen: () => void;
@@ -67,7 +69,7 @@ interface Options {
  * - `listen()`: ouve uma pergunta.
  * - mãos livres: espera alguém dizer "Jarvis".
  */
-export function useListen({ installed, onQuestion, onListen, onCancel }: Options) {
+export function useListen({ installed, suspended = false, onQuestion, onListen, onCancel }: Options) {
   const { local, supported } = useListener(installed);
   const [storedHandsFree, setHandsFree] = useStored(HANDS_FREE_KEY, "0");
   const [listening, setListening] = useState(false);
@@ -144,7 +146,7 @@ export function useListen({ installed, onQuestion, onListen, onCancel }: Options
   // Mãos livres: fica esperando o nome e reabre sempre que o navegador encerra a escuta.
   const handsFree = storedHandsFree === "1" && supported;
   useEffect(() => {
-    if (!handsFree || listening) return;
+    if (!handsFree || listening || suspended) return;
     const Class = recognitionClass(local);
     if (!Class) return;
     let timer: ReturnType<typeof setTimeout>;
@@ -190,7 +192,7 @@ export function useListen({ installed, onQuestion, onListen, onCancel }: Options
       // Quem começou a ouvir uma pergunta já trocou a escuta.
       if (mine && current.current === mine) release();
     };
-  }, [fail, handsFree, listen, listening, local, release, setHandsFree]);
+  }, [fail, handsFree, listen, listening, local, release, setHandsFree, suspended]);
 
   useEffect(() => release, [release]);
 
