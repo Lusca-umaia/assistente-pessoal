@@ -88,6 +88,8 @@ export function Header({ voice, open, onToggle, onOpenClosing, onNewTask }: Prop
           <button
             key={id}
             type="button"
+            // As notícias saem do palco e encolhem até aqui.
+            data-flip={id === "noticias" ? "noticias" : undefined}
             aria-expanded={open === id}
             aria-controls="gaveta"
             onClick={() => onToggle(id)}
