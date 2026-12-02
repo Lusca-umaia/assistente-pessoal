@@ -35,13 +35,16 @@ type LiveHandlers = Parameters<typeof useLive>[1];
 
 /** Com a conversa ao vivo aberta, quem fala é o Gemini; o resto da voz continua igual. */
 function speakerFor(voice: Voice, live: Live): Voice {
-  if (!live.on) return voice;
+  // A voz do Google vem primeiro: se ela deve ser usada e ainda não abriu, abre ao falar.
+  if (!live.on && !live.wanted) return voice;
   return {
     ...voice,
     speaking: voice.speaking || live.speaking,
     say: async (lines, onLine) => {
       const all: string[] = [];
       for await (const line of lines) all.push(line);
+      // Não abriu (encerrada pela pessoa ou com falha): fala com a voz deste computador.
+      if (!live.on && !live.start()) return voice.say(all, onLine);
       return live.read(all, onLine);
     },
     stop: () => {
@@ -64,7 +67,7 @@ export function TodayView() {
     onAnswerEnd: () => liveEvents.current?.onAnswerEnd(),
     onTool: async (name, args, seesPrivate) => (await liveEvents.current?.onTool(name, args, seesPrivate)) ?? "Indisponível.",
     onDropped: () => liveEvents.current?.onDropped(),
-  });
+  }, data.voice.google);
   const voice = speakerFor(ownVoice, live);
   const [stage, capture] = useFlip<HTMLDivElement>();
 
@@ -127,7 +130,7 @@ export function TodayView() {
       // "Continua" depende de a apresentação estar pausada: não mexe nela antes.
       if (intent?.kind !== "command" || intent.command.type !== "resume") hold();
       voice.sound("sent");
-      const id = turn.current;
+      let id = turn.current;
 
       const outcome = intent ? await runCommand(intent) : { kind: "chat" as const };
       if (turn.current !== id) return; // falou outra coisa enquanto executava
@@ -137,11 +140,16 @@ export function TodayView() {
       }
       if (outcome.kind === "reply" && outcome.stay) interrupted.current = false;
 
-      if (live.on && outcome.kind === "chat") {
-        live.ask(question); // a resposta vem com a voz do Gemini; ao terminar, a apresentação segue
-        return;
+      // A voz do Google vem primeiro: a pergunta abre a conversa ao vivo, se ainda não estiver aberta.
+      const viaLive = live.on || live.wanted;
+      if (viaLive && outcome.kind === "chat") {
+        if (!live.on) live.start();
+        // A resposta vem com a voz do Gemini; ao terminar, a apresentação segue.
+        if (await live.ask(question)) return;
+        // A conversa não abriu ou caiu: a pergunta segue pelo chat, com a voz deste computador.
+        id = ++turn.current;
       }
-      const completed = await (outcome.kind !== "reply" ? ask(question) : live.on ? voice.say([outcome.text]) : answer(question, outcome.text));
+      const completed = await (outcome.kind !== "reply" ? ask(question) : viaLive ? voice.say([outcome.text]) : answer(question, outcome.text));
       if (outcome.kind === "reply") outcome.after?.();
       // Um respiro antes de retomar; se vier outra pergunta nesse meio-tempo, espera por ela.
       if (completed) setTimeout(() => turn.current === id && continueShow(), 900);
@@ -178,7 +186,9 @@ export function TodayView() {
   });
   const leaveLive = useCallback(() => {
     hold();
-    setTimeout(() => resumeLater.current(), 300);
+    // Se uma pergunta seguir pelo chat nesse meio-tempo, é ela que retoma ao terminar.
+    const id = turn.current;
+    setTimeout(() => turn.current === id && resumeLater.current(), 300);
   }, [hold]);
 
   useEffect(() => {
@@ -250,7 +260,10 @@ export function TodayView() {
       if (e.code === "Space") {
         if (live.on) return; // ao vivo, o microfone já está aberto
         e.preventDefault();
-        if (listening) cancelListening();
+        if (live.wanted && !listening) {
+          voice.unlock();
+          live.start(); // a voz do Google vem primeiro, e ela ouve o tempo todo
+        } else if (listening) cancelListening();
         else listen();
       } else if (e.key === "ArrowRight" && phase === "running") skip();
       else if (e.key === "Escape") {
@@ -261,7 +274,7 @@ export function TodayView() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [cancelListening, finish, listen, listening, live.on, phase, skip, stopChat]);
+  }, [cancelListening, finish, listen, listening, live, phase, skip, stopChat, voice]);
 
   // A apresentação ocupa a tela toda.
   const presenting = presented === null || phase !== "done";
@@ -332,7 +345,7 @@ export function TodayView() {
           live={live}
           onLive={() => {
             ownVoice.unlock();
-            if (!live.on) return live.start();
+            if (!live.on) return live.start(true);
             leaveLive();
             live.stop();
           }}

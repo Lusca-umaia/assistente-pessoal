@@ -6,7 +6,7 @@ import { setTreatmentAction } from "@/actions/day";
 import { Choice, Field, Select, Toggle } from "@/components/form";
 import { Section } from "@/components/section";
 import { DIRECT_KEY } from "@/features/chat/use-commands";
-import { LIVE_VOICE_KEY, LIVE_VOICES } from "@/features/live/use-live";
+import { GOOGLE_FIRST_KEY, LIVE_VOICE_KEY, LIVE_VOICES } from "@/features/live/use-live";
 import { VOICE_FX } from "@/features/voice/audio";
 import { HANDS_FREE_KEY, useListener } from "@/features/voice/use-listen";
 import { useVoice, type VoiceEngine } from "@/features/voice/use-voice";
@@ -73,6 +73,7 @@ export function VoiceSettings({ enabled, model, treatment, listener, gemini }: P
   const [handsFree, setHandsFree] = useStored(HANDS_FREE_KEY, "0");
   const [direct, setDirect] = useStored(DIRECT_KEY, "0");
   const [liveVoice, setLiveVoice] = useStored(LIVE_VOICE_KEY, LIVE_VOICES[0].id);
+  const [googleFirst, setGoogleFirst] = useStored(GOOGLE_FIRST_KEY, "1");
   const [wanted, setWanted] = useState<VoiceEngine | null>(null);
   const engine = wanted ?? voice.engine;
 
@@ -142,9 +143,15 @@ export function VoiceSettings({ enabled, model, treatment, listener, gemini }: P
         <div className="space-y-6 pt-1">
           <TreatmentField initial={treatment} />
           <ListenerField local={listening.local} onChoose={listening.choose} />
+          <Toggle
+            label="Voz do Google primeiro"
+            hint="O Jarvis fala e ouve pela conversa ao vivo do Gemini 3.8 Live, que abre ao iniciar o dia, ao apertar o microfone ou quando ele vai falar, e para assim que você fala. Enquanto ela estiver aberta, o microfone vai para o Google. Sem a chave do Gemini, ou se a conversa cair, ele volta para a voz de cima."
+            checked={googleFirst === "1"}
+            onChange={(on) => setGoogleFirst(on ? "1" : "0")}
+          />
           <Field
-            label="Voz da conversa ao vivo"
-            hint="No botão de ondas da barra do Jarvis, ele passa a falar com a voz do Gemini 3.8 Live e para assim que você fala. Precisa da chave do Gemini; enquanto estiver ligada, o microfone vai para o Google."
+            label="Voz do Google"
+            hint="Também no botão de ondas da barra do Jarvis, mesmo com a opção acima desligada."
             className="max-w-xl"
           >
             <Select value={liveVoice} onChange={(e) => setLiveVoice(e.target.value)} className="max-w-xs">

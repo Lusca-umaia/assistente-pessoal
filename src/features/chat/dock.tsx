@@ -95,11 +95,13 @@ export function Dock({ voice, show, chat, listener, live, onLive, onAsk, onStopC
               onClick={() => {
                 if (listener.listening) return listener.cancel();
                 setOpen(true);
+                // A voz do Google vem primeiro: abre a conversa ao vivo, que ouve o tempo todo.
+                if (live.wanted) return onLive();
                 listener.listen();
               }}
               aria-pressed={listener.listening}
               aria-label={listener.listening ? "Parar de ouvir" : "Falar com o Jarvis"}
-              title={listener.listening ? "Parar de ouvir" : "Falar com o Jarvis (barra de espaço)"}
+              title={listener.listening ? "Parar de ouvir" : live.wanted ? "Falar com o Jarvis, com a voz do Google (barra de espaço)" : "Falar com o Jarvis (barra de espaço)"}
               className={cn(
                 "flex size-11 shrink-0 items-center justify-center rounded-full transition-colors",
                 listener.listening ? "bg-late text-black" : "bg-arc text-black hover:bg-ink",

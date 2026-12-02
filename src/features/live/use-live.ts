@@ -26,8 +26,8 @@ export const LIVE_VOICES: { id: string; label: string }[] = [
 ];
 
 export const LIVE_VOICE_KEY = "jarvis:voz-ao-vivo";
-/** A pessoa deixou a conversa ao vivo ligada: abre de novo ao iniciar o dia. */
-const LIVE_ON_KEY = "jarvis:ao-vivo";
+/** Preferência: a voz do Google em primeiro lugar. Ligada se nunca foi mudada. */
+export const GOOGLE_FIRST_KEY = "jarvis:voz-google";
 const DEFAULT_LIVE_VOICE = "Charon";
 
 type Handlers = Pick<LiveEvents, "onUserSpeech" | "onHeard" | "onAnswerEnd"> & {
@@ -38,17 +38,24 @@ type Handlers = Pick<LiveEvents, "onUserSpeech" | "onHeard" | "onAnswerEnd"> & {
 };
 
 /**
- * A conversa ao vivo com o Gemini. Só abre quando a pessoa liga, porque o microfone
- * passa a ir para o Google enquanto ela estiver aberta.
+ * A conversa ao vivo com o Gemini, que é a voz do Google. Com a preferência ligada, ela abre
+ * sozinha quando o Jarvis vai falar ou ouvir; o microfone vai para o Google enquanto estiver
+ * aberta. `available`: há chave do Gemini.
  */
-export function useLive(voice: Voice, handlers: Handlers) {
+export function useLive(voice: Voice, handlers: Handlers, available: boolean) {
   const [voiceName, setVoiceName] = useStored(LIVE_VOICE_KEY, DEFAULT_LIVE_VOICE);
-  const [wanted, setWanted] = useStored(LIVE_ON_KEY, "0");
+  const [googleFirst] = useStored(GOOGLE_FIRST_KEY, "1");
+  /** A pessoa encerrou a conversa nesta página: não abre sozinha até ela pedir. */
+  const [ended, setEnded] = useState(false);
+  /** Não abriu ou caiu (cota, rede, microfone): fica a voz deste computador nesta página. */
+  const [failed, setFailed] = useState(false);
   const [status, setStatus] = useState<LiveStatus | "off">("off");
   const [error, setError] = useState<string | null>(null);
   const [speaking, setSpeaking] = useState(false);
   const [caption, setCaption] = useState<string | null>(null);
   const session = useRef<LiveSession | null>(null);
+  /** Encerrada ou com falha: o mesmo que `ended || failed`, lido na hora. */
+  const blocked = useRef(false);
   const latest = useRef(handlers);
   useEffect(() => {
     latest.current = handlers;
@@ -56,9 +63,17 @@ export function useLive(voice: Voice, handlers: Handlers) {
 
   const { output } = voice;
 
-  const start = useCallback(() => {
-    session.current?.close();
+  /**
+   * Abre a conversa. Só um pedido da pessoa (`asked`) reabre depois de encerrada ou de uma falha.
+   * True se ela está aberta ou abrindo.
+   */
+  const start = useCallback((asked = false) => {
+    if (session.current) return true;
+    if (blocked.current && !asked) return false;
+    blocked.current = false;
     setError(null);
+    setEnded(false);
+    setFailed(false);
     const live: LiveSession = new LiveSession(output(), {
       onStatus: (next, problem) => {
         if (session.current !== live) return;
@@ -67,7 +82,11 @@ export function useLive(voice: Voice, handlers: Handlers) {
           session.current = null;
           setSpeaking(false);
           setCaption(null);
-          if (problem) setError(problem);
+          if (problem) {
+            setError(problem);
+            setFailed(true);
+            blocked.current = true;
+          }
           latest.current.onDropped();
         }
       },
@@ -79,28 +98,32 @@ export function useLive(voice: Voice, handlers: Handlers) {
       onTool: (name, args) => latest.current.onTool(name, args, live.seesPrivate),
     });
     session.current = live;
-    setWanted("1");
     void live.connect(LIVE_VOICES.some((v) => v.id === voiceName) ? voiceName : DEFAULT_LIVE_VOICE);
-  }, [output, setWanted, voiceName]);
+    return true;
+  }, [output, voiceName]);
 
-  /** Desligada pela pessoa: não abre sozinha da próxima vez. */
+  /** Encerrada pela pessoa: nesta página, só abre de novo se ela pedir. */
   const stop = useCallback(() => {
-    setWanted("0");
+    setEnded(true);
+    blocked.current = true;
     const live = session.current;
     session.current = null;
     live?.close();
     setStatus("off");
     setSpeaking(false);
     setCaption(null);
-  }, [setWanted]);
+  }, []);
 
   useEffect(() => () => session.current?.close(), []);
 
   const read = useCallback(async (lines: string[], onLine?: (text: string, index: number) => void) => (await session.current?.read(lines, onLine)) ?? false, []);
-  const ask = useCallback((text: string) => void session.current?.ask(text), []);
+  /** Pergunta escrita. False se a conversa não chegou a abrir. */
+  const ask = useCallback(async (text: string) => (await session.current?.ask(text)) ?? false, []);
   const silence = useCallback(() => session.current?.silence(), []);
 
-  return { on: status !== "off", wanted: wanted === "1", status, error, speaking, caption, voiceName, setVoiceName, start, stop, read, ask, silence };
+  /** A voz do Google deve ser usada agora: preferida, com chave e sem falha nesta página. */
+  const wanted = googleFirst === "1" && available && !ended && !failed;
+  return { on: status !== "off", wanted, status, error, speaking, caption, voiceName, setVoiceName, start, stop, read, ask, silence };
 }
 
 export type Live = ReturnType<typeof useLive>;

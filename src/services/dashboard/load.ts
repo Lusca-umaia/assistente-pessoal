@@ -142,7 +142,7 @@ export async function loadDashboard(user: User): Promise<DashboardData> {
       prisma.dailyNote.findUnique({ where: { userId_date: { userId: user.id, date: today } } }),
       prisma.syncRun.findFirst({ where: { userId: user.id }, orderBy: { id: "desc" } }),
       prisma.syncRun.findFirst({ where: { userId: user.id, status: "success" }, orderBy: { id: "desc" } }),
-      prisma.user.findUniqueOrThrow({ where: { id: user.id }, select: { notionSyncedAt: true, notionSyncError: true } }),
+      prisma.user.findUniqueOrThrow({ where: { id: user.id }, select: { notionSyncedAt: true, notionSyncError: true, geminiApiKey: true } }),
       getNotionConfig(user.id),
       enabled.clima ? withTimeout(getWeather(city), 6000, null) : null,
       enabled.cotacoes ? getQuotes() : null,
@@ -236,6 +236,8 @@ export async function loadDashboard(user: User): Promise<DashboardData> {
       piper: enabled.voz && resolveVoice(voice) !== null,
       model: resolveVoice(voice),
       listener: isParakeetInstalled(),
+      // Só se há chave, nunca a chave: a voz do Google precisa dela.
+      google: freshUser.geminiApiKey !== null || Boolean(env.gemini.key),
       installed: installedVoices().map((id) => ({ id, name: voiceName(id) })),
     },
     workEnd: endHour * 60 + endMinute,

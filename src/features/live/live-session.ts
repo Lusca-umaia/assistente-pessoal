@@ -234,12 +234,13 @@ export class LiveSession {
 
   /** Pergunta escrita: o Gemini responde com a própria voz. */
   async ask(text: string) {
-    if (!(await this.ready)) return;
+    if (!(await this.ready) || this.closing.signal.aborted) return false;
     this.silence();
     this.muteNext = false;
     this.muteAnswer = false;
     this.typed = true;
     this.send({ clientContent: { turns: [{ role: "user", parts: [{ text }] }], turnComplete: true } });
+    return true;
   }
 
   /** Para de falar já; o que ainda vier deste turno é descartado. */
