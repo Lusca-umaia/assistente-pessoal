@@ -159,6 +159,9 @@ todas sem chave.
 
 ## Estrutura
 
+Os diagramas da arquitetura (visão geral, camadas, fluxos, escolha do modelo, voz e banco) estão em
+[docs/arquitetura.md](docs/arquitetura.md).
+
 ```
 src/
   app/          rotas: cada página busca os dados e entrega a uma tela de features/

@@ -1,0 +1,372 @@
+# Arquitetura do Jarvis
+
+Como as partes se ligam, o que roda neste computador e o que vai para fora. Os diagramas são em
+[Mermaid](https://mermaid.js.org) e aparecem desenhados no GitHub.
+
+- [Visão geral](#visão-geral)
+- [Camadas do código](#camadas-do-código)
+- [Carregar o dia](#carregar-o-dia)
+- [Apresentação do dia](#apresentação-do-dia)
+- [Pergunta ou comando](#pergunta-ou-comando)
+- [Tarefas: da fala ao Notion](#tarefas-da-fala-ao-notion)
+- [Conversa ao vivo](#conversa-ao-vivo)
+- [Qual modelo responde](#qual-modelo-responde)
+- [Voz e escuta](#voz-e-escuta)
+- [Banco de dados](#banco-de-dados)
+- [Privacidade](#privacidade)
+
+## Visão geral
+
+Um app Next.js que roda no computador da pessoa. O navegador mostra as telas, toca a voz e capta o
+microfone; o servidor junta os dados, guarda tudo no SQLite e fala com os modelos e serviços. O que é
+pesado (modelo de linguagem, vozes e escuta) roda em processos próprios, também aqui.
+
+```mermaid
+flowchart TB
+  pessoa(("Pessoa"))
+
+  subgraph local["Este computador"]
+    direction LR
+    subgraph navegador["Navegador"]
+      direction TB
+      telas["Telas<br/>Hoje, Tarefas, Reuniões, Ajustes"]
+      audio["Voz e microfone<br/>Web Audio, captura a 16 kHz"]
+    end
+    subgraph servidor["Servidor Next.js"]
+      direction TB
+      rotas["Páginas, rotas /api<br/>e server actions"]
+      services["services/<br/>regras e integrações"]
+    end
+    subgraph pesado["Processos locais"]
+      direction TB
+      db[("SQLite<br/>.data/assistente.db")]
+      ollama["Ollama<br/>modelo local"]
+      workers["Vozes Kokoro, Chatterbox, Piper<br/>e escuta Parakeet"]
+    end
+  end
+
+  subgraph internet["Internet"]
+    direction LR
+    live["Gemini Live<br/>voz ao vivo"]
+    gemini["Gemini API<br/>conversa e textos"]
+    notion["Notion<br/>tarefas e áreas"]
+    google["Google<br/>login, Agenda, Drive, Gmail"]
+    web["Open-Meteo, AwesomeAPI,<br/>RSS, Google Notícias, Wikipédia"]
+  end
+
+  pessoa <--> telas
+  pessoa <--> audio
+  telas <--> rotas
+  audio <--> rotas
+  rotas --> services
+  services <--> db
+  services <--> ollama
+  services <--> workers
+  services <--> gemini
+  services <--> notion
+  services <--> google
+  services --> web
+  audio <-. "WebSocket direto,<br/>token de uso único" .-> live
+
+  classDef ext fill:#1d2a33,stroke:#38d6ff,color:#e8eef1
+  classDef here fill:#18221a,stroke:#6fd08c,color:#e8eef1
+  class gemini,live,notion,google,web ext
+  class db,ollama,workers here
+```
+
+A única ligação do navegador com a internet é a conversa ao vivo: o servidor cria um token de uso
+único, e o áudio vai direto ao Google. As chaves nunca saem do servidor.
+
+## Camadas do código
+
+Cada camada só conhece a de baixo. As regras ficam em `services/`, sem interface, para servirem tanto
+às telas quanto à linha de comando.
+
+```mermaid
+flowchart TB
+  app["app/<br/>rotas: cada página busca os dados<br/>e entrega a uma tela"]
+  actions["actions/<br/>server actions: gravar, desfazer,<br/>ajustes, tarefa nova pela IA"]
+  features["features/<br/>telas e estado por assunto:<br/>today, show, chat, tasks, live, voice…"]
+  components["components/<br/>botão, campos, seção, área"]
+  services["services/<br/>ai, jarvis, tasks, focus, notion,<br/>google, sync, news, world, voice"]
+  lib["lib/<br/>banco, sessão, datas, memo, env"]
+  prisma[("prisma/<br/>schema e migrações")]
+  scripts["scripts/<br/>sync, modelos, instalar vozes,<br/>workers de voz e escuta"]
+
+  app --> features
+  app --> services
+  features --> components
+  features --> actions
+  features -. "só o que roda no navegador:<br/>parse, datas, infer" .-> services
+  actions --> services
+  services --> lib
+  lib --> prisma
+  scripts --> services
+```
+
+| Pasta | O que tem |
+| --- | --- |
+| `services/jarvis` | conversa (`chat.ts`), comandos por regra, apresentação (`story.ts`, `weave.ts`, `script.ts`), e-mails úteis, busca na web, conversa ao vivo |
+| `services/tasks` | entender pedidos (`parse.ts`, `dates.ts`), deduzir prioridade e esforço (`infer.ts`), planejar com a IA (`planner.ts`), distribuir na semana (`arrange.ts`), gravar e desfazer (`apply.ts`) |
+| `services/focus` | o que fazer agora (`plan.ts`) e fechar o dia (`closing.ts`) |
+| `services/ai` | escolha do modelo (`model.ts`), Gemini, Ollama, fila de prioridade (`priority.ts`) |
+| `services/notion`, `google` | clientes, sincronização e esquema da base |
+| `services/sync` | agenda e reuniões, com transcrição |
+| `services/voice` | vozes e escuta locais, cada uma num processo próprio |
+| `features/live` | sessão com o Gemini Live no navegador |
+
+## Carregar o dia
+
+Toda página de dentro carrega o mesmo `DashboardData` (`services/dashboard/load.ts`). O que vem de fora
+tem prazo: se o Notion ou o clima demorarem, a página segue com o que já está no banco.
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant N as Navegador
+  participant P as Página (app/)
+  participant L as loadDashboard
+  participant DB as SQLite
+  participant X as Notion, Agenda, Gmail
+  participant W as Clima, cotações, notícias
+
+  N->>P: abre /
+  P->>L: usuário da sessão
+  par atualiza o que estiver velho
+    L->>X: sincroniza (espera até 4 s)
+    X-->>DB: tarefas e eventos
+  and busca o mundo
+    L->>W: com timeout e cache
+  end
+  L->>DB: tarefas, reuniões, anotação, fechamentos
+  L-->>P: DashboardData
+  P-->>N: HTML + dados para as telas
+```
+
+## Apresentação do dia
+
+Uma seção por vez. O texto vem do servidor (`/api/jarvis/script`); um modelo grande escreve os blocos
+principais, e o resto é costurado por regra. Número que não está nos dados troca a fala pela versão por
+regra.
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant S as useShow (navegador)
+  participant R as /api/jarvis/script
+  participant J as story, weave, script
+  participant M as Modelo (Gemini ou local)
+  participant V as Voz
+
+  loop cada seção
+    S->>R: passo (clima, agenda, tarefas…)
+    R->>J: dados do dia
+    J->>M: escreve os destaques
+    M-->>J: texto
+    J-->>R: falas conferidas + resumos
+    R-->>S: roteiro
+    S->>V: fala linha a linha
+    Note over S,V: a voz é a do Google (ao vivo) se estiver disponível,<br/>senão a deste computador
+    V-->>S: terminou, ou foi interrompida
+  end
+```
+
+Falar com o Jarvis no meio pausa a apresentação, que continua da linha em que parou.
+
+## Pergunta ou comando
+
+Primeiro a regra: comandos conhecidos ("pula", "conclui essa", "adia para sexta", "cria uma
+tarefa…") são executados na hora, sem IA (`services/jarvis/commands.ts`, `features/chat/use-commands.ts`).
+O resto vai para a conversa, que escolhe de onde tirar a resposta.
+
+```mermaid
+flowchart TB
+  entrada["Fala ou texto"] --> parse{"É comando?<br/>(regra)"}
+  parse -- sim --> executa["Executa aqui<br/>e responde por regra"]
+  parse -- não --> chat["/api/jarvis/chat"]
+  chat --> rota{"De onde vem<br/>a resposta?"}
+  rota --> dia["dia:<br/>dados de hoje"]
+  rota --> noticia["noticia_da_tela:<br/>texto da matéria"]
+  rota --> buscar["buscar_noticias:<br/>Google Notícias"]
+  rota --> email["email:<br/>caixa de entrada"]
+  rota --> enciclopedia["enciclopedia:<br/>Wikipédia"]
+  rota --> conversa["conversa"]
+  rota --> tarefas["tarefas:<br/>proposta de mudança"]
+  dia & noticia & buscar & email & enciclopedia & conversa --> resposta["Resposta em streaming,<br/>com as fontes"]
+  tarefas --> proposta["Proposta na tela"]
+```
+
+Enquanto a pessoa pergunta, o que roda ao fundo no modelo local (resumos de reunião, por exemplo)
+espera a vez (`services/ai/priority.ts`).
+
+## Tarefas: da fala ao Notion
+
+Nada é gravado sem confirmação. A IA só propõe criar ou mudar o Quando, com opções de uma lista
+fechada, e não calcula datas: copia o que foi dito, e a data é resolvida por regra. O servidor confere
+tudo de novo ao gravar, e cada mudança fica registrada para desfazer.
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor P as Pessoa
+  participant C as Comandos (regra)
+  participant F as Ficha "Entendi assim"
+  participant A as draftTaskAction
+  participant IA as planner.ts + modelo
+  participant AP as applyProposal
+  participant N as Notion
+  participant DB as SQLite
+
+  P->>C: "cria uma tarefa entregar o trabalho de Script sexta"
+  C->>F: rascunho por regra, na hora<br/>(título, datas, dedução por palavras)
+  C->>A: o mesmo pedido
+  A->>IA: título, área, quando, prazo,<br/>prioridade e esforço pelo tipo
+  IA-->>A: ações em JSON (lista fechada)
+  A-->>F: troca o rascunho, se a pessoa não mexeu
+  Note over F: o que foi deduzido aparece marcado,<br/>com o motivo
+  P->>F: confirma (ou corrige antes)
+  F->>AP: proposta
+  AP->>AP: confere de novo (zod, opções, datas)
+  AP->>N: cria ou remarca
+  AP->>DB: TaskChange (para desfazer)
+```
+
+Pedidos livres pelo chat ("tenho que estudar para a prova de CG na quinta") chegam ao mesmo
+`planner.ts` pela rota `tarefas` da conversa.
+
+## Conversa ao vivo
+
+Com a voz do Google em primeiro lugar, o navegador abre um WebSocket com o Gemini Live. Ele lê a
+apresentação, ouve o tempo todo e para quando a pessoa fala. Os comandos continuam sendo reconhecidos
+por regra, no app; para o que não está nos dados do dia, o Gemini chama uma função e a central responde.
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant N as Navegador (LiveSession)
+  participant S as /api/live
+  participant G as Gemini Live
+  participant C as Central (chat e comandos)
+
+  N->>S: abrir conversa
+  S->>G: auth_tokens com a chave (só no servidor)
+  S-->>N: token de uso único + instruções do dia
+  N->>G: WebSocket: setup (voz, instruções, funções)
+  N->>G: "LEIA: texto da seção"
+  G-->>N: áudio 24 kHz + transcrição
+  N->>G: microfone 16 kHz, sempre aberto
+  G-->>N: ACTIVITY_START, interrompido
+  Note over N: o app confere o que foi dito:<br/>se for comando, executa e cala a resposta do Gemini
+  G-->>N: toolCall consultar_central(pergunta)
+  N->>C: mesma conversa do chat
+  C-->>N: resposta (particular só se permitido)
+  N->>G: toolResponse
+  G-->>N: fala o resultado
+  Note over N: a apresentação retoma da linha interrompida
+```
+
+Se a conversa não abrir ou cair (sem chave, cota, rede, microfone), o app volta para a voz deste
+computador e não tenta de novo sozinho naquela página.
+
+## Qual modelo responde
+
+`getModel` (`services/ai/model.ts`) decide a cada pedido, pela escolha em *Ajustes, Inteligência*.
+
+```mermaid
+flowchart TB
+  pedido["Pedido de IA<br/>(conversa, apresentação, tarefas,<br/>e-mails, reuniões)"] --> provedor{"Gemini escolhido<br/>em Ajustes?"}
+  provedor -- não --> local["Modelo local (Ollama)"]
+  provedor -- sim --> particular{"É particular<br/>(e-mails, reuniões)?"}
+  particular -- "sim, e não liberado" --> local
+  particular -- não --> limite{"Tarefas: passou do<br/>limite do dia?"}
+  limite -- sim --> reserva["Local, se a reserva<br/>estiver ligada"]
+  limite -- não --> chave{"Há chave<br/>do Gemini?"}
+  chave -- não --> reserva
+  chave -- sim --> gemini["Gemini<br/>(com o local de reserva)"]
+```
+
+Com a voz avançada (Chatterbox) ligada, a placa de vídeo fica com ela e o modelo local sai de cena: onde
+ele entraria, não há IA, e tudo depende do Gemini.
+
+## Voz e escuta
+
+```mermaid
+flowchart LR
+  texto["Texto a falar"] --> google{"Voz do Google<br/>disponível?"}
+  google -- sim --> live["Gemini Live<br/>(navegador ↔ Google)"]
+  google -- não --> motor{"Motor em Ajustes"}
+  motor -- "deste computador" --> tts["/api/tts"]
+  tts --> chatter["Chatterbox<br/>(placa de vídeo)"]
+  tts --> kokoro["Kokoro<br/>(processador)"]
+  tts --> piper["Piper"]
+  chatter -. falhou .-> piper
+  kokoro -. falhou .-> piper
+  motor -- navegador --> webspeech["Web Speech API"]
+
+  mic["Microfone"] --> aberto{"Conversa ao vivo<br/>aberta?"}
+  aberto -- sim --> live
+  aberto -- não --> escuta{"Escuta em Ajustes"}
+  escuta -- "deste computador" --> stt["/api/stt → Parakeet<br/>(só os trechos com fala)"]
+  escuta -- navegador --> webrec["Reconhecimento do navegador"]
+```
+
+Cada voz e a escuta rodam num processo próprio (`scripts/*-worker.mjs`), para não travar o servidor.
+
+## Banco de dados
+
+SQLite pelo Prisma. As tarefas do Notion ficam espelhadas em `NotionTask`; o Notion continua sendo a
+fonte. A sessão guarda só o hash do token.
+
+```mermaid
+erDiagram
+  User ||--o{ Session : "entra com"
+  User ||--o{ Meeting : "tem"
+  Meeting ||--o{ Transcript : "tem"
+  Meeting ||--o{ Task : "gera"
+  User ||--o{ Task : "tarefas de reunião"
+  User ||--o{ NotionTask : "espelho do Notion"
+  User ||--o{ TaskChange : "mudanças, para desfazer"
+  User ||--o{ IntegrationSetting : "liga e configura"
+  User ||--o{ DailyNote : "anotação do dia"
+  User ||--o{ DailyClosing : "fechamento do dia"
+  User ||--o{ AiUsage : "uso diário da IA"
+  User ||--o{ SyncRun : "atualizações"
+
+  User {
+    int id
+    string googleId
+    string tone
+    json restDays
+    json areaOrder
+  }
+  NotionTask {
+    string status
+    string area
+    string scheduledDate
+    string dueDate
+    string priority
+    string effort
+  }
+  TaskChange {
+    string kind
+    string origin
+    string before
+    string after
+  }
+  Meeting {
+    string date
+    json topics
+    json decisions
+    json pendingItems
+  }
+```
+
+## Privacidade
+
+| Dado | Fica aqui | Vai para fora |
+| --- | --- | --- |
+| Tarefas, reuniões, anotações | SQLite | Notion (tarefas), Gemini só se ele for o modelo escolhido |
+| E-mails e transcrições | resumos na memória | Gemini só se *Ajustes, Inteligência* permitir |
+| Áudio do microfone | escuta local (Parakeet) | Google, enquanto a conversa ao vivo estiver aberta, ou o navegador, se escolhido |
+| Chaves e tokens | SQLite, só no servidor | nunca vão ao navegador; a conversa ao vivo usa um token de uso único |
+| Sessão | hash do token | — |
