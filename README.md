@@ -130,8 +130,11 @@ d'água da Resemble. Se falhar, o Piper assume. O navegador só libera som depoi
 a voz do Gemini e ouve o tempo todo: quem fala por cima interrompe, pergunta e a apresentação continua de
 onde parou. O servidor só cria um token de uso único (`/api/live`) com as instruções do dia; o áudio vai do
 navegador direto ao Google, então só liga quem quiser. Comandos ditos ("pula", "conclui essa") continuam
-reconhecidos por regra, aqui; a resposta do Gemini a eles é descartada. A voz se escolhe em *Ajustes, Voz e
-conversa*. No plano grátis, a busca do Google não entra (derruba a conversa por cota) e os dados podem ser
+reconhecidos por regra, aqui; a resposta do Gemini a eles é descartada. O que não está nos dados do dia
+(procurar e-mails, notícias sobre um assunto, a enciclopédia, planejar tarefas) o Gemini pede à central pela
+função `consultar_central`, que roda a mesma conversa do chat, e fala o resultado; a resposta escrita fica no
+chat. Respostas com dados particulares só vão para o Google se *Ajustes, Inteligência* permitir; senão ficam
+só na tela. A voz se escolhe em *Ajustes, Voz e conversa*. No plano grátis, a busca do Google não entra (derruba a conversa por cota) e os dados podem ser
 usados pelo Google para melhorar os produtos. Com caixa de som, conte com o cancelamento de eco do navegador;
 com fone, ele não é preciso.
 
