@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Empty, Section } from "@/components/section";
-import { MeetingTask } from "@/app/(dashboard)/reunioes/[id]/components/meeting-task";
+import { MeetingTask } from "./components/meeting-task";
+import { SummaryButton } from "./components/summary-button";
 import { formatDayLong } from "@/utils/date";
 import { meetingInclude, toMeetingView } from "@/lib/meetings";
 import { prisma } from "@/lib/prisma";
@@ -53,8 +54,13 @@ export default async function MeetingPage({ params }: { params: Promise<{ id: st
       <div className="mt-10 space-y-10">
         {meeting.summary ? (
           <p className="max-w-prose text-[17px] leading-7 text-ink">{meeting.summary}</p>
+        ) : transcripts.length > 0 ? (
+          <div className="space-y-4">
+            <Empty>A transcrição já chegou e ainda não foi resumida. Ela também é resumida na próxima atualização, em Hoje.</Empty>
+            <SummaryButton meetingId={meeting.id} redo={false} />
+          </div>
         ) : (
-          <Empty>{transcripts.length > 0 ? "O resumo sai na próxima atualização, em Hoje." : "Esta reunião não tem transcrição."}</Empty>
+          <Empty>Esta reunião não tem transcrição.</Empty>
         )}
 
         {meeting.tasks.length > 0 && (
@@ -82,7 +88,12 @@ export default async function MeetingPage({ params }: { params: Promise<{ id: st
           </details>
         ))}
 
-        {meeting.analysisModel && <p className="text-sm text-ink-3">Resumo feito por {meeting.analysisModel}.</p>}
+        {meeting.summary && transcripts.length > 0 && (
+          <div className="space-y-3 border-t pt-6">
+            {meeting.analysisModel && <p className="text-sm text-ink-3">Resumo feito por {meeting.analysisModel}.</p>}
+            <SummaryButton meetingId={meeting.id} redo />
+          </div>
+        )}
       </div>
     </article>
   );

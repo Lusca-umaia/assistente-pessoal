@@ -62,8 +62,11 @@ export async function syncTranscripts(auth: Auth.OAuth2Client, meeting: Meeting,
   return prisma.transcript.count({ where: { meetingId: meeting.id } });
 }
 
-/** Chama a IA só se transcrição, modelo ou perfil mudaram. */
-export async function analyzeIfChanged(user: User, meeting: Meeting, log: Log) {
+/**
+ * Chama a IA só se transcrição, modelo ou perfil mudaram. Com `force`, refaz mesmo
+ * sem mudanças (botão "Refazer resumo").
+ */
+export async function analyzeIfChanged(user: User, meeting: Meeting, log: Log, { force = false } = {}) {
   const profile = toUserProfile(user);
   const transcripts = await prisma.transcript.findMany({
     where: { meetingId: meeting.id },
@@ -78,7 +81,7 @@ export async function analyzeIfChanged(user: User, meeting: Meeting, log: Log) {
   const hash = sha256(
     [model.name, JSON.stringify(profile), ...transcripts.map((t) => t.contentHash)].join("|"),
   );
-  if (meeting.analysisHash === hash) return false;
+  if (!force && meeting.analysisHash === hash) return false;
 
   await log(`Analisando "${meeting.title}" com ${model.name}...`);
 
