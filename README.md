@@ -52,6 +52,14 @@ mundo, e de volta ao que define o dia. Um modelo grande escreve dois blocos a pa
 Fala com número que não está nos dados é trocada pela versão por regra. Seta para a direita pula, Esc
 encerra.
 
+- **Ordem:** decidida pelo dia (`lib/jarvis/order.ts`). Uma reunião daqui a pouco abre o dia, chuva
+  forte ou calor puxam o clima para a frente, um dia apertado começa pelas tarefas. O mercado abre o
+  mundo quando alguma cotação se mexeu 1% ou mais; parado, fica para depois das notícias.
+- **Destaque:** enquanto fala de uma parte, o Jarvis projeta em letras grandes o que importa nela
+  ("Chuva amanhã 78%", "1 não cabe hoje"). O modelo grande escolhe; sem número fora dos dados, vale o
+  dele, senão o por regra (`highlightFor` em `story.ts`).
+- **Itens citados:** nas tarefas e na agenda, cada linha aparece quando a fala a cita e fica em
+  evidência enquanto é o assunto (`lib/jarvis/mention.ts`). Na última fala da parte, entra o que faltou.
 - **Agenda:** quando um compromisso de hoje tem uma reunião anterior com o mesmo nome e com resumo, o
   Jarvis lembra o que ficou pendente ou decidido. Com o Gemini, só se ele puder ler reuniões.
 - **Tarefas:** aparecem como linha do tempo, com horário sugerido, duração e "Comece por aqui". A fala

@@ -184,6 +184,16 @@ sequenceDiagram
 
 Falar com o Jarvis no meio pausa a apresentação, que continua da linha em que parou.
 
+A ordem das partes vem de `orderSteps` (`lib/jarvis/order.ts`), calculada no navegador e mandada com
+cada pedido, para a fala ligar as partes vizinhas de verdade. O servidor aceita a ordem se ela tiver os
+mesmos passos de agora (`trustedOrder`); senão, calcula a dele. As deixas e os conectivos olham de onde
+a fala vem (`hooksAfter` e `connectivesFor` em `weave.ts`), porque "com o tempo resolvido" só serve
+depois do clima.
+
+Cada roteiro traz um `highlight`, o destaque projetado acima da seção. O `useShow` guarda o que já foi
+dito da parte em cena (`heard`), e a tela das tarefas e da agenda mostra cada linha quando ela é citada
+(`mentioned` em `lib/jarvis/mention.ts`, por palavras do título).
+
 Depois de escrita, cada parte pode ganhar um conectivo no começo (`withConnective` em `weave.ts`, em
 metade das passagens). O encerramento termina com a frase estoica do dia (`stoic.ts`), que vai também
 para a tela. A reunião anterior de cada compromisso (`previousMeetings` em `lib/jarvis/meetings.ts`)
