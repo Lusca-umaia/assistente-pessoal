@@ -48,7 +48,58 @@ export interface MoveItem {
   note: string | null;
 }
 
-export type ProposalItem = CreateItem | MoveItem;
+/** Mudança de campos de uma tarefa que já existe. Só o que está em `changes` muda. */
+export interface EditItem {
+  kind: "edit";
+  id: string;
+  taskId: number;
+  /** Nome atual. */
+  title: string;
+  /** Como a tarefa está agora, para mostrar o antes e conferir datas. */
+  current: TaskFields;
+  changes: Partial<TaskFields>;
+  note: string | null;
+}
+
+/** Apagar uma tarefa que já existe. */
+export interface DeleteItem {
+  kind: "delete";
+  id: string;
+  taskId: number;
+  title: string;
+  note: string | null;
+}
+
+export type ProposalItem = CreateItem | MoveItem | EditItem | DeleteItem;
+
+/** Os campos de uma tarefa da lista, no formato da proposta. */
+export const fieldsOf = (t: { title: string; area: string | null; when: string | null; dueDate: string | null; priority: string | null; effort: string | null; recurrence: string | null }): TaskFields => ({
+  title: t.title,
+  area: t.area,
+  when: t.when,
+  due: t.dueDate,
+  priority: t.priority,
+  effort: t.effort,
+  recurrence: t.recurrence,
+});
+
+/** Só o que muda de verdade. Null se nada muda. */
+export function editItem(task: { id: number } & Parameters<typeof fieldsOf>[0], changes: Partial<TaskFields>, note: string | null = null): EditItem | null {
+  const current = fieldsOf(task);
+  const real = Object.fromEntries(
+    Object.entries(changes).filter(([key, value]) => value !== undefined && value !== current[key as keyof TaskFields]),
+  ) as Partial<TaskFields>;
+  if (Object.keys(real).length === 0) return null;
+  return { kind: "edit", id: newItemId(), taskId: task.id, title: task.title, current, changes: real, note };
+}
+
+export const deleteItem = (task: { id: number; title: string }, note: string | null = null): DeleteItem => ({
+  kind: "delete",
+  id: newItemId(),
+  taskId: task.id,
+  title: task.title,
+  note,
+});
 
 /** - pessoa: formulário ou comando; regra: organização automática; ia: pedido livre */
 type ProposalOrigin = "pessoa" | "regra" | "ia";

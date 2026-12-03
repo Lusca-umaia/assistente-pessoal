@@ -105,6 +105,11 @@ export function useProposal(actions: TaskActions) {
     (area: string) => change((items) => items.map((i) => (i.kind === "create" && i.fields.area === area ? { ...i, fields: { ...i.fields, area: null } } : i))),
     [change],
   );
+  /** Corrige o valor novo de um campo numa tarefa que vai mudar. */
+  const patchEdit = useCallback(
+    (id: string, fields: Partial<TaskFields>) => change((items) => items.map((i) => (i.id === id && i.kind === "edit" ? { ...i, changes: { ...i.changes, ...fields } } : i))),
+    [change],
+  );
   const setDay = useCallback((id: string, to: string | null) => change((items) => items.map((i) => (i.id === id && i.kind === "move" ? { ...i, to } : i))), [change]);
   const remove = useCallback((id: string) => change((items) => items.filter((i) => i.id !== id)), [change]);
   const addBlank = useCallback(() => change((items) => (items.length < MAX_ITEMS ? [...items, createItem({})] : items)), [change]);
@@ -121,17 +126,27 @@ export function useProposal(actions: TaskActions) {
       try {
         const result = await applyProposalAction({
           origin: target.origin,
-          items: target.items.map((i) =>
-            i.kind === "create" ? { kind: "create" as const, fields: i.fields, meetingTaskId: i.meetingTaskId } : { kind: "move" as const, taskId: i.taskId, to: i.to },
-          ),
+          items: target.items.map((i) => {
+            switch (i.kind) {
+              case "create":
+                return { kind: "create" as const, fields: i.fields, meetingTaskId: i.meetingTaskId };
+              case "move":
+                return { kind: "move" as const, taskId: i.taskId, to: i.to };
+              case "edit":
+                return { kind: "edit" as const, taskId: i.taskId, changes: i.changes };
+              case "delete":
+                return { kind: "delete" as const, taskId: i.taskId };
+            }
+          }),
         });
         if (!result.ok) {
           toast.error(result.error);
           return { ok: false, message: result.error };
         }
-        const { created, moved, failed, changeIds } = result.data;
+        const { failed, changeIds } = result.data;
+        const done = describeDone(result.data);
         if (changeIds.length > 0) {
-          remember(describeDone(created, moved), async () => {
+          remember(done, async () => {
             const undone = await undoProposalAction(changeIds).catch(() => null);
             if (!undone?.ok) return { ok: false, message: undone?.error ?? FAILED };
             return undone.data.failed > 0
@@ -140,14 +155,16 @@ export function useProposal(actions: TaskActions) {
           });
         }
         if (failed.length > 0) {
-          const message = `${failed[0].title}: ${failed[0].error}`;
+          const first = target.items[failed[0].index];
+          const message = `${first ? (first.kind === "create" ? first.fields.title : first.title) : failed[0].title}: ${failed[0].error}`;
           toast.error(message);
           // Fica na tela só o que não foi gravado.
-          setProposal((p) => p && { ...p, items: p.items.filter((i) => !created.includes(i.kind === "create" ? i.fields.title : "") && !(i.kind === "move" && moved.includes(i.title))) });
-          return { ok: false, message: `${changeIds.length > 0 ? `${describeDone(created, moved)} ` : ""}Não consegui gravar ${message}` };
+          const left = new Set(failed.map((f) => target.items[f.index]?.id));
+          setProposal((p) => p && { ...p, items: p.items.filter((i) => left.has(i.id)) });
+          return { ok: false, message: `${changeIds.length > 0 ? `${done} ` : ""}Não consegui gravar ${message}` };
         }
         setProposal(null);
-        return { ok: true, message: describeDone(created, moved) };
+        return { ok: true, message: done };
       } catch {
         toast.error(FAILED);
         return { ok: false, message: FAILED };
@@ -164,8 +181,8 @@ export function useProposal(actions: TaskActions) {
   );
 
   return useMemo(
-    () => ({ proposal, saving, arranging, showProblems, open, close, replace, openBlank, openFromMeeting, openArrange, openPlace, patch, dropArea, setDay, remove, addBlank, apply, confirm }),
-    [addBlank, apply, arranging, close, confirm, dropArea, open, openArrange, openBlank, openFromMeeting, openPlace, patch, proposal, remove, replace, saving, setDay, showProblems],
+    () => ({ proposal, saving, arranging, showProblems, open, close, replace, openBlank, openFromMeeting, openArrange, openPlace, patch, patchEdit, dropArea, setDay, remove, addBlank, apply, confirm }),
+    [addBlank, apply, arranging, close, confirm, dropArea, open, openArrange, openBlank, openFromMeeting, openPlace, patch, patchEdit, proposal, remove, replace, saving, setDay, showProblems],
   );
 }
 

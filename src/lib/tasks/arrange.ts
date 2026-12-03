@@ -3,7 +3,7 @@ import { joinList } from "@/utils/speech-text";
 import type { UpcomingEvent } from "@/lib/focus/closing";
 import { estimate, rankTasks } from "@/lib/focus/plan";
 import { dateLabel } from "./dates";
-import { type CreateItem, MAX_ITEMS, type MoveItem, newItemId, type Proposal, type ProposalItem } from "./proposal";
+import { type CreateItem, type EditItem, MAX_ITEMS, type MoveItem, newItemId, type Proposal, type ProposalItem, type TaskFields } from "./proposal";
 
 /** Escolha do dia por regra: prazo, dias de descanso, horas por dia, agenda e o que já está marcado. */
 
@@ -120,9 +120,47 @@ function createText({ fields }: CreateItem, today: string) {
   return `criar ${fields.title}${parts.length ? `, ${parts.join(", ")}` : ", sem dia marcado"}`;
 }
 
+/** Nome de cada campo, como se fala. */
+export const FIELD_LABELS: Record<keyof TaskFields, string> = {
+  title: "nome",
+  area: "área",
+  when: "dia",
+  due: "prazo",
+  priority: "prioridade",
+  effort: "esforço",
+  recurrence: "recorrência",
+};
+
+/** O valor de um campo, como se fala. */
+export function fieldValue(field: keyof TaskFields, value: string | null, today: string) {
+  if (value === null) return "nenhum";
+  return field === "when" || field === "due" ? dateLabel(value, today) : value;
+}
+
+function editText({ title, changes }: EditItem, today: string) {
+  const parts = (Object.keys(changes) as (keyof TaskFields)[]).map((field) => {
+    const value = changes[field] ?? null;
+    return value === null ? `tirar ${field === "area" ? "a" : "o"} ${FIELD_LABELS[field]}` : `${FIELD_LABELS[field]} para ${fieldValue(field, value, today)}`;
+  });
+  return `mudar ${title}: ${joinList(parts)}`;
+}
+
+function itemText(i: ProposalItem, today: string) {
+  switch (i.kind) {
+    case "create":
+      return createText(i, today);
+    case "move":
+      return i.to ? `${i.from ? "passar" : "marcar"} ${i.title} para ${dateLabel(i.to, today)}` : `tirar o dia de ${i.title}`;
+    case "edit":
+      return editText(i, today);
+    case "delete":
+      return `apagar ${i.title}`;
+  }
+}
+
 /** A proposta em voz alta. */
 export function describe(items: ProposalItem[], today: string) {
-  const texts = items.map((i) => (i.kind === "create" ? createText(i, today) : i.to ? `${i.from ? "passar" : "marcar"} ${i.title} para ${dateLabel(i.to, today)}` : `tirar o dia de ${i.title}`));
+  const texts = items.map((i) => itemText(i, today));
   const rest = texts.length - MAX_NAMED;
   const list = rest > 0 ? `${texts.slice(0, MAX_NAMED).join("; ")}; e mais ${rest}` : texts.length > 1 ? `${texts.slice(0, -1).join("; ")}; e ${texts.at(-1)}` : texts[0];
   const missing = items.filter((i) => i.kind === "create" && !i.fields.area).length;
@@ -130,10 +168,13 @@ export function describe(items: ProposalItem[], today: string) {
 }
 
 /** Depois de gravar. */
-export function describeDone(created: string[], moved: string[]) {
+export function describeDone({ created, moved, edited, deleted }: { created: string[]; moved: string[]; edited: string[]; deleted: string[] }) {
+  const named = (titles: string[]) => (titles.length > MAX_NAMED ? `${titles.length} tarefas` : joinList(titles));
   const parts = [
-    created.length > 0 && `criei ${created.length > MAX_NAMED ? `${created.length} tarefas` : joinList(created)}`,
-    moved.length > 0 && `remarquei ${moved.length > MAX_NAMED ? `${moved.length} tarefas` : joinList(moved)}`,
+    created.length > 0 && `criei ${named(created)}`,
+    moved.length > 0 && `remarquei ${named(moved)}`,
+    edited.length > 0 && `mudei ${named(edited)}`,
+    deleted.length > 0 && `apaguei ${named(deleted)}`,
   ].filter((p): p is string => Boolean(p));
   const text = joinList(parts);
   return `${text.charAt(0).toUpperCase()}${text.slice(1)}.`;

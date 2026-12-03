@@ -10,19 +10,21 @@ import { useDashboard } from "@/context/dashboard-context";
 import { plural } from "@/utils/speech-text";
 import { cn } from "@/utils/cn";
 import { dateLabel } from "@/lib/tasks/dates";
-import { type CreateItem, MAX_TITLE, type MoveItem, type TaskFields } from "@/lib/tasks/proposal";
+import { FIELD_LABELS, fieldValue } from "@/lib/tasks/arrange";
+import { type CreateItem, type DeleteItem, type EditItem, MAX_TITLE, type MoveItem, type ProposalItem, type TaskFields } from "@/lib/tasks/proposal";
 import { problemOf } from "@/utils/validations/task-schema";
 import { AreaManager } from "./area-manager";
 import type { ProposalState } from "@/hooks/use-proposal";
 
 /** Campo da ficha: rótulo, valor editável no lugar e, se veio deduzido, a marca. */
-function Fact({ label, guessed, children }: { label: string; guessed: boolean; children: React.ReactNode }) {
+function Fact({ label, guessed, before, children }: { label: string; guessed: boolean; before?: string; children: React.ReactNode }) {
   return (
     <div className="min-w-0 border-l border-line pl-3">
       <dt className="text-sm text-ink-3">{label}</dt>
       <dd className="mt-0.5">
         {children}
         {guessed && <span className="block text-xs text-arc">deduzido</span>}
+        {before !== undefined && <span className="block text-xs text-ink-3">antes: {before}</span>}
       </dd>
     </div>
   );
@@ -31,7 +33,7 @@ function Fact({ label, guessed, children }: { label: string; guessed: boolean; c
 const factInput =
   "h-8 w-full min-w-0 cursor-pointer appearance-none rounded-sm bg-transparent text-[15px] text-ink [color-scheme:dark] hover:text-arc focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-arc disabled:opacity-50";
 
-function PickFact({ label, value, options, onChange, disabled, guessed, empty = "—", missing = false }: {
+function PickFact({ label, value, options, onChange, disabled, guessed, empty = "—", missing = false, before }: {
   label: string;
   value: string | null;
   options: string[];
@@ -40,10 +42,11 @@ function PickFact({ label, value, options, onChange, disabled, guessed, empty = 
   guessed: boolean;
   empty?: string;
   missing?: boolean;
+  before?: string;
 }) {
   if (options.length === 0) return null;
   return (
-    <Fact label={label} guessed={guessed}>
+    <Fact label={label} guessed={guessed} before={before}>
       <Select
         variant="bare"
         value={value ?? ""}
@@ -58,16 +61,17 @@ function PickFact({ label, value, options, onChange, disabled, guessed, empty = 
   );
 }
 
-function DateFact({ label, value, min, onChange, disabled, guessed }: {
+function DateFact({ label, value, min, onChange, disabled, guessed, before }: {
   label: string;
   value: string | null;
   min: string;
   onChange: (value: string | null) => void;
   disabled: boolean;
   guessed: boolean;
+  before?: string;
 }) {
   return (
-    <Fact label={label} guessed={guessed}>
+    <Fact label={label} guessed={guessed} before={before}>
       <input
         type="date"
         value={value ?? ""}
@@ -187,6 +191,88 @@ function MoveRow({ item, state }: { item: MoveItem; state: ProposalState }) {
   );
 }
 
+const capitalized = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+/** Mudança de campos de uma tarefa que já existe: só o que muda, com o valor de antes. */
+function EditRow({ item, state }: { item: EditItem; state: ProposalState }) {
+  const { data } = useDashboard();
+  const { saving, patchEdit, remove, showProblems } = state;
+  const options = data.taskOptions;
+  const problem = showProblems ? problemOf(item, options) : null;
+  const fields = Object.keys(item.changes) as (keyof TaskFields)[];
+  const set = (change: Partial<TaskFields>) => patchEdit(item.id, change);
+  const before = (field: keyof TaskFields) => fieldValue(field, item.current[field], data.today);
+
+  const control = (field: keyof TaskFields) => {
+    const value = item.changes[field] ?? null;
+    const label = capitalized(FIELD_LABELS[field]);
+    switch (field) {
+      case "title":
+        return (
+          <Fact key={field} label={label} guessed={false} before={before(field)}>
+            <input
+              value={value ?? ""}
+              onChange={(e) => set({ title: e.target.value })}
+              aria-label={`Novo nome de "${item.title}"`}
+              maxLength={MAX_TITLE}
+              disabled={saving}
+              className={cn(factInput, "cursor-text")}
+            />
+          </Fact>
+        );
+      case "when":
+      case "due":
+        return <DateFact key={field} label={label} value={value} min={data.today} onChange={(v) => set({ [field]: v })} disabled={saving} guessed={false} before={before(field)} />;
+      default: {
+        const list = { area: options.areas.map((a) => a.name), priority: options.priorities, effort: options.efforts, recurrence: options.recurrences }[field];
+        return <PickFact key={field} label={label} value={value} options={list} onChange={(v) => set({ [field]: v })} disabled={saving} guessed={false} before={before(field)} />;
+      }
+    }
+  };
+
+  return (
+    <li className="flex flex-wrap items-start gap-x-4 gap-y-3 py-4">
+      <div className="min-w-0 flex-1 basis-56 space-y-3">
+        <p className="text-[15px] text-ink">{item.title}</p>
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-4 sm:grid-cols-3">{fields.map(control)}</dl>
+        {(problem || item.note) && <p className={cn("text-sm", problem ? "text-late" : "text-ink-3")}>{problem ?? item.note}</p>}
+      </div>
+      <IconButton label={`Não mudar "${item.title}"`} onClick={() => remove(item.id)} disabled={saving}>
+        <XIcon />
+      </IconButton>
+    </li>
+  );
+}
+
+/** Tarefa que vai ser apagada. */
+function DeleteRow({ item, state }: { item: DeleteItem; state: ProposalState }) {
+  const { data } = useDashboard();
+  const { saving, remove } = state;
+  return (
+    <li className="flex items-center gap-4 py-3">
+      <div className="min-w-0 flex-1">
+        <p className="text-[15px] text-ink line-through decoration-late">{item.title}</p>
+        <p className="text-sm text-ink-3">{item.note ?? (data.notion.configured ? "Sai daqui e vai para a lixeira do Notion." : "Sai das suas tarefas.")}</p>
+      </div>
+      <IconButton label={`Não apagar "${item.title}"`} onClick={() => remove(item.id)} disabled={saving}>
+        <XIcon />
+      </IconButton>
+    </li>
+  );
+}
+
+const VERBS: Record<ProposalItem["kind"], string> = { create: "Criar", move: "Remarcar", edit: "Mudar", delete: "Apagar" };
+
+/** O texto do botão e o título: o verbo, se é um tipo de mudança só. */
+function headings(items: ProposalItem[], understood: boolean) {
+  const kinds = [...new Set(items.map((i) => i.kind))];
+  if (kinds.length !== 1) return { label: `Gravar ${plural(items.length, "mudança", "mudanças")}`, title: "Mudanças" };
+  const kind = kinds[0];
+  const label = `${VERBS[kind]} ${plural(items.length, "tarefa", "tarefas")}`;
+  if (kind === "create") return { label, title: understood ? "Entendi assim" : "Nova tarefa" };
+  return { label, title: kind === "edit" ? `Mudar ${items.length > 1 ? "tarefas" : "tarefa"}` : VERBS[kind] };
+}
+
 /** O que o Jarvis propõe gravar nas tarefas: dá para corrigir antes de confirmar. */
 export function ProposalPanel({ state, onClose }: { state: ProposalState; onClose: () => void }) {
   const { data } = useDashboard();
@@ -196,15 +282,11 @@ export function ProposalPanel({ state, onClose }: { state: ProposalState; onClos
 
   const creating = proposal.items.filter((i): i is CreateItem => i.kind === "create");
   const moving = proposal.items.filter((i): i is MoveItem => i.kind === "move");
-  const label =
-    moving.length === 0
-      ? `Criar ${plural(creating.length, "tarefa", "tarefas")}`
-      : creating.length === 0
-        ? `Remarcar ${plural(moving.length, "tarefa", "tarefas")}`
-        : `Criar ${creating.length} e remarcar ${moving.length}`;
+  const editing = proposal.items.filter((i): i is EditItem => i.kind === "edit");
+  const deleting = proposal.items.filter((i): i is DeleteItem => i.kind === "delete");
   // Preenchida pelo Jarvis a partir do que a pessoa disse: ele mostra o que entendeu.
-  const understood = proposal.pending || creating.some((i) => i.guessed.length > 0 || i.reason);
-  const title = moving.length === 0 ? (understood ? "Entendi assim" : "Nova tarefa") : creating.length === 0 ? "Remarcar" : "Mudanças";
+  const understood = proposal.pending === true || creating.some((i) => i.guessed.length > 0 || i.reason);
+  const { label, title } = headings(proposal.items, understood);
 
   return (
     <section aria-label="Proposta de tarefas" className="appear">
@@ -230,15 +312,31 @@ export function ProposalPanel({ state, onClose }: { state: ProposalState; onClos
             ))}
           </ul>
         )}
+        {editing.length > 0 && (
+          <ul aria-label="Mudar" className="divide-y">
+            {editing.map((item) => (
+              <EditRow key={item.id} item={item} state={state} />
+            ))}
+          </ul>
+        )}
+        {deleting.length > 0 && (
+          <ul aria-label="Apagar" className="divide-y">
+            {deleting.map((item) => (
+              <DeleteRow key={item.id} item={item} state={state} />
+            ))}
+          </ul>
+        )}
       </div>
 
       <div className="mt-8 flex flex-wrap items-center gap-x-4 gap-y-3">
         <Button variant="primary" busy={saving} onClick={() => startTransition(async () => void (await confirm()))}>
           {label}
         </Button>
-        <Button onClick={addBlank} disabled={saving} icon={<PlusIcon />}>
-          Outra tarefa
-        </Button>
+        {creating.length > 0 && (
+          <Button onClick={addBlank} disabled={saving} icon={<PlusIcon />}>
+            Outra tarefa
+          </Button>
+        )}
         <p className="text-sm text-ink-3">{data.notion.configured ? "Grava aqui e na sua base do Notion." : "Grava nas suas tarefas."} Dá para desfazer.</p>
       </div>
     </section>

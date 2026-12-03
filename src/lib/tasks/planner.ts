@@ -9,15 +9,15 @@ import { estimate } from "@/lib/focus/plan";
 import type { UpcomingEvent } from "@/lib/focus/closing";
 import { findTask } from "@/lib/jarvis/commands";
 import { createPlacer, describe, hasFixedDay, isDaily } from "./arrange";
-import { createItem, MAX_DAYS_AHEAD, MAX_TITLE, newItemId, type Proposal, type ProposalItem, type TaskOptions } from "./proposal";
+import { createItem, deleteItem, editItem, MAX_DAYS_AHEAD, MAX_TITLE, newItemId, type Proposal, type ProposalItem, type TaskFields, type TaskOptions } from "./proposal";
 import { DATE_SOURCE, parseDate } from "./dates";
 import { type GuessedField, inferenceGuide, saidIn } from "./infer";
 import { knownPrefixes } from "./parse";
 
 /**
  * Pedidos livres sobre tarefas ("distribui os trabalhos da faculdade na semana").
- * A IA só pode propor duas coisas, criar e remarcar o "Quando", com opções e
- * tarefas de uma lista fechada. Ela também não calcula datas: devolve o que foi
+ * A IA só pode propor criar, remarcar o "Quando", mudar campos e apagar, com
+ * opções e tarefas de uma lista fechada. Ela também não calcula datas: devolve o que foi
  * dito ("quinta") ou "escolher", e o dia é resolvido por regra. Nada é gravado
  * aqui: a proposta vai para a tela.
  */
@@ -35,14 +35,16 @@ async function countUse(userId: number) {
 const NONE = "nenhuma";
 const TRAILING_DATE = new RegExp(`[\\s,-]+(?:para |pra |até |em |no |na )?${DATE_SOURCE}$`, "i");
 const CHOOSE = "escolher";
+/** Em "editar": o campo fica como está. */
+const KEEP = "manter";
 
 function schemaFor(options: TaskOptions, listed: number, maxActions: number) {
-  const choice = (names: string[]) => z.enum([NONE, ...names]);
+  const choice = (names: string[]) => z.enum([NONE, KEEP, ...names]);
   return z.object({
     acoes: z
       .array(
         z.object({
-          tipo: z.enum(["criar", "remarcar"]),
+          tipo: z.enum(["criar", "remarcar", "editar", "apagar"]),
           numero: z.number().int().min(0).max(listed),
           titulo: z.string(),
           area: choice(options.areas.map((a) => a.name)),
@@ -123,12 +125,14 @@ export async function planTasks(model: Model, { user, data, turns, events, email
 
 Você só pode propor:
 - "criar": uma tarefa nova. "numero" é 0.
-- "remarcar": mudar o dia ("quando") de uma tarefa da lista. "numero" é o número dela; "titulo" fica vazio.
-Você não conclui, não apaga, não muda prazo e não renomeia tarefas. Se pedirem isso, deixe "acoes" vazia e explique em "resposta".
+- "remarcar": mudar só o dia ("quando") de uma tarefa da lista. "numero" é o número dela; "titulo" fica vazio.
+- "editar": mudar outros campos de uma tarefa da lista: nome, área, prazo, prioridade, esforço ou recorrência. "numero" é o número dela. Preencha só o que a pessoa pediu para mudar; no resto, "${KEEP}" (em titulo, quando e prazo, vazio). Para tirar um valor, use "${NONE}".
+- "apagar": apagar uma tarefa da lista, só quando a pessoa pedir com todas as letras para apagar, excluir ou remover. "numero" é o número dela; os outros campos ficam vazios ou "${KEEP}".
+Você não conclui tarefas. Se pedirem isso, ou algo fora da lista, deixe "acoes" vazia e explique em "resposta".
 
 Formato da lista:
 - titulo: curto, como um item de lista, sem a data.${prefixes.length ? ` Em matérias, use o padrão "Disciplina - Entrega", com estes nomes: ${prefixes.map((p) => p.label).join(", ")}.` : ""}
-- area: uma destas: ${options.areas.map((a) => a.name).join(", ")}. Se a pessoa não disser, deduza pelo assunto e pelas tarefas parecidas da lista: uma matéria vai na área das outras tarefas dela. Use "${NONE}" só se não der para saber.
+- area: uma destas: ${options.areas.map((a) => a.name).join(", ")}. Numa tarefa nova, se a pessoa não disser, deduza pelo assunto e pelas tarefas parecidas da lista: uma matéria vai na área das outras tarefas dela. Use "${NONE}" só se não der para saber.
 - quando: o dia em que a pessoa vai fazer, que é o que põe no calendário. Copie o trecho que ela disse ("quinta", "dia 15", "amanhã"). Use "${CHOOSE}" se ela pediu para você escolher, distribuir ou organizar${exact ? ", ou uma data AAAA-MM-DD do calendário se você tiver um bom motivo para um dia específico" : ""}. Vazio se não falou de dia.
 - prazo: a data limite de entrega, copiada do que ela disse ("dia 15", "10/12"). Só se foi dita. Numa entrega com um dia só ("entregar o trabalho sexta"), esse dia vale para quando e para prazo.
 ${inferenceGuide(options)}
@@ -186,10 +190,43 @@ Pedido: ${question}`,
     const tooLate = said !== null && due !== null && due >= today && said > due;
     return chosen || (tooLate && !mentions(question, value)) ? placer.place({ title, dueDate: due, minutes }) : said;
   };
-  const known = (value: string) => (value === NONE ? null : value);
+  const known = (value: string) => (value === NONE || value === KEEP ? null : value);
+  /** Em "editar": undefined é "não muda". */
+  const changed = (value: string) => (value === KEEP ? undefined : value === NONE ? null : value);
+  const changedDate = (value: string, read: (v: string) => string | null) => {
+    const text = value.trim();
+    if (!text || text.toLowerCase() === KEEP) return undefined;
+    if (text.toLowerCase() === NONE || text.toLowerCase() === "nenhum") return null;
+    return read(text) ?? undefined;
+  };
 
   const items = result.acoes.slice(0, maxActions).flatMap((a): ProposalItem[] => {
     const note = a.motivo.trim().slice(0, 120) || null;
+    if (a.tipo === "apagar" || a.tipo === "editar") {
+      const task = tasks[a.numero - 1];
+      if (!task) return [];
+      if (a.tipo === "apagar") return [deleteItem(task)];
+      const said = a.titulo.trim().replace(TRAILING_DATE, "").slice(0, MAX_TITLE);
+      // Modelos pequenos escrevem "manter" ou repetem o nome em vez de deixar vazio.
+      const title = [KEEP, NONE, task.title.toLowerCase()].includes(said.toLowerCase()) ? "" : said;
+      const due = changedDate(a.prazo, read);
+      const changes: Partial<TaskFields> = {
+        ...(title && { title: title.charAt(0).toUpperCase() + title.slice(1) }),
+        // Tarefa sem área não é gravada: a área só troca, não sai.
+        area: changed(a.area) ?? undefined,
+        when: changedDate(a.quando, (v) => dayFor(v, task.title, due === undefined ? task.dueDate : due, estimate(task, data.rhythm))),
+        due,
+        priority: changed(a.prioridade),
+        effort: changed(a.esforco),
+        recurrence: changed(a.recorrencia),
+      };
+      const edit = editItem(task, changes, note);
+      // Só o dia mudou: é uma remarcação.
+      if (edit && Object.keys(edit.changes).length === 1 && edit.changes.when !== undefined) {
+        return [{ kind: "move", id: newItemId(), taskId: task.id, title: task.title, from: task.when, to: edit.changes.when, due: task.dueDate, note }];
+      }
+      return edit ? [edit] : [];
+    }
     if (a.tipo === "remarcar") {
       const task = tasks[a.numero - 1];
       const to = task && dayFor(a.quando, task.title, task.dueDate, estimate(task, data.rhythm));

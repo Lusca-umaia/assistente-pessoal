@@ -28,6 +28,12 @@ export const proposalSchema = z.object({
           meetingTaskId: z.number().int().positive().nullable(),
         }),
         z.object({ kind: z.literal("move"), taskId: z.number().int().positive(), to: dateKey.nullable() }),
+        z.object({
+          kind: z.literal("edit"),
+          taskId: z.number().int().positive(),
+          changes: taskFieldsSchema.partial().refine((c) => Object.keys(c).length > 0, "Nada para mudar."),
+        }),
+        z.object({ kind: z.literal("delete"), taskId: z.number().int().positive() }),
       ]),
     )
     .min(1)
@@ -78,7 +84,12 @@ export const proposalCreateSchema = (options: TaskOptions | null) =>
 
 /** O que falta para poder gravar o item; null quando está tudo certo. */
 export function problemOf(item: ProposalItem, options: TaskOptions | null): string | null {
-  if (item.kind === "move") return null;
+  if (item.kind === "move" || item.kind === "delete") return null;
+  if (item.kind === "edit") {
+    const next = { ...item.current, ...item.changes };
+    if (!next.title.trim()) return "Dê um nome à tarefa.";
+    return next.when && next.due && next.when > next.due ? "O dia marcado é depois do prazo." : null;
+  }
   const parsed = proposalCreateSchema(options).safeParse(item.fields);
   return parsed.success ? null : (parsed.error.issues[0]?.message ?? "Confira a tarefa.");
 }

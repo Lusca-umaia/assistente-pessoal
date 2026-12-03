@@ -25,8 +25,8 @@ export async function applyProposalAction(input: ProposalInput): Promise<Result<
   const parsed = proposalSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "A proposta tem algum campo inválido. Confira e tente de novo." };
   try {
-    const data = await applyProposal(user.id, parsed.data);
-    mirrorLater(user.id);
+    const { pages, ...data } = await applyProposal(user.id, parsed.data);
+    mirrorLater(user.id, pages);
     revalidatePath("/", "layout");
     return { ok: true, data };
   } catch (error) {

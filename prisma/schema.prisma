@@ -212,12 +212,13 @@ model TaskChange {
   id            Int       @id @default(autoincrement())
   userId        Int
   user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  kind          String // "create" | "move"
+  kind          String // "create" | "move" | "edit" | "delete"
   origin        String // "pessoa" | "regra" | "ia"
   taskId        Int
   title         String
   before        String? // Quando, antes de remarcar
   after         String? // Quando, depois
+  snapshot      Json? // a tarefa antes de editar ou apagar, para desfazer
   meetingTaskId Int?
   createdAt     DateTime  @default(now())
   undoneAt      DateTime?
