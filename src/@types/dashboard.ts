@@ -66,6 +66,17 @@ export interface NewsCard {
 }
 
 /** Tudo o que Hoje e Tarefas exibem, montado no servidor. */
+/** A última reunião com o mesmo nome de um compromisso de hoje, e o que ficou dela. */
+export interface PreviousMeeting {
+  /** O compromisso de hoje. */
+  meetingId: number;
+  title: string;
+  /** Dia da anterior (YYYY-MM-DD). */
+  date: string;
+  decisions: string[];
+  pending: string[];
+}
+
 export interface DashboardData {
   firstName: string;
   timeZone: string;
@@ -75,6 +86,8 @@ export interface DashboardData {
   agenda: MeetingView[];
   agendaTimes: { id: number; startAt: string; endAt: string }[];
   conflictIds: number[];
+  /** A última vez dos compromissos de hoje que se repetem, quando ela tem resumo. */
+  previousMeetings: PreviousMeeting[];
   tasks: {
     /** Todas as que estão em aberto. */
     open: PersonalTask[];

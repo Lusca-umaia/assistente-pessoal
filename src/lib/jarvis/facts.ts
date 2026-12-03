@@ -153,8 +153,9 @@ function email(data: DashboardData) {
   ];
 }
 
+/** Na apresentação, uma notícia por tema: a mais relevante, que vem primeiro. */
 export const newsFor = (data: DashboardData, step: StepId): NewsCard[] =>
-  data.news.filter((n) => n.topic === topicOf(step));
+  data.news.filter((n) => n.topic === topicOf(step)).slice(0, 1);
 
 /** Primeiras frases do texto original, quando não há resumo da IA. */
 export function shortExcerpt(text: string, max = 130) {

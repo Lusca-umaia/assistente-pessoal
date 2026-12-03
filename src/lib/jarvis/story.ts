@@ -1,8 +1,8 @@
 import type { DashboardData, PersonalTask } from "@/@types/dashboard";
 import { joinList, plural, spokenMoney } from "@/utils/speech-text";
 import { spokenUnread } from "@/utils/unread";
-import { buildDayPlan, clockLabel, durationLabel, minutesOfDay, reasonSentence } from "@/lib/focus/plan";
-import { TOPIC_LABELS } from "@/lib/news/topics";
+import { buildDayPlan, clockLabel, dayLoad, durationLabel, minutesOfDay, reasonSentence } from "@/lib/focus/plan";
+import { dateLabel } from "@/lib/tasks/dates";
 import { factsFor, greetingFor, newsFor } from "./facts";
 import { sectionOf, type StepId, topicOf } from "./steps";
 
@@ -78,7 +78,18 @@ function weatherStory(data: DashboardData) {
   return facts;
 }
 
-function agendaStory(data: DashboardData, now: Date) {
+/** O que ficou da última vez de cada compromisso que vem pela frente. Só para quem pode ler reuniões. */
+function previousStory(data: DashboardData) {
+  return data.previousMeetings.slice(0, 2).map((p) => {
+    const parts = [
+      p.decisions.length > 0 && `ficou decidido: ${p.decisions.join("; ")}`,
+      p.pending.length > 0 && `ficou pendente: ${p.pending.join("; ")}`,
+    ].filter(Boolean);
+    return `Na reunião anterior de "${p.title}" (${dateLabel(p.date, data.today)}), ${parts.join(". E ")}.`;
+  });
+}
+
+function agendaStory(data: DashboardData, now: Date, withMeetings: boolean) {
   const plan = buildDayPlan(data, now);
   const later = plan.timeline.flatMap((i) => (i.kind === "event" && i.start > plan.now ? [i] : []));
   const allDay = data.agenda.filter((m) => m.allDay).map((m) => m.title);
@@ -91,13 +102,16 @@ function agendaStory(data: DashboardData, now: Date) {
     if (free >= 30) facts.push(`Tempo livre antes de ${later[0].event.title}: ${durationLabel(free)}.`);
   } else facts.push(plan.meeting ? "Depois disso, a agenda fica livre." : data.agenda.length ? "Os compromissos de hoje já terminaram." : "Nenhum compromisso hoje.");
   if (data.conflictIds.length) facts.push("Há compromissos com horários que se sobrepõem.");
+  if (withMeetings) facts.push(...previousStory(data));
   return facts;
 }
 
 function taskStory(data: DashboardData, now: Date) {
   const { today, overdue } = data.tasks;
   const open = today.filter(isOpen);
-  const { focus } = buildDayPlan(data, now);
+  const plan = buildDayPlan(data, now);
+  const { focus } = plan;
+  const load = dayLoad(plan);
   const facts: string[] = [];
   if (overdue.length) facts.push(`${plural(overdue.length, "tarefa atrasada", "tarefas atrasadas")}.`);
   if (open.length) facts.push(`${plural(open.length, "tarefa", "tarefas")} para hoje.`);
@@ -108,6 +122,9 @@ function taskStory(data: DashboardData, now: Date) {
     const others = [...overdue, ...open].filter((t) => t.key !== focus.task.key).slice(0, 2);
     if (others.length) facts.push(`Na fila: ${joinList(others.map((t) => t.title))}.`);
   }
+  if (load.minutes > 0) facts.push(`As de hoje e as atrasadas somam cerca de ${durationLabel(load.minutes)}.`);
+  if (load.unplaced.length) facts.push(`Não cabem hoje, pelo tempo livre e pelo seu limite: ${joinList(load.unplaced.slice(0, 3).map((t) => t.title))}.`);
+  else if (load.minutes > 0) facts.push("Tudo cabe no dia.");
   return facts;
 }
 
@@ -154,12 +171,13 @@ export function headline(data: DashboardData, now: Date): string | null {
 }
 
 /** Material de uma parte, já filtrado. */
-export function storyFacts(step: StepId, data: DashboardData, now: Date): string[] {
+/** `withMeetings`: o modelo pode ler o que foi dito nas reuniões. */
+export function storyFacts(step: StepId, data: DashboardData, now: Date, withMeetings = true): string[] {
   switch (sectionOf(step)) {
     case "clima":
       return weatherStory(data);
     case "agenda":
-      return agendaStory(data, now);
+      return agendaStory(data, now, withMeetings);
     case "tarefas":
       return taskStory(data, now);
     case "semana":
@@ -187,7 +205,7 @@ export function linkBetween(from: StepId, to: StepId, data: DashboardData, now: 
   const firstNews = topicOf(to) ? newsFor(data, to)[0]?.title : undefined;
 
   if (topicOf(from) && topicOf(to)) {
-    return `de ${TOPIC_LABELS[topicOf(from)!].toLowerCase()} para ${TOPIC_LABELS[topicOf(to)!].toLowerCase()}: ache o contraste ou uma palavra em comum com "${firstNews ?? ""}", sem criar relação de causa.`;
+    return `de uma notícia para a outra, sem dizer o tema: ache o contraste ou uma palavra em comum com "${firstNews ?? ""}", sem criar relação de causa.`;
   }
   if (a === "clima" && b === "agenda") {
     const next = plan.meeting ?? plan.next;
@@ -205,7 +223,7 @@ export function linkBetween(from: StepId, to: StepId, data: DashboardData, now: 
   if (a === "mercado" && topicOf(to) === "economia") return `do câmbio para o noticiário do dinheiro, sem dizer que um explica o outro: "${firstNews ?? ""}".`;
   if (b === "mercado") return "do que depende da pessoa para o que não depende: o mercado.";
   if (b === "noticias") return `do dia da pessoa para o noticiário: "${firstNews ?? ""}".`;
-  if (b === "motivacao") return "de volta da rua para a mesa da pessoa: feche o círculo com o que define o dia.";
+  if (b === "motivacao") return "de volta da rua para a mesa da pessoa: feche o círculo com o que define o dia. Uma frase de um estoico vem logo depois.";
   return "ligue pelo que as duas partes têm em comum.";
 }
 

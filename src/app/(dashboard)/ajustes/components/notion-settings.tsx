@@ -63,7 +63,7 @@ function Connected({ status, onEdit }: { status: NotionStatus; onEdit: () => voi
           `, sincronizada em ${new Date(status.syncedAt).toLocaleString("pt-BR", { timeZone: status.timeZone, dateStyle: "short", timeStyle: "short" })}`}
         <span className="block text-sm text-ink-3">
           Token {status.tokenMasked}
-          {status.source === "env" && ", do arquivo .env"}
+          {status.source === "env" && ", do arquivo .env.local"}
         </span>
       </p>
 
@@ -86,7 +86,7 @@ function Connected({ status, onEdit }: { status: NotionStatus; onEdit: () => voi
             })}
           </dl>
           <p className="mt-3 max-w-prose text-sm text-ink-3">
-            As propriedades são reconhecidas pelo tipo e pelo nome. Se alguma estiver errada, defina NOTION_PROP_* no .env.local.
+            As propriedades são reconhecidas pelo tipo e pelo nome. Se alguma estiver errada, defina NOTION_PROP_* no .env.local. A duração das tarefas fica só aqui: o Notion não tem esse campo.
           </p>
         </div>
       )}

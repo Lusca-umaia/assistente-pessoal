@@ -5,7 +5,7 @@ import { useDashboard } from "@/context/dashboard-context";
 import { cn } from "@/utils/cn";
 import type { NewsCard, NewsTopic } from "@/@types/dashboard";
 import { shortExcerpt } from "@/lib/jarvis/facts";
-import { NEWS_TOPICS, TOPIC_LABELS } from "@/lib/news/topics";
+import { TOPIC_LABELS } from "@/lib/news/topics";
 
 function Story({ news, summary }: { news: NewsCard; summary: string }) {
   return (
@@ -44,36 +44,22 @@ function Headline({ news, summary }: { news: NewsCard; summary: string }) {
   );
 }
 
-/** O noticiário em destaque: o tema da vez grande, e a lista dos temas para saber onde está. */
+/** Na apresentação, a notícia da vez ocupa a tela: a mais relevante de cada tema, uma depois da outra, sem o nome do tema. */
 function Stage({ topic, summaries }: { topic: NewsTopic; summaries: Record<string, string> }) {
   const { data } = useDashboard();
-  const topics = NEWS_TOPICS.filter((t) => data.news.some((n) => n.topic === t));
-  const at = topics.indexOf(topic);
-  const stories = data.news.filter((n) => n.topic === topic);
-
+  const story = data.news.find((n) => n.topic === topic);
+  if (!story) return null;
   return (
-    <section aria-label="Notícias" className="py-2">
-      <ol aria-label="Temas" className="flex flex-wrap gap-x-6 gap-y-1 text-[15px]">
-        {topics.map((t, i) => (
-          <li key={t} aria-current={t === topic ? "step" : undefined} className={cn("transition-colors duration-500", t === topic ? "text-ink" : i < at ? "text-ink-3" : "text-ink-3/50")}>
-            {TOPIC_LABELS[t]}
-          </li>
-        ))}
-      </ol>
-      <div key={topic} className="appear">
-        <h2 className="wide mt-6 mb-8 text-4xl leading-none sm:text-5xl">{TOPIC_LABELS[topic]}</h2>
-        <ul className={cn("grid gap-x-12 gap-y-12", stories.length > 1 && "md:grid-cols-2")}>
-          {stories.map((n) => (
-            <Headline key={n.id} news={n} summary={summaries[n.id] ?? shortExcerpt(n.excerpt)} />
-          ))}
-        </ul>
-      </div>
+    <section aria-label="Notícia" className="py-2">
+      <ul key={story.id} className="appear max-w-4xl">
+        <Headline news={story} summary={summaries[story.id] ?? shortExcerpt(story.excerpt)} />
+      </ul>
     </section>
   );
 }
 
 /**
- * Notícias por tema. Na apresentação, o tema de que o Jarvis está falando ocupa a tela;
+ * Notícias por tema. Na apresentação, a notícia de que o Jarvis está falando ocupa a tela;
  * depois o noticiário volta ao tamanho de sempre.
  */
 export function News({ topics, active, summaries }: { topics: NewsTopic[]; active: NewsTopic | null; summaries: Record<string, string> }) {

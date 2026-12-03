@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { sectionOf, type StepId, type StepScript, stepsFor } from "@/lib/jarvis/steps";
+import { sectionOf, type StepId, type StepScript, stepsFor, type StoicQuote } from "@/lib/jarvis/steps";
 import type { DashboardData } from "@/@types/dashboard";
 import type { Voice } from "@/hooks/use-voice";
 import { getStepScript } from "@/services/internal/jarvis";
@@ -49,6 +49,7 @@ export function useShow({ data, voice, capture, finished }: Options) {
   const [caption, setCaption] = useState<string | null>(null);
   const [summaries, setSummaries] = useState<Record<string, string>>({});
   const [closing, setClosing] = useState<string[]>([]);
+  const [quote, setQuote] = useState<StoicQuote | null>(null);
 
   const run = useRef(0);
   const position = useRef({ step: 0, line: 0 });
@@ -73,7 +74,11 @@ export function useShow({ data, voice, capture, finished }: Options) {
   /** Guarda o que a fala traz para a tela: resumos das notícias e a mensagem final. */
   const keep = useCallback((step: StepId, script: StepScript) => {
     if (Object.keys(script.summaries).length) setSummaries((all) => ({ ...all, ...script.summaries }));
-    if (step === "motivacao") setClosing(script.lines);
+    if (step === "motivacao") {
+      // A frase do estoico é a última fala; na tela, ela fica à parte.
+      setClosing(script.quote ? script.lines.slice(0, -1) : script.lines);
+      setQuote(script.quote ?? null);
+    }
   }, []);
 
   // Escreve as falas com antecedência, uma por vez, enquanto a pessoa ainda não começou.
@@ -241,6 +246,7 @@ export function useShow({ data, voice, capture, finished }: Options) {
     caption,
     summaries,
     closing,
+    quote,
     start,
     restart,
     pause,

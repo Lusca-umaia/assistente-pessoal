@@ -184,6 +184,11 @@ sequenceDiagram
 
 Falar com o Jarvis no meio pausa a apresentação, que continua da linha em que parou.
 
+Depois de escrita, cada parte pode ganhar um conectivo no começo (`withConnective` em `weave.ts`, em
+metade das passagens). O encerramento termina com a frase estoica do dia (`stoic.ts`), que vai também
+para a tela. A reunião anterior de cada compromisso (`previousMeetings` em `lib/jarvis/meetings.ts`)
+entra nos dados do dia e só vai para o Gemini se ele puder ler reuniões.
+
 ## Pergunta ou comando
 
 Primeiro a regra: comandos conhecidos ("pula", "conclui essa", "adia para sexta", "cria uma

@@ -18,11 +18,13 @@ import { ListenerField } from "./listener-field";
 import { VoiceList } from "./voice-list";
 
 const COMMANDS: [string, string][] = [
-  ["Tarefas", "cria uma tarefa revisar o relatório para sexta; conclui essa; adia para amanhã; troca de tarefa; desfaz"],
+  ["Tarefas", "cria uma tarefa revisar o relatório para sexta, leva 1 hora; conclui essa; adia para amanhã; troca de tarefa; desfaz"],
+  ["Mudar tarefas", "muda a prioridade do relatório para alta; o prazo do artigo é dia 10; apaga a tarefa do café"],
   ["Calendário", "organiza a semana; remarca as atrasadas; encaixa o artigo"],
   ["Telas", "mostra as notícias; abre as tarefas; abre os ajustes de voz; fecha"],
   ["Dia", "fecha o dia; sincroniza; repete a apresentação"],
   ["Conversa", "para; continua; pula; ajuda"],
+  ["Perguntas", "o que tenho hoje?; o que ficou decidido na última reunião de vendas?"],
 ];
 
 function TreatmentField({ initial }: { initial: Treatment }) {
@@ -150,7 +152,7 @@ export function VoiceSettings({ enabled, model, treatment, listener, gemini }: P
           <ListenerField local={listening.local} onChoose={listening.choose} />
           <Toggle
             label="Voz do Google primeiro"
-            hint="O Jarvis fala e ouve pela conversa ao vivo do Gemini 3.8 Live, que abre ao iniciar o dia, ao apertar o microfone ou quando ele vai falar, e para assim que você fala. Enquanto ela estiver aberta, o microfone vai para o Google. Sem a chave do Gemini, ou se a conversa cair, ele volta para a voz de cima."
+            hint="O Jarvis fala e ouve pela conversa ao vivo do Gemini Live, que abre ao iniciar o dia, ao apertar o microfone ou quando ele vai falar, e para assim que você fala. Enquanto ela estiver aberta, o microfone vai para o Google. Sem a chave do Gemini, ou se a conversa cair, ele volta para a voz de cima."
             checked={googleFirst === "1"}
             onChange={(on) => setGoogleFirst(on ? "1" : "0")}
           />
@@ -192,7 +194,7 @@ export function VoiceSettings({ enabled, model, treatment, listener, gemini }: P
             </div>
           ))}
         </dl>
-        <p className="mt-3 text-sm text-ink-3">Qualquer outra frase ele responde como pergunta.</p>
+        <p className="mt-3 text-sm text-ink-3">Qualquer outra frase ele responde como pergunta, com as suas tarefas, a agenda, as reuniões e, se precisar, a web.</p>
       </Section>
     </div>
   );

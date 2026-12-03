@@ -129,7 +129,7 @@ export async function planTasks(model: Model, { user, data, turns, events, email
 Você só pode propor:
 - "criar": uma tarefa nova. "numero" é 0.
 - "remarcar": mudar só o dia ("quando") de uma tarefa da lista. "numero" é o número dela; "titulo" fica vazio.
-- "editar": mudar outros campos de uma tarefa da lista: nome, área, prazo, prioridade, esforço ou recorrência. "numero" é o número dela. Preencha só o que a pessoa pediu para mudar; no resto, "${KEEP}" (em titulo, quando e prazo, vazio). Para tirar um valor, use "${NONE}".
+- "editar": mudar outros campos de uma tarefa da lista: nome, área, prazo, prioridade, esforço, recorrência ou duração. "numero" é o número dela. Preencha só o que a pessoa pediu para mudar; no resto, "${KEEP}" (em titulo, quando e prazo, vazio). Para tirar um valor, use "${NONE}".
 - "apagar": apagar uma tarefa da lista, só quando a pessoa pedir com todas as letras para apagar, excluir ou remover. "numero" é o número dela; os outros campos ficam vazios ou "${KEEP}".
 Você não conclui tarefas. Se pedirem isso, ou algo fora da lista, deixe "acoes" vazia e explique em "resposta".
 

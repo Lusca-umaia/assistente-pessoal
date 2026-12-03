@@ -1,6 +1,6 @@
 import type { DashboardData, NewsCard, NewsTopic, PersonalTask } from "@/@types/dashboard";
 import { joinList, spokenMoney } from "@/utils/speech-text";
-import { buildDayPlan, durationLabel, reasonSentence } from "@/lib/focus/plan";
+import { buildDayPlan, dayLoad, durationLabel, reasonSentence } from "@/lib/focus/plan";
 import { newsFor } from "./facts";
 import { NEWS_TOPICS } from "@/lib/news/topics";
 import { sectionOf, type SectionId, type StepId, topicOf } from "./steps";
@@ -196,13 +196,23 @@ function agenda(data: DashboardData, now: Date): string[] {
     );
   }
   if (data.conflictIds.length) lines.push("Há dois compromissos disputando o mesmo horário, e um deles vai perder.");
+  const previous = data.previousMeetings[0];
+  if (previous) {
+    const title = spokenTitle(previous.title);
+    lines.push(
+      previous.pending.length > 0
+        ? pick([`Para ${title}, um lembrete da última vez: ficou pendente ${lowerFirst(previous.pending[0], namesIn(data, []))}.`, `Da última vez, em ${title}, ficou uma pendência: ${lowerFirst(previous.pending[0], namesIn(data, []))}.`], data.today, "anterior")
+        : `Da última vez, em ${title}, ficou decidido: ${lowerFirst(previous.decisions[0], namesIn(data, []))}.`,
+    );
+  }
   return lines;
 }
 
 function tasks(data: DashboardData, now: Date): string[] {
   const { today, overdue } = data.tasks;
   const open = today.filter(isOpen);
-  const { focus } = buildDayPlan(data, now);
+  const plan = buildDayPlan(data, now);
+  const { focus } = plan;
   if (!focus) {
     if (today.length && !open.length) return [pick(["Tudo o que era de hoje está feito. Um acontecimento.", "A lista de hoje acabou antes do dia. Anotado."], data.today, "tarefas")];
     return open.length + overdue.length > 0
@@ -242,6 +252,21 @@ function tasks(data: DashboardData, now: Date): string[] {
   }
   const late = overdue.filter((t) => t.key !== focus.task.key).length;
   if (late > 1) lines.push(`Das que esperam, ${late === 2 ? "duas" : late} já estão atrasadas, e não fazem segredo disso.`);
+  const load = dayLoad(plan);
+  if (load.unplaced.length > 0) {
+    lines.push(
+      pick(
+        [
+          `Somando tudo, são cerca de ${durationLabel(load.minutes)}, e não cabe tudo: ${inline(load.unplaced[0].title)} dificilmente sai hoje.`,
+          `A conta não fecha: são umas ${durationLabel(load.minutes)} de tarefas para o tempo que resta, e ${inline(load.unplaced[0].title)} fica de fora.`,
+        ],
+        data.today,
+        "carga",
+      ),
+    );
+  } else if (load.minutes >= 30 && !focus.optional) {
+    lines.push(pick([`Somando tudo, cerca de ${durationLabel(load.minutes)}, e o dia comporta.`, `São umas ${durationLabel(load.minutes)} de trabalho, e cabem no dia.`], data.today, "carga"));
+  }
   return lines;
 }
 
@@ -384,7 +409,59 @@ function closing(data: DashboardData, now: Date): string[] {
         data.today,
         "fecho",
       );
-  return [call, pick(ENCOURAGE, data.today, "animo")];
+  return [call];
+}
+
+/** Sem a frase estoica, o encerramento usa uma destas. */
+export const encouragement = (data: DashboardData) => pick(ENCOURAGE, data.today, "animo");
+
+/**
+ * Primeira letra minúscula, para o texto seguir depois de um conectivo ou de dois-pontos.
+ * Fica maiúscula a palavra que é sigla, tem maiúscula no meio (TrendsIA) ou aparece com
+ * maiúscula no meio de uma frase de `context`: aí é nome próprio.
+ */
+function lowerFirst(text: string, context = "") {
+  const word = text.match(/^\p{L}+/u)?.[0];
+  if (!word || /\p{Lu}/u.test(word.slice(1)) || !/^\p{Lu}/u.test(word)) return text;
+  const escaped = word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  if (new RegExp(`[\\p{Ll},;:]\\s+${escaped}(?!\\p{L})`, "u").test(context)) return text;
+  return `${text.charAt(0).toLowerCase()}${text.slice(1)}`;
+}
+
+/** Onde procurar nomes próprios: o que foi dito e os títulos do dia. */
+const namesIn = (data: DashboardData, lines: string[]) =>
+  [...lines, ...data.news.map((n) => `${n.title}. ${n.excerpt}`), ...data.agenda.map((m) => `de ${m.title}`), ...data.tasks.open.map((t) => `de ${t.title}`)].join(" ");
+
+/** Já começa ligando: não precisa de outro conectivo. */
+const LINKED = /^(e|mas|enquanto|aliás|já|por (falar|outro|fim)|lá fora|depois|então|agora|além|ainda|com isso|para fechar|antes de|olhando|mais para)\b/i;
+
+/** Conectivos para abrir uma parte, pelo que vem. Nenhum anuncia a seção. */
+const CONNECTIVES: Partial<Record<SectionId | "outra-noticia", string[]>> = {
+  agenda: ["Com o tempo resolvido,", "Dito isso,"],
+  tarefas: ["Por falar em tempo,", "Com a agenda assim,", "Quanto ao que depende de você,"],
+  semana: ["Olhando um pouco adiante,", "Mais para frente,"],
+  mercado: ["Lá fora,", "Enquanto isso,"],
+  noticias: ["Enquanto isso, no mundo,", "Lá fora,", "Longe da sua mesa,"],
+  "outra-noticia": ["Enquanto isso,", "Em outra frente,", "Aliás,", "Mudando de assunto,", "Já em outro canto,"],
+  motivacao: ["Para fechar,", "Antes de deixar você ir,", "Por fim,"],
+};
+
+/** Em metade das passagens, mais ou menos: o sorteio muda de um dia para o outro. */
+const CONNECTIVE_SHARE = 0.5;
+
+/**
+ * Às vezes, um conectivo no começo da parte, ligando à anterior. Fica de fora depois da
+ * abertura e dos e-mails, que já entregam a vez, e quando a fala já começa ligando.
+ */
+export function withConnective(step: StepId, previous: StepId | undefined, lines: string[], data: DashboardData): string[] {
+  if (!previous || previous === "nucleo" || previous === "email" || lines.length === 0 || LINKED.test(lines[0])) return lines;
+  const key = topicOf(step) && topicOf(previous) ? "outra-noticia" : sectionOf(step);
+  const options = CONNECTIVES[key];
+  if (!options) return lines;
+  let seed = 0;
+  for (const char of `${data.today}:${step}`) seed = (seed * 31 + char.charCodeAt(0)) >>> 0;
+  if ((seed % 100) / 100 >= CONNECTIVE_SHARE) return lines;
+  return [`${pick(options, data.today, `conectivo:${step}`)} ${lowerFirst(lines[0], namesIn(data, lines))}`, ...lines.slice(1)];
 }
 
 /** A parte, com a deixa para a próxima. `summaries`: resumos das notícias, por id. */
