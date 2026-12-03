@@ -252,7 +252,13 @@ Pedidos livres pelo chat ("tenho que estudar para a prova de CG na quinta") cheg
 
 Com a voz do Google em primeiro lugar, o navegador abre um WebSocket com o Gemini Live. Ele lê a
 apresentação, ouve o tempo todo e para quando a pessoa fala. Os comandos continuam sendo reconhecidos
-por regra, no app; para o que não está nos dados do dia, o Gemini chama uma função e a central responde.
+por regra, no app. Para tarefas, o Gemini chama funções com campos tipados (criar, editar, apagar,
+concluir, adiar), com as opções da pessoa como lista fechada; o app confere e mostra a proposta. Para o que
+não está nos dados do dia, ele chama `consultar_central` e a central responde.
+
+No chat não há funções: cada etapa pede um JSON num formato fixo (Zod convertido em JSON Schema), o que
+funciona igual no Ollama, em servidores compatíveis com a OpenAI e no Gemini, inclusive com modelos
+pequenos. A IA devolve dados; quem decide o que gravar é o app.
 
 ```mermaid
 sequenceDiagram
@@ -264,13 +270,16 @@ sequenceDiagram
 
   N->>S: abrir conversa
   S->>G: auth_tokens com a chave (só no servidor)
-  S-->>N: token de uso único + instruções do dia
+  S-->>N: token de uso único, instruções do dia e funções (com as opções da pessoa)
   N->>G: WebSocket: setup (voz, instruções, funções)
   N->>G: "LEIA: texto da seção"
   G-->>N: áudio 24 kHz + transcrição
   N->>G: microfone 16 kHz, sempre aberto
   G-->>N: ACTIVITY_START, interrompido
   Note over N: o app confere o que foi dito:<br/>se for comando, executa e cala a resposta do Gemini
+  G-->>N: toolCall editar_tarefa(tarefa, prioridade, prazo...)
+  Note over N: confere com as opções e abre a proposta na tela
+  N->>G: toolResponse "Preparei: ... diga confirma"
   G-->>N: toolCall consultar_central(pergunta)
   N->>C: mesma conversa do chat
   C-->>N: resposta (particular só se permitido)

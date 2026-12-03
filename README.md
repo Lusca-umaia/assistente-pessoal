@@ -57,8 +57,15 @@ esforço, o tamanho da janela livre, o melhor horário da pessoa e, para desempa
 **Tarefas** (`lib/tasks/store.ts`). Ficam no SQLite, com os campos da Central de Tarefas do
 Notion: Tarefa, Status, Área, Quando, Prazo, Prioridade, Esforço e Recorrência. "Hoje" vale pelo Quando
 ou pelo Prazo. Dá para criar à mão (*Nova tarefa*, em Tarefas e no alto de Hoje), por comando ou pela
-conversa. Criar e remarcar passa por uma proposta, e dá para desfazer. Comandos e dias são resolvidos
-por regra (`lib/tasks/parse.ts` e `arrange.ts`).
+conversa. Pela conversa também dá para mudar uma tarefa ("muda a prioridade do relatório para alta",
+"o prazo do artigo é dia 10") e apagar ("apaga a tarefa do café"). Criar, remarcar, mudar e apagar passam
+por uma proposta, que mostra o antes e o depois, e dá para desfazer: a tarefa mudada volta como estava, e a
+apagada volta a existir. Comandos e dias são resolvidos por regra (`lib/tasks/parse.ts` e `arrange.ts`).
+
+**Reuniões anteriores** (`lib/jarvis/meetings.ts`). Perguntas como "o que ficou decidido na reunião com o
+cliente?" procuram nos resumos das reuniões que já aconteceram (resumo, decisões e pendências) e respondem
+com elas, com o link de cada reunião. O resumo existe quando a transcrição chega ao Drive. Como e-mails,
+são particulares: só vão para o Gemini se *Ajustes, Inteligência* permitir.
 
 **Cópia no Notion** (`lib/notion/sync.ts`), se conectado. Cada mudança daqui vai para a página de
 lá logo depois de gravada, sem a tela esperar; a sincronização (ao abrir o dia, em *Atualizar* e a cada
@@ -153,10 +160,14 @@ navegador direto ao Google. A voz do Google vem primeiro (*Ajustes, Voz e conver
 havendo chave do Gemini, a conversa abre ao iniciar o dia, ao apertar o microfone, ao escrever uma pergunta
 ou quando o Jarvis vai falar. Se ela não abrir ou cair, ele volta para a voz deste computador e não tenta de
 novo sozinho naquela página; encerrada pela pessoa, também só reabre quando ela pedir. Comandos ditos ("pula", "conclui essa") continuam
-reconhecidos por regra, aqui; a resposta do Gemini a eles é descartada. O que não está nos dados do dia
-(procurar e-mails, notícias sobre um assunto, a enciclopédia, planejar tarefas) o Gemini pede à central pela
-função `consultar_central`, que roda a mesma conversa do chat, e fala o resultado; a resposta escrita fica no
-chat. Respostas com dados particulares só vão para o Google se *Ajustes, Inteligência* permitir; senão ficam
+reconhecidos por regra, aqui; a resposta do Gemini a eles é descartada. Para tarefas, o Gemini chama funções
+com campos tipados (`criar_tarefa`, `editar_tarefa`, `apagar_tarefa`, `concluir_tarefa`, `adiar_tarefa`), com
+as áreas, prioridades e esforços da pessoa como lista fechada; o app confere e abre a proposta, que ela
+confirma dizendo "confirma". As funções são montadas no servidor (`liveTools`, em `lib/jarvis/live.ts`). O
+resto dos comandos vai por `executar_comando`, como frase. O que não está nos dados do dia (procurar
+e-mails, reuniões anteriores, notícias sobre um assunto, a enciclopédia, planejar várias tarefas) o Gemini
+pede à central pela função `consultar_central`, que roda a mesma conversa do chat, e fala o resultado; a
+resposta escrita fica no chat. Respostas com dados particulares só vão para o Google se *Ajustes, Inteligência* permitir; senão ficam
 só na tela. A voz se escolhe em *Ajustes, Voz e conversa*. No plano grátis, a busca do Google não entra (derruba a conversa por cota) e os dados podem ser
 usados pelo Google para melhorar os produtos. Com caixa de som, conte com o cancelamento de eco do navegador;
 com fone, ele não é preciso.

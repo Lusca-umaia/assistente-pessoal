@@ -77,7 +77,7 @@ Em laranja, os passos com prompt; em verde, as APIs e o banco.
 | --- | --- | --- | --- |
 | Abrir o dia | página `/` | SQLite, Agenda, Open-Meteo, AwesomeAPI, RSS (e a troca com o Notion, se conectado) | não |
 | Apresentação | `/api/jarvis/script` | LLM | sim: destaques do dia e resumo das notícias |
-| Pergunta no chat | `/api/jarvis/chat` | LLM, Google Notícias, Wikipédia, site da matéria, Gmail | sim: classificar e responder |
+| Pergunta no chat | `/api/jarvis/chat` | LLM, Google Notícias, Wikipédia, site da matéria, Gmail, resumos de reuniões (SQLite) | sim: classificar e responder |
 | Comando | regra no navegador, server actions | SQLite; Notion depois, se conectado | não |
 | Tarefa nova | ficha (à mão) ou `draftTaskAction`, depois `applyProposalAction` | LLM (só pela conversa), SQLite; Notion depois, se conectado | pela conversa: título, área, datas, prioridade e esforço |
 | Organizar a semana, fechar o dia | regra, `applyProposalAction`, `closeDayAction` | SQLite; Notion depois, se conectado | não |
