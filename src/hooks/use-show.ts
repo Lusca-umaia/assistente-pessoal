@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { sectionOf, type StepId, type StepScript, stepsFor, type StoicQuote } from "@/lib/jarvis/steps";
+import { orderSteps } from "@/lib/jarvis/order";
+import { sectionOf, type StepId, type StepScript, type StoicQuote } from "@/lib/jarvis/steps";
 import type { DashboardData } from "@/@types/dashboard";
 import type { Voice } from "@/hooks/use-voice";
 import { getStepScript } from "@/services/internal/jarvis";
@@ -21,13 +22,24 @@ const GREETING_MAX_AGE_MS = 2 * 60_000; // a saudação traz o horário
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function fetchScript(step: StepId): Promise<StepScript> {
+async function fetchScript(step: StepId, order: StepId[]): Promise<StepScript> {
   try {
-    return await getStepScript(step);
+    return await getStepScript(step, order);
   } catch (error) {
     console.warn(`[roteiro] ${step}:`, error);
     return { lines: [], summaries: {}, source: "reserva" };
   }
+}
+
+/** O que já foi dito da parte em cena: a tela mostra os itens conforme são citados. */
+export interface Heard {
+  step: StepId;
+  /** Tudo o que foi dito desta parte até agora, a fala atual inclusive. */
+  said: string;
+  /** A fala atual. */
+  line: string;
+  /** Chegou à última fala: tudo pode estar na tela. */
+  done: boolean;
 }
 
 interface Options {
@@ -39,9 +51,9 @@ interface Options {
   finished: boolean;
 }
 
-/** Conduz a apresentação: uma seção por vez, com a fala escrita pela IA. */
+/** Conduz a apresentação: uma seção por vez, com a fala escrita pela IA, na ordem que o dia pede. */
 export function useShow({ data, voice, capture, finished }: Options) {
-  const steps = useMemo(() => stepsFor(data), [data]);
+  const steps = useMemo(() => orderSteps(data, new Date()), [data]);
   const [phase, setPhase] = useState<ShowPhase>("idle");
   const [visible, setVisible] = useState<StepId[]>([]);
   const [active, setActive] = useState<StepId | null>(null);
@@ -50,6 +62,8 @@ export function useShow({ data, voice, capture, finished }: Options) {
   const [summaries, setSummaries] = useState<Record<string, string>>({});
   const [closing, setClosing] = useState<string[]>([]);
   const [quote, setQuote] = useState<StoicQuote | null>(null);
+  const [highlight, setHighlight] = useState<{ step: StepId; text: string } | null>(null);
+  const [heard, setHeard] = useState<Heard | null>(null);
 
   const run = useRef(0);
   const position = useRef({ step: 0, line: 0 });
@@ -65,11 +79,11 @@ export function useShow({ data, voice, capture, finished }: Options) {
   const scriptFor = useCallback((step: StepId) => {
     const current = scripts.current.get(step);
     if (current) return current;
-    const job = fetchScript(step);
+    const job = fetchScript(step, steps);
     if (step === "nucleo") greetingAt.current = Date.now();
     scripts.current.set(step, job);
     return job;
-  }, []);
+  }, [steps]);
 
   /** Guarda o que a fala traz para a tela: resumos das notícias e a mensagem final. */
   const keep = useCallback((step: StepId, script: StepScript) => {
@@ -103,6 +117,8 @@ export function useShow({ data, voice, capture, finished }: Options) {
     setVisible(steps);
     setActive(null);
     setCaption(null);
+    setHeard(null);
+    setHighlight(null);
     setWaiting(false);
     setPhase("done");
   }, [capture, steps, voice]);
@@ -136,6 +152,9 @@ export function useShow({ data, voice, capture, finished }: Options) {
         if (!isCurrent()) return;
         setWaiting(false);
         keep(step, script);
+        setHighlight(script.highlight ? { step, text: script.highlight } : null);
+        const last = script.lines.length - 1;
+        setHeard({ step, said: script.lines.slice(0, startLine).join(" "), line: "", done: startLine > last });
         speaker.current.warm(script.lines.slice(startLine, startLine + 2));
 
         // Adianta o próximo passo enquanto este é apresentado.
@@ -151,8 +170,10 @@ export function useShow({ data, voice, capture, finished }: Options) {
         const completed = await speaker.current.say(script.lines.slice(startLine), (text, k) => {
           position.current = { step: i, line: startLine + k };
           setCaption(text);
+          setHeard({ step, said: script.lines.slice(0, startLine + k + 1).join(" "), line: text, done: startLine + k >= last });
         });
         if (!completed || !isCurrent()) return;
+        setHeard({ step, said: script.lines.join(" "), line: "", done: true });
         await wait(BREATH_MS);
         if (!isCurrent()) return;
       }
@@ -181,6 +202,8 @@ export function useShow({ data, voice, capture, finished }: Options) {
       setVisible([]);
       setActive(null);
       setCaption(null);
+      setHeard(null);
+      setHighlight(null);
       if (Date.now() - greetingAt.current > GREETING_MAX_AGE_MS) scripts.current.delete("nucleo");
       void (withVoice ? present(0, 0) : presentSilently());
     },
@@ -221,6 +244,7 @@ export function useShow({ data, voice, capture, finished }: Options) {
   );
 
   const current: ShowPhase = finished && phase === "idle" ? "done" : phase;
+  const onStage = current !== "done" && active !== null;
 
   // Com tudo na tela, completa o que ainda não foi narrado (resumos e mensagem final).
   useEffect(() => {
@@ -247,6 +271,10 @@ export function useShow({ data, voice, capture, finished }: Options) {
     summaries,
     closing,
     quote,
+    /** O destaque projetado da parte em cena. */
+    highlight: onStage && highlight?.step === active ? highlight.text : null,
+    /** O que já foi dito da parte em cena; null mostra tudo. */
+    heard: onStage && heard?.step === active ? heard : null,
     start,
     restart,
     pause,
