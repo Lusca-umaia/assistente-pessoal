@@ -35,6 +35,8 @@ export interface PersonalTask {
   dueDate: string | null; // "Prazo"
   /** Página no Notion, se a tarefa tem uma. */
   url: string | null;
+  /** Quando foi concluída (ISO); null se está em aberto. */
+  completedAt: string | null;
 }
 
 export interface WeekDay {

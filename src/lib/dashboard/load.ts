@@ -1,5 +1,5 @@
 import type { DashboardData, NewsCard, PersonalTask, WeekDay } from "@/@types/dashboard";
-import type { Task, TaskItem, User } from "@/generated/prisma/client";
+import type { User } from "@/generated/prisma/client";
 import { findConflicts } from "@/utils/agenda";
 import { day, formatDayLong, toDateKey, today as getToday } from "@/utils/date";
 import { env } from "@/lib/env";
@@ -20,6 +20,7 @@ import { releaseStuckRuns, toSyncRunView } from "@/lib/sync/sync";
 import { areaRank } from "@/lib/tasks/areas";
 import { areaOrderSchema } from "@/utils/validations/area-schema";
 import { getTaskOptions } from "@/lib/tasks/options";
+import { fromItem, fromMeeting } from "@/lib/tasks/personal";
 import { voiceName } from "@/lib/voice/catalog";
 import { isParakeetInstalled } from "@/lib/voice/parakeet";
 import { installedVoices, resolveVoice } from "@/lib/voice/voices";
@@ -46,44 +47,6 @@ const importance = (areas: string[]) => (a: PersonalTask, b: PersonalTask) =>
   a.title.localeCompare(b.title, "pt-BR");
 
 const isRecurring = (t: PersonalTask) => t.recurrence !== null && !/^(única|unica|once)$/i.test(t.recurrence);
-
-const fromItem = (t: TaskItem): PersonalTask => ({
-  key: `local-${t.id}`,
-  id: t.id,
-  source: "local",
-  title: t.title,
-  status: t.status,
-  statusGroup: t.statusGroup as PersonalTask["statusGroup"],
-  area: t.area,
-  areaColor: t.areaColor,
-  priority: t.priority,
-  effort: t.effort,
-  recurrence: t.recurrence,
-  minutes: t.minutes,
-  when: t.scheduledDate,
-  date: t.scheduledDate ?? t.dueDate,
-  dueDate: t.dueDate,
-  url: t.url,
-});
-
-const fromMeeting = (t: Task & { meeting: { title: string } | null }): PersonalTask => ({
-  key: `meeting-${t.id}`,
-  id: t.id,
-  source: "meeting",
-  title: t.description,
-  status: t.done ? "Feito" : "A fazer",
-  statusGroup: t.done ? "done" : "todo",
-  area: null,
-  areaColor: null,
-  priority: null,
-  effort: null,
-  recurrence: null,
-  minutes: null,
-  when: null,
-  date: t.dueDate,
-  dueDate: t.dueDate,
-  url: null,
-});
 
 const NO_INBOX = { inbox: null, error: null };
 

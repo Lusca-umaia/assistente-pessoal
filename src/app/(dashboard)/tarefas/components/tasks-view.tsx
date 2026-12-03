@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { CalendarPlusIcon, PlusIcon, SearchIcon, SlidersHorizontalIcon } from "lucide-react";
 import { Button } from "@/components/button";
-import { inputClass, Toggle } from "@/components/form";
+import { inputClass } from "@/components/form";
 import { Select } from "@/components/select";
 import { Empty, PageTitle, Section } from "@/components/section";
 import { useDashboard } from "@/context/dashboard-context";
@@ -20,6 +20,7 @@ import {
   type Origin,
   type Period,
   PERIOD_LABELS,
+  matches,
   periodsOf,
 } from "@/app/(dashboard)/tarefas/utils/filters";
 import { ProposalProvider } from "@/context/proposal-context";
@@ -28,6 +29,7 @@ import { TaskRow } from "@/components/tasks/task-row";
 import { useProposal } from "@/hooks/use-proposal";
 import { useTaskActions } from "@/hooks/use-task-actions";
 import type { TasksViewId } from "@/app/(dashboard)/tarefas/utils/views";
+import type { PersonalTask } from "@/@types/dashboard";
 
 /** Chip de período, com a quantidade de tarefas nele. */
 function PeriodChip({ label, count, active, tone, onClick }: { label: string; count: number; active: boolean; tone?: "late"; onClick: () => void }) {
@@ -48,7 +50,7 @@ function PeriodChip({ label, count, active, tone, onClick }: { label: string; co
 }
 
 /** Todas as tarefas numa lista só, com filtros no lugar das abas. */
-export function TasksView({ view, editAreas, newArea }: { view: TasksViewId; editAreas: boolean; newArea: string }) {
+export function TasksView({ view, done, editAreas, newArea }: { view: TasksViewId; done: PersonalTask[]; editAreas: boolean; newArea: string }) {
   const { data } = useDashboard();
   const proposal = useProposal(useTaskActions());
   const [filters, setFilters] = useState<Filters>(() => filtersFromView(view));
@@ -56,9 +58,11 @@ export function TasksView({ view, editAreas, newArea }: { view: TasksViewId; edi
   const set = <K extends keyof Filters>(key: K, value: Filters[K]) => setFilters((f) => ({ ...f, [key]: value }));
 
   const periods = useMemo(() => periodsOf(data), [data]);
-  const groups = useMemo(() => groupTasks(data, filters, periods), [data, filters, periods]);
+  const groups = useMemo(() => groupTasks(data, done, filters, periods), [data, done, filters, periods]);
   const counts = useMemo(() => countByPeriod(data, filters, periods), [data, filters, periods]);
-  const areas = useMemo(() => areasIn(data), [data]);
+  const areas = useMemo(() => areasIn(data, done), [data, done]);
+  const doneCount = useMemo(() => done.filter((t) => matches(t, filters)).length, [done, filters]);
+  const showingDone = filters.period === "concluidas";
   const total = Object.values(counts).reduce((a, b) => a + b, 0);
   const filtered = JSON.stringify({ ...filters, groupBy: DEFAULT_FILTERS.groupBy }) !== JSON.stringify(DEFAULT_FILTERS);
 
@@ -145,9 +149,10 @@ export function TasksView({ view, editAreas, newArea }: { view: TasksViewId; edi
                 onClick={() => set("period", filters.period === p ? "todas" : p)}
               />
             ))}
+            <span aria-hidden className="mx-1 w-px shrink-0 self-stretch bg-line" />
+            <PeriodChip label="Concluídas" count={doneCount} active={showingDone} onClick={() => set("period", showingDone ? "todas" : "concluidas")} />
           </div>
           <div className="flex items-center gap-4 sm:ml-auto">
-            <Toggle label="Concluídas hoje" checked={filters.showDone} onChange={(v) => set("showDone", v)} />
             {filtered && (
               <button type="button" onClick={() => setFilters((f) => ({ ...DEFAULT_FILTERS, groupBy: f.groupBy }))} className="text-sm text-ink-3 underline underline-offset-4 hover:text-ink">
                 Limpar filtros
@@ -159,7 +164,15 @@ export function TasksView({ view, editAreas, newArea }: { view: TasksViewId; edi
 
       {/* --- Lista ---------------------------------------------------------------- */}
       {groups.length === 0 ? (
-        <Empty>{filtered ? "Nenhuma tarefa com esses filtros." : "Nenhuma tarefa em aberto. Use “Nova tarefa” para cadastrar uma."}</Empty>
+        <Empty>
+          {showingDone
+            ? done.length === 0
+              ? "Nenhuma tarefa concluída ainda."
+              : "Nenhuma concluída com esses filtros."
+            : filtered
+              ? "Nenhuma tarefa com esses filtros."
+              : "Nenhuma tarefa em aberto. Use “Nova tarefa” para cadastrar uma."}
+        </Empty>
       ) : (
         <div className="max-w-4xl space-y-10">
           {groups.map((g) => (

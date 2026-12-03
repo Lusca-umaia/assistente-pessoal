@@ -1,5 +1,6 @@
 import type { DashboardData, PersonalTask } from "@/@types/dashboard";
 import { areaRank } from "@/lib/tasks/areas";
+import { day, toDateKey } from "@/utils/date";
 
 /**
  * Filtros da tela Tarefas. Tudo aqui é cálculo puro sobre os dados da página:
@@ -10,16 +11,16 @@ export type Period = "atrasadas" | "hoje" | "semana" | "depois" | "sem-data" | "
 export type Origin = "todas" | "minhas" | "reunioes";
 export type GroupBy = "dia" | "area";
 
+/** "concluidas" troca a lista das abertas pela das concluídas. */
 export interface Filters {
-  period: Period | "todas";
+  period: Period | "todas" | "concluidas";
   area: string | "todas"; // nome da área, "Sem área" ou "todas"
   origin: Origin;
   search: string;
   groupBy: GroupBy;
-  showDone: boolean;
 }
 
-export const DEFAULT_FILTERS: Filters = { period: "todas", area: "todas", origin: "todas", search: "", groupBy: "dia", showDone: false };
+export const DEFAULT_FILTERS: Filters = { period: "todas", area: "todas", origin: "todas", search: "", groupBy: "dia" };
 
 export const PERIOD_LABELS: Record<Period, string> = {
   atrasadas: "Atrasadas",
@@ -35,7 +36,7 @@ export const NO_AREA = "Sem área";
 /** Os links antigos (/tarefas?ver=...) viram um filtro. */
 export function filtersFromView(view: string | undefined): Filters {
   if (view === "areas") return { ...DEFAULT_FILTERS, groupBy: "area" };
-  if (view === "sem-data" || view === "recorrentes") return { ...DEFAULT_FILTERS, period: view };
+  if (view === "sem-data" || view === "recorrentes" || view === "concluidas") return { ...DEFAULT_FILTERS, period: view };
   return DEFAULT_FILTERS;
 }
 
@@ -107,17 +108,30 @@ function byArea(tasks: PersonalTask[], data: DashboardData): Group[] {
     .map(([name, list]) => ({ id: `area-${name}`, title: name, tasks: list.sort(byDate), showDay: true }));
 }
 
+/** Concluídas pela data em que foram concluídas: hoje, ontem, últimos 7 dias e antes. */
+function byCompletion(tasks: PersonalTask[], today: string): Group[] {
+  const yesterday = day(today).subtract(1, "day").format("YYYY-MM-DD");
+  const weekAgo = day(today).subtract(7, "day").format("YYYY-MM-DD");
+  const when = (t: PersonalTask) => (t.completedAt ? toDateKey(t.completedAt) : "");
+  return [
+    { id: "feitas-hoje", title: "Concluídas hoje", tasks: tasks.filter((t) => when(t) >= today), showDay: false },
+    { id: "feitas-ontem", title: "Ontem", tasks: tasks.filter((t) => when(t) === yesterday), showDay: false },
+    { id: "feitas-semana", title: "Últimos 7 dias", tasks: tasks.filter((t) => when(t) < yesterday && when(t) >= weekAgo), showDay: false },
+    { id: "feitas-antes", title: "Antes", tasks: tasks.filter((t) => when(t) < weekAgo), showDay: false },
+  ];
+}
+
 /** Aplica os filtros e agrupa. Grupos vazios saem. */
-export function groupTasks(data: DashboardData, filters: Filters, periods: Map<string, Period>): Group[] {
+export function groupTasks(data: DashboardData, done: PersonalTask[], filters: Filters, periods: Map<string, Period>): Group[] {
+  if (filters.period === "concluidas") {
+    const visible = done.filter((t) => matches(t, filters));
+    const groups = filters.groupBy === "area" ? byArea(visible, data) : byCompletion(visible, data.today);
+    return groups.filter((g) => g.tasks.length > 0);
+  }
   const visible = data.tasks.open.filter(
     (t) => matches(t, filters) && (filters.period === "todas" || periods.get(t.key) === filters.period),
   );
   const groups = filters.groupBy === "area" ? byArea(visible, data) : byDay(visible, periods, data);
-
-  if (filters.showDone) {
-    const done = data.tasks.doneToday.filter((t) => matches(t, filters));
-    groups.push({ id: "concluidas", title: "Concluídas hoje", tasks: done, showDay: false });
-  }
   return groups.filter((g) => g.tasks.length > 0);
 }
 
@@ -128,8 +142,8 @@ export function countByPeriod(data: DashboardData, filters: Filters, periods: Ma
   return counts;
 }
 
-/** Áreas que aparecem nas tarefas em aberto, para o filtro. */
-export function areasIn(data: DashboardData) {
-  const names = new Set(data.tasks.open.map((t) => t.area ?? NO_AREA));
+/** Áreas que aparecem nas tarefas (abertas e concluídas), para o filtro. */
+export function areasIn(data: DashboardData, done: PersonalTask[]) {
+  const names = new Set([...data.tasks.open, ...done].map((t) => t.area ?? NO_AREA));
   return [...names].sort((a, b) => areaRank(data.areaOrder, a) - areaRank(data.areaOrder, b));
 }
