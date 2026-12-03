@@ -16,7 +16,7 @@ flowchart TB
   end
   subgraph L2["Apresentação"]
     direction LR
-    b1["/api/jarvis/script"] --> b2["dados do dia"] --> b3{{"LLM: destaques e<br/>resumo das notícias"}} --> b4["conferência por regra"] --> b5["voz"]
+    b1["/api/jarvis/script"] --> b2["dados do dia"] --> b3{{"LLM: destaques e<br/>resumo das notícias"}} --> b3b["frase estoica:<br/>stoic-quotes.com"] --> b4["conferência por regra<br/>e conectivos"] --> b5["voz"]
   end
   subgraph L3["Pergunta no chat"]
     direction LR

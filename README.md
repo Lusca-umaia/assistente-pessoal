@@ -52,6 +52,17 @@ mundo, e de volta ao que define o dia. Um modelo grande escreve dois blocos a pa
 Fala com número que não está nos dados é trocada pela versão por regra. Seta para a direita pula, Esc
 encerra.
 
+- **Agenda:** quando um compromisso de hoje tem uma reunião anterior com o mesmo nome e com resumo, o
+  Jarvis lembra o que ficou pendente ou decidido. Com o Gemini, só se ele puder ler reuniões.
+- **Tarefas:** aparecem como linha do tempo, com horário sugerido, duração e "Comece por aqui". A fala
+  diz quanto as tarefas somam e o que não cabe no dia.
+- **Notícias:** uma por tema, a mais relevante (a que as duas fontes deram, ou a do alto do feed), uma
+  depois da outra, sem anunciar o tema.
+- **Conectivos:** em cerca de metade das passagens, a parte começa ligando à anterior ("Enquanto isso,",
+  "Mais para frente,"). A escolha muda de um dia para o outro.
+- **Encerramento:** termina com uma frase de um estoico, da [stoic-quotes.com](https://www.stoic-quotes.com),
+  traduzida pela IA (`lib/jarvis/stoic.ts`). Sem IA ou sem resposta, vale uma frase de uma lista própria.
+
 **O que fazer agora.** Por regra (`lib/focus/plan.ts`): prazo, atraso, prioridade, andamento,
 esforço, o tamanho da janela livre, o melhor horário da pessoa e, para desempatar, a ordem das áreas.
 *Trocar* mostra outra tarefa; *Adiar* passa para amanhã.
