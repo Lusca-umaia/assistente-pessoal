@@ -16,9 +16,10 @@ voz ou por escrito. Roda no seu computador, com modelo local (Ollama) ou Gemini.
 
 ## Como rodar
 
-1. `npm install` (já gera o client do Prisma).
-2. Copie `.env.example` para `.env.local` e preencha.
-3. `npm run db:migrate` cria o banco em `.data/assistente.db`.
+1. Node 20.9 ou mais novo. `npm install` (já gera o client do Prisma).
+2. Copie `.env.example` para `.env.local` e preencha. É o único arquivo de configuração lido.
+3. `npm run db:deploy` cria o banco em `.data/assistente.db`. Rode de novo depois de cada atualização
+   do código que trouxer migrações novas.
 4. Instale o Ollama com o modelo de `AI_MODEL` (`npm run models` ajuda). Se estiver desligado, o app o
    liga sozinho; `OLLAMA_AUTOSTART=0` desativa.
 5. `npm run dev` e abra http://localhost:3000.
@@ -36,7 +37,8 @@ base usa outros, defina `NOTION_PROP_*`.
 | Comando | O que faz |
 | --- | --- |
 | `npm run dev` | servidor de desenvolvimento |
-| `npm run db:migrate` | aplica o `schema.prisma` no banco |
+| `npm run db:deploy` | aplica as migrações que faltam no banco |
+| `npm run db:migrate` | cria uma migração depois de mudar o `schema.prisma` (desenvolvimento) |
 | `npm run db:studio` | abre o banco no Prisma Studio |
 | `npm run sync` | atualização sem navegador, para o Agendador de Tarefas |
 | `npm run models` | gerencia os modelos do Ollama |

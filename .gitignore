@@ -41,10 +41,11 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-# tokens locais (Google OAuth)
+# banco local (tarefas, reuniões, tokens) e cópias de segurança
 /.data/
-# conteúdo de reuniões exportado localmente (não versionar)
-/calendar/
+
+# logs do driver da placa de vídeo, criados pelas vozes que rodam na GPU
+/NVIDIA Corporation/
 
 # client gerado pelo Prisma (npm run db:generate)
 /src/generated/
