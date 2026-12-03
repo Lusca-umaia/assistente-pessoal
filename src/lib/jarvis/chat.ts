@@ -17,6 +17,7 @@ import { plannerModel, planTasks } from "@/lib/tasks/planner";
 import type { Proposal } from "@/lib/tasks/proposal";
 import { TOPIC_LABELS } from "@/lib/news/topics";
 import { asksForDigest, digestLines, getDigest } from "./emails";
+import { findMeetings } from "./meetings";
 import { factsFor } from "./facts";
 import { addressOf, keepsAboutHere, persona } from "./persona";
 import { type Finding, getArticleText, searchNews, searchWikipedia } from "@/services/search/web";
@@ -56,7 +57,7 @@ const visibleTo = (model: Model, history: ChatTurn[]): ChatTurn[] =>
 
 const routeSchema = z.object({
   fonte: z
-    .enum(["dia", "tarefas", "noticia_da_tela", "buscar_noticias", "email", "enciclopedia", "conversa"])
+    .enum(["dia", "tarefas", "reunioes", "noticia_da_tela", "buscar_noticias", "email", "enciclopedia", "conversa"])
     .describe("De onde vem a resposta"),
   consulta: z.string().describe("Termos de busca curtos, em português, sem aspas. Vazio se não precisar buscar"),
   noticia: z.number().int().describe("Número da notícia da tela, ou 0"),
@@ -66,7 +67,11 @@ type Route = z.infer<typeof routeSchema>;
 
 /** "Quero marcar…", "distribui…", "apaga…": é com o planejador, que também sabe dizer o que não faz. */
 const ASKS_CHANGE =
-  /^(?:jarvis,?\s+)?(?:(?:eu )?(?:quero|preciso|gostaria de|pode|poderia|vamos|me ajuda a|por favor,?)\s+)?(?:que você\s+)?(?:cri[ae]r?|adicion\w+|agend[ae]r?|remarc\w+|remarqu\w+|reagend\w+|distribu\w+|encaix\w+|planej[ae]r?|marc[ae]r|marque|organiz[ae]r?|apag[ae]r?|exclu[ia]r?|delet[ae]r?)(?=\s)(?=.*(?:tarefa|trabalho|prazo|estud|entreg|semana|segunda|ter[çc]a|quarta|quinta|sexta|s[áa]bado|domingo|amanh[ãa]|dia \d+|calend[áa]rio))/;
+  /^(?:jarvis,?\s+)?(?:(?:eu )?(?:quero|preciso|gostaria de|pode|poderia|vamos|me ajuda a|por favor,?)\s+)?(?:que você\s+)?(?:cri[ae]r?|adicion\w+|agend[ae]r?|remarc\w+|remarqu\w+|reagend\w+|distribu\w+|encaix\w+|planej[ae]r?|marc[ae]r|marque|organiz[ae]r?|apag[ae]r?|exclu[ia]r?|delet[ae]r?|remov[ae]r?|mud[ae]r?|alter[ae]r?|renome[ie]r?|aument[ae]r?|diminu[ai]r?)(?=\s)(?=.*(?:tarefa|trabalho|prazo|estud|entreg|semana|segunda|ter[çc]a|quarta|quinta|sexta|s[áa]bado|domingo|amanh[ãa]|dia \d+|calend[áa]rio|prioridade|esfor[çc]o|[áa]rea|nome))/;
+
+/** Pergunta sobre o que já foi tratado numa reunião. */
+const ABOUT_MEETINGS = /reuni[ãa]o|reuni[õo]es|\bcall\b|\bmeet\b/;
+const PAST_TALK = /decid|falad|falamos|discut|combin|ficou|ficaram|resum|pauta|passad|anterior|[úu]ltim|tratad|definid|pend[êe]n/;
 
 /** Corrige as escolhas que um modelo pequeno costuma errar. */
 function adjust(r: Route, question: string, hasStory: boolean): Route {
@@ -78,8 +83,10 @@ function adjust(r: Route, question: string, hasStory: boolean): Route {
     return { ...r, fonte: "conversa" };
   }
   // Só mexe em tarefa quando há um pedido claro; perguntar sobre elas é "dia".
-  const asksChange = /\b(cri[ae]r?|adicion\w+|anot\w+|agend[ae]r?|remarc\w+|reagend\w+|adi[ae]r?|organiz\w+|reorganiz\w+|encaix\w+|planej\w+|distribu\w+|mov[ae]r?|pass[ae]r?|jog[ae]r?|marqu?[ae]r?|coloc\w+)\b/.test(q);
+  const asksChange = /\b(cri[ae]r?|adicion\w+|anot\w+|agend[ae]r?|remarc\w+|reagend\w+|adi[ae]r?|organiz\w+|reorganiz\w+|encaix\w+|planej\w+|distribu\w+|mov[ae]r?|pass[ae]r?|jog[ae]r?|marqu?[ae]r?|coloc\w+|mud\w+|alter\w+|renome\w+|apag\w+|exclu\w+|remov\w+|delet\w+|aument\w+|diminu\w+|troc\w+)\b/.test(q);
   if (r.fonte === "tarefas" && !asksChange) return { ...r, fonte: "dia" };
+  if (r.fonte !== "reunioes" && r.fonte !== "tarefas" && ABOUT_MEETINGS.test(q) && PAST_TALK.test(q)) return { ...r, fonte: "reunioes", consulta: r.consulta || question };
+  if (r.fonte === "reunioes" && !ABOUT_MEETINGS.test(q) && !PAST_TALK.test(q)) return { ...r, fonte: "dia" };
   if (r.fonte === "email" && !/e-?mail|gmail|mensage|caixa de entrada|remetente/.test(q)) {
     return { ...r, fonte: "buscar_noticias", consulta: r.consulta || question };
   }
@@ -106,7 +113,8 @@ async function route(model: Model, data: DashboardData, turns: ChatTurn[]): Prom
 
 Valores de "fonte":
 - dia: perguntas sobre tarefas, agenda, semana, clima, cotações e o que fazer hoje
-- tarefas: pedidos para criar, remarcar, distribuir ou planejar tarefas
+- tarefas: pedidos para criar, remarcar, mudar (nome, área, prazo, prioridade, esforço), apagar, distribuir ou planejar tarefas
+- reunioes: o que foi falado, decidido ou ficou pendente em reuniões que já aconteceram (em "consulta", o assunto, a pessoa ou o nome da reunião)
 - noticia_da_tela: fala de uma das notícias numeradas abaixo (informe o número em "noticia")
 - buscar_noticias: esportes, lançamentos, preços, eleições, resultados e fatos recentes
 - email: procurar ou ler um e-mail
@@ -117,6 +125,10 @@ Exemplos:
 o que eu tenho hoje? -> {"fonte":"dia","consulta":"","noticia":0}
 distribui os trabalhos da faculdade nos próximos dias -> {"fonte":"tarefas","consulta":"","noticia":0}
 preciso entregar o artigo dia 15, me ajuda a planejar -> {"fonte":"tarefas","consulta":"","noticia":0}
+muda a prioridade do relatório para alta -> {"fonte":"tarefas","consulta":"","noticia":0}
+apaga a tarefa de comprar café -> {"fonte":"tarefas","consulta":"","noticia":0}
+o que ficou decidido na reunião com o cliente? -> {"fonte":"reunioes","consulta":"cliente","noticia":0}
+resume a última reunião -> {"fonte":"reunioes","consulta":"","noticia":0}
 vai chover na quarta? -> {"fonte":"dia","consulta":"","noticia":0}
 fala mais da segunda notícia -> {"fonte":"noticia_da_tela","consulta":"","noticia":2}
 quem ganhou o jogo do Flamengo? -> {"fonte":"buscar_noticias","consulta":"Flamengo resultado jogo","noticia":0}
@@ -230,6 +242,16 @@ async function gather(user: User, model: Model, data: DashboardData, r: Route, q
         })),
       );
     }
+    case "reunioes": {
+      const notes = await findMeetings(user.id, r.consulta.trim());
+      if (notes.length === 0) {
+        return { context: "Nenhuma reunião tem resumo ainda. O resumo é feito quando a transcrição da reunião chega ao Google Drive.", sources: [] };
+      }
+      return {
+        context: notes.map((n) => `<reuniao data="${n.date}" titulo="${n.title}">\n${n.text.slice(0, sourceChars)}\n</reuniao>`).join("\n"),
+        sources: notes.map((n) => ({ title: n.title, url: `/reunioes/${n.id}`, source: day(n.date).format("D/M") })),
+      };
+    }
     case "dia":
       return {
         context: `${dayContext(data, model)}\n[notícias] ${data.news.map((n) => `${TOPIC_LABELS[n.topic]}: ${n.title}`).join("; ")}`,
@@ -246,6 +268,7 @@ const NO_MODEL = "Nenhum modelo está disponível. Confira a chave do Gemini em 
 const STATUS: Record<Route["fonte"], string> = {
   dia: "Consultando o seu dia",
   tarefas: "Montando a proposta",
+  reunioes: "Lendo as suas reuniões",
   noticia_da_tela: "Lendo a matéria",
   buscar_noticias: "Procurando nas notícias",
   email: "Lendo os seus e-mails",
@@ -334,16 +357,18 @@ async function* think(
       yield { type: "delta", text: reply };
       return;
     }
-    const model = r.fonte === "email" ? await getModel(user.id, "emails") : chatModel;
+    // E-mails e reuniões são particulares: só um modelo que possa lê-los.
+    const privateSource = r.fonte === "email" ? "emails" : r.fonte === "reunioes" ? "reunioes" : null;
+    const model = privateSource ? await getModel(user.id, privateSource) : chatModel;
     if (!model) {
-      yield { type: "delta", text: "Nenhum modelo pode ler os seus e-mails agora. A permissão fica em Ajustes, Inteligência." };
+      yield { type: "delta", text: `Nenhum modelo pode ler as suas ${privateSource === "emails" ? "mensagens" : "reuniões"} agora. A permissão fica em Ajustes, Inteligência.` };
       return;
     }
     if (model !== chatModel && model.provider === "local" && chatModel.provider !== "local") end = startChat();
 
     const { context, sources } = await gather(user, model, data, r, question);
     if (signal.aborted) return;
-    if (r.fonte === "email") yield { type: "private" };
+    if (privateSource) yield { type: "private" };
     if (sources.length) yield { type: "sources", items: sources };
 
     // Quem responde pode ser o reserva: só se sabe na hora de montar o pedido.
