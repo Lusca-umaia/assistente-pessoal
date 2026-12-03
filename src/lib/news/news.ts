@@ -39,6 +39,29 @@ const SKIP = /\b(gallery|galeria|cupom|oferta|promo[çc][ãa]o|ao vivo|fotos)\b/
 /** O Adrenaline cobre hardware também; para games, só o que fala de jogos. */
 const GAMES_LINK = /adrenaline\.com\.br\/games\//i;
 
+const plain = (text: string) => text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+/** Palavras que dizem do que a notícia trata. */
+const wordsOf = (title: string) => new Set(plain(title).match(/[a-z0-9]{5,}/g) ?? []);
+/** Palavras em comum para duas manchetes contarem a mesma história. */
+const SAME_STORY = 2;
+/** Quanto pesa a outra fonte também ter dado a história, contra estar no alto do feed. */
+const ECHO_WEIGHT = 10;
+
+/**
+ * As mais relevantes primeiro: a história que as duas fontes deram vem antes, e,
+ * entre iguais, a que está mais no alto do feed dela.
+ */
+function byRelevance(perSource: SourcedItem[][]): SourcedItem[] {
+  const scored = perSource.flatMap((items, s) =>
+    items.map((item, position) => {
+      const words = wordsOf(item.title);
+      const echoed = perSource.some((other, o) => o !== s && other.some((x) => [...wordsOf(x.title)].filter((w) => words.has(w)).length >= SAME_STORY));
+      return { item, score: (echoed ? ECHO_WEIGHT : 0) - position };
+    }),
+  );
+  return scored.sort((a, b) => b.score - a.score).map((s) => s.item);
+}
+
 async function loadTopic(topic: NewsTopic): Promise<SourcedItem[]> {
   const feeds = await Promise.allSettled(
     FEEDS[topic].map(async ({ source, url }) => ({ source, items: parseRss(await getText(url, 7000)) })),
@@ -55,14 +78,7 @@ async function loadTopic(topic: NewsTopic): Promise<SourcedItem[]> {
     );
   if (perSource.length === 0) throw new Error(`sem resposta das fontes de ${topic}`);
 
-  // Intercala as fontes: uma de cada, na ordem em que publicaram.
-  const picked: SourcedItem[] = [];
-  for (let i = 0; picked.length < POOL && i < 20; i++) {
-    for (const items of perSource) {
-      if (items[i] && picked.length < POOL) picked.push(items[i]);
-    }
-  }
-  return picked;
+  return byRelevance(perSource).slice(0, POOL);
 }
 
 /** Manchetes por tema, com imagem. Cache de 20 min por tema. */

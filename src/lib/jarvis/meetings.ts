@@ -1,3 +1,4 @@
+import type { PreviousMeeting } from "@/@types/dashboard";
 import { prisma } from "@/lib/prisma";
 import { participantNames } from "@/utils/agenda";
 import { normalize } from "./commands";
@@ -57,4 +58,41 @@ export async function findMeetings(userId: number, question: string, limit = 3):
     .sort((a, b) => b.score - a.score || a.recency - b.recency);
 
   return (scored.length > 0 ? scored.map((s) => s.n) : notes).slice(0, limit).map((n) => n.note);
+}
+
+/** Nome sem números nem datas: "Sprint 4" e "Sprint 5" são a mesma reunião. */
+const seriesKey = (title: string) =>
+  normalize(title)
+    .replace(/\d+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+const MAX_ITEMS = 3;
+const MAX_ITEM_CHARS = 160;
+const trimItem = (text: string) => (text.length > MAX_ITEM_CHARS ? `${text.slice(0, MAX_ITEM_CHARS).replace(/\s+\S*$/, "")}…` : text).replace(/[.;]+$/, "");
+
+/**
+ * Para cada compromisso de hoje que ainda não acabou, a última reunião com o mesmo
+ * nome que tem resumo: o que foi decidido e o que ficou pendente.
+ */
+export async function previousMeetings(
+  userId: number,
+  today: string,
+  agenda: { id: number; title: string; allDay: boolean; endAt: Date }[],
+): Promise<PreviousMeeting[]> {
+  const ahead = agenda.filter((m) => !m.allDay && m.endAt > new Date() && seriesKey(m.title).length >= 4);
+  if (ahead.length === 0) return [];
+  const past = await prisma.meeting.findMany({
+    where: { userId, summary: { not: null }, date: { lt: today } },
+    orderBy: { startAt: "desc" },
+    take: SEARCHED,
+    select: { title: true, date: true, decisions: true, pendingItems: true },
+  });
+  return ahead.flatMap((m) => {
+    const last = past.find((p) => seriesKey(p.title) === seriesKey(m.title));
+    if (!last) return [];
+    const decisions = list(last.decisions).slice(0, MAX_ITEMS).map(trimItem);
+    const pending = list(last.pendingItems).slice(0, MAX_ITEMS).map(trimItem);
+    return decisions.length || pending.length ? [{ meetingId: m.id, title: m.title, date: last.date, decisions, pending }] : [];
+  });
 }

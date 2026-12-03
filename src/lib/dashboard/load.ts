@@ -16,6 +16,7 @@ import { getNews } from "@/lib/news/news";
 import { getNotionConfig } from "@/lib/notion/config";
 import { syncNotionTasks } from "@/lib/notion/sync";
 import { agendaKey, refreshAgenda } from "@/lib/sync/agenda";
+import { previousMeetings } from "@/lib/jarvis/meetings";
 import { releaseStuckRuns, toSyncRunView } from "@/lib/sync/sync";
 import { areaRank } from "@/lib/tasks/areas";
 import { areaOrderSchema } from "@/utils/validations/area-schema";
@@ -160,6 +161,7 @@ export async function loadDashboard(user: User): Promise<DashboardData> {
 
   // Agenda desligada: o histórico continua guardado, mas não aparece em Hoje.
   const agenda = calendar ? storedAgenda : [];
+  const previous = await previousMeetings(user.id, today, agenda).catch(() => []);
 
   const rhythm = toRhythm(user);
   const savedOrder = areaOrderSchema.safeParse(user.areaOrder);
@@ -217,6 +219,7 @@ export async function loadDashboard(user: User): Promise<DashboardData> {
     agenda: agenda.map(toMeetingView),
     agendaTimes: agenda.map((m) => ({ id: m.id, startAt: m.startAt.toISOString(), endAt: m.endAt.toISOString() })),
     conflictIds: findConflicts(agenda).flatMap((c) => [c.a.id, c.b.id]),
+    previousMeetings: previous,
     tasks: { open, today: todayTasks, overdue, doing, backlog, recurring, doneToday },
     week,
     rhythm,

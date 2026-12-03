@@ -13,7 +13,8 @@ import { factsFor, newsFor, shortExcerpt } from "./facts";
 import { aboutFor, persona } from "./persona";
 import { sectionOf, type SectionId, type StepId, type StepScript, stepsFor, topicOf } from "./steps";
 import { emailFrame, linkBetween, opening, storyFacts } from "./story";
-import { hookTo, weave } from "./weave";
+import { stoicQuote } from "./stoic";
+import { encouragement, hookTo, weave, withConnective } from "./weave";
 
 /**
  * Roteiro da apresentação: uma fala só, em que cada parte entrega a próxima.
@@ -32,13 +33,13 @@ const EXCERPT_CHARS = 280;
 
 const GOALS: Record<Exclude<SectionId, "nucleo" | "email">, string> = {
   clima: "Situe a pessoa no tempo de hoje e diga o que isso muda, se mudar alguma coisa.",
-  agenda: "Diga quem tem hora marcada com ela e onde há respiro.",
-  tarefas: "Diga por onde começar e por quê. As outras tarefas, só de passagem.",
+  agenda: "Diga quem tem hora marcada com ela e onde há respiro. Se houver o que ficou da última vez de uma reunião, lembre o essencial em uma frase.",
+  tarefas: "Diga por onde começar e por quê, e se o dia comporta tudo o que está marcado. As outras tarefas, só de passagem.",
   semana: "Mostre o que já se desenha adiante.",
   mercado: "Uma pincelada, sem explicar os movimentos.",
-  noticias: "Conte como quem escolheu as manchetes para ela: o que aconteceu, segundo o texto, com a fonte no meio da frase.",
+  noticias: "É a notícia mais relevante do dia nesse assunto. Conte como quem escolheu a manchete para ela: o que aconteceu, segundo o texto, com a fonte no meio da frase. Não diga o tema.",
   motivacao:
-    "Amarre a apresentação: retome o que define o dia e deixe uma frase de encorajamento concreta, sóbria e só sua. Nada de frase feita, citação ou lista.",
+    "Amarre a apresentação: retome o que define o dia, em uma ou duas frases sóbrias. Não termine com frase de efeito nem citação: logo depois vem uma frase de um estoico.",
 };
 
 const EXAMPLE_DAY = `clima: "22 graus e um céu sem opinião formada: o guarda-chuva pode ficar em casa. Você, infelizmente, não."
@@ -83,8 +84,8 @@ function blockOf(step: StepId, data: DashboardData): Block {
 }
 
 /** O que a IA recebe de uma parte. */
-function materialOf(step: StepId, data: DashboardData, now: Date) {
-  if (!topicOf(step)) return storyFacts(step, data, now).join("\n");
+function materialOf(step: StepId, data: DashboardData, now: Date, withMeetings: boolean) {
+  if (!topicOf(step)) return storyFacts(step, data, now, withMeetings).join("\n");
   return newsFor(data, step)
     .map((n) => `<noticia fonte="${n.source}">\n${n.title}\n${shortExcerpt(n.excerpt, EXCERPT_CHARS)}\n</noticia>`)
     .join("\n");
@@ -119,7 +120,7 @@ function problemWith(text: string, known: string, name: string): string | null {
 async function writeBlock(user: User, model: Model, block: Block, data: DashboardData, now: Date): Promise<Partial<Record<StepId, Written>>> {
   const { steps, before, after } = block;
   const news = steps.filter((s) => topicOf(s) !== null).flatMap((s) => newsFor(data, s));
-  const material = new Map(steps.map((s) => [s, materialOf(s, data, now)]));
+  const material = new Map(steps.map((s) => [s, materialOf(s, data, now, model.seesPrivate)]));
 
   const schema = z.object({
     ...Object.fromEntries(steps.map((s) => [keyOf(s), z.string()])),
@@ -128,7 +129,8 @@ async function writeBlock(user: User, model: Model, block: Block, data: Dashboar
 
   const parts = steps.map((s, i) => {
     const next = steps[i + 1] ?? after;
-    const title = topicOf(s) ? ` tema="${TOPIC_LABELS[topicOf(s)!]}"` : "";
+    // O tema ajuda a entender a notícia, mas não é dito.
+    const title = topicOf(s) ? ` assunto="${TOPIC_LABELS[topicOf(s)!]}"` : "";
     const link = next ? `\nDeixa para a próxima: ${linkBetween(s, next, data, now)}` : "";
     return `<parte id="${keyOf(s)}"${title}>\nObjetivo: ${GOALS[topicOf(s) ? "noticias" : (s as keyof typeof GOALS)]}\n${material.get(s)}${link}\n</parte>`;
   });
@@ -148,7 +150,7 @@ ${parts.join("\n\n")}
 
 Como escrever:
 - Cada parte nasce da anterior e entrega a próxima: a primeira frase retoma uma palavra, uma ideia ou um contraste do que veio antes, e a última deixa o gancho. Use a deixa sugerida ou uma melhor, tirada dos dados.
-- Nunca anuncie a seção nem o tema. Nada de "agora as notícias", "na economia", "passando para", "além disso", "por fim".
+- Nunca anuncie a seção nem o assunto. Nada de "agora as notícias", "na economia", "passando para", "além disso", "por fim": quando couber um conectivo, ele é posto depois.
 - Não recite: a pessoa está vendo os números na tela. Escolha o que importa e conte com ritmo, variando a abertura e o tamanho das frases.
 - Humor seco, de uma frase, em duas ou três partes no máximo. Nenhum em política, crime, doença ou morte.
 - De 2 a 3 frases por parte, entre 20 e 50 palavras.
@@ -186,7 +188,7 @@ Responda somente com um JSON em que cada chave é o id da parte e o valor é a f
 
 /** O bloco já escrito, escrevendo se preciso. Null se este modelo não conseguiu. */
 async function getBlock(user: User, model: Model, block: Block, data: DashboardData, now: Date) {
-  const content = block.steps.map((s) => [s, topicOf(s) ? newsFor(data, s).map((n) => n.link) : sectionOf(s) === "mercado" ? data.today : storyFacts(s, data, now)]);
+  const content = block.steps.map((s) => [s, topicOf(s) ? newsFor(data, s).map((n) => n.link) : sectionOf(s) === "mercado" ? data.today : storyFacts(s, data, now, model.seesPrivate)]);
   const key = ["roteiro", user.id, model.name, hash([data.address, aboutFor(user, model), block.before, block.after, content])];
   if (peekQuery([...key, "falhou"], RETRY_AFTER_MS)) return null;
 
@@ -237,8 +239,21 @@ function getSummaries(user: User, model: Model, data: DashboardData) {
   return cachedQuery(["resumos", user.id, model.name, hash(unique.map((n) => n.link))], TTL_MS, () => writeSummaries(model, unique));
 }
 
-/** Fala de um passo da apresentação. */
+/** Fala de um passo da apresentação, com o conectivo e, no encerramento, a frase do estoico. */
 export async function scriptFor(user: User, step: StepId, data: DashboardData, now = new Date()): Promise<StepScript> {
+  const all = stepsFor(data);
+  const previous = all[all.indexOf(step) - 1];
+  const script = await writeStep(user, step, data, now);
+  const lines = withConnective(step, previous, script.lines, data);
+  if (step !== "motivacao") return { ...script, lines };
+
+  const model = data.ai.enabled ? await getModel(user.id, "apresentacao") : null;
+  const quote = await stoicQuote(data.today, model).catch(() => null);
+  if (!quote) return { ...script, lines: [...lines, encouragement(data)] };
+  return { ...script, lines: [...lines, `Como dizia ${quote.author}: ${quote.text}`], quote };
+}
+
+async function writeStep(user: User, step: StepId, data: DashboardData, now: Date): Promise<StepScript> {
   const all = stepsFor(data);
   const next = all[all.indexOf(step) + 1];
   if (step === "nucleo") return { lines: opening(data, next, now), summaries: {}, source: "regra" };

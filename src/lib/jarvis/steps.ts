@@ -50,4 +50,11 @@ export interface StepScript {
   summaries: Record<string, string>;
   /** "regra": escrito por código de propósito. "reserva": a IA não respondeu e o texto foi montado com os dados. */
   source: "ia" | "regra" | "reserva";
+  /** No encerramento: a frase do estoico, que também é a última fala. */
+  quote?: StoicQuote;
+}
+
+export interface StoicQuote {
+  text: string;
+  author: string;
 }
