@@ -58,7 +58,7 @@ function GeminiForm() {
               Google AI Studio
             </a>
             . Ela fica só neste computador.
-            {status.keySource === "env" && " A atual vem do arquivo .env."}
+            {status.keySource === "env" && " A atual vem do arquivo .env.local."}
             {status.keySource === "app" && (
               <>
                 {" "}
@@ -90,7 +90,7 @@ function GeminiForm() {
             render={({ field }) => (
               <Toggle
                 label="Ler e-mails e reuniões"
-                hint={`Desligado, e-mails e transcrições ${status.localBlocked ? "ficam sem IA" : "ficam com o modelo deste computador"}. No plano grátis, o Google pode usar o que recebe para melhorar os produtos, com leitura por pessoas.`}
+                hint={`Desligado, os e-mails, as transcrições e os resumos de reuniões anteriores ${status.localBlocked ? "ficam sem IA" : "ficam com o modelo deste computador"}. No plano grátis, o Google pode usar o que recebe para melhorar os produtos, com leitura por pessoas.`}
                 checked={field.value}
                 onChange={field.onChange}
               />
@@ -112,7 +112,7 @@ function GeminiForm() {
         </div>
       </Section>
 
-      <Section title="Pedidos livres sobre tarefas">
+      <Section title="Pedidos sobre tarefas">
         <div className="flex flex-wrap items-end gap-3">
           <Field label="Quem interpreta" className="w-64">
             <Controller
@@ -138,8 +138,9 @@ function GeminiForm() {
           )}
         </div>
         <p className="mt-3 max-w-prose text-sm leading-5 text-ink-3">
-          Ele só propõe tarefas novas e novos dias, e nada é gravado sem você confirmar. Passado o limite, {fallback && !status.localBlocked ? "o modelo deste computador assume" : "ele avisa e espera o dia seguinte"}.
-          Comandos como “cria uma tarefa” não usam IA.
+          Ele propõe criar, remarcar, mudar e apagar tarefas, com a duração de cada uma, e nada é gravado sem você confirmar; tudo dá para desfazer. Com “cria uma tarefa…”,
+          a ficha abre na hora e a IA completa em seguida, o que também conta como pedido. Passado o limite,{" "}
+          {fallback && !status.localBlocked ? "o modelo deste computador assume" : "ele avisa, e até o dia seguinte vale só o que a regra entende"}. Concluir, adiar e desfazer não usam IA.
         </p>
       </Section>
 
@@ -189,7 +190,7 @@ export function AiSettings({ view, status }: { view: IntegrationView; status: Ai
       <div>
         <Toggle
           label="Usar inteligência artificial"
-          hint="Escreve as falas, responde na conversa, separa os e-mails úteis e resume as reuniões. Sem ela, o Jarvis fala com textos prontos."
+          hint="Escreve as falas, responde na conversa, entende os pedidos sobre tarefas, separa os e-mails úteis e resume as reuniões. Sem ela, o Jarvis fala com textos prontos e entende só os comandos."
           checked={on}
           disabled={connection.pending}
           onChange={(next) => (next ? connection.connect() : connection.disconnect())}

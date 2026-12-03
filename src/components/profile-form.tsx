@@ -126,7 +126,7 @@ export function ProfileForm() {
         <>
           <Section title="Seu ritmo">
             <p className="mb-4 max-w-prose text-sm text-ink-3">
-              As tarefas profundas vão para o seu melhor horário, e organizar a semana respeita o limite, contando os compromissos, e o descanso. O que vence continua na frente.
+              As tarefas profundas vão para o seu melhor horário, e organizar a semana respeita o limite, contando os compromissos, e o descanso. O que vence continua na frente. Uma tarefa profunda sem duração conta como uma sessão de foco.
             </p>
             <div className="space-y-5">
               <div className="grid gap-5 sm:grid-cols-3">
