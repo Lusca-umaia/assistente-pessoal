@@ -121,7 +121,7 @@ export function TodayView() {
     dropClosing();
   }, [dropClosing, stopChat]);
 
-  const { parse, runCommand } = useCommands({ desk, show, openClosing: () => void openClosing() });
+  const { parse, runCommand, runTool } = useCommands({ desk, show, openClosing: () => void openClosing() });
 
   const handleAsk = useCallback(
     async (question: string) => {
@@ -224,9 +224,11 @@ export function TodayView() {
             consulting.current--;
           }
         }
-        const intent = parse(String(args.frase ?? ""));
-        if (!intent) return "Isso não é um comando conhecido. Responda como conversa.";
-        const outcome = await runCommand(intent);
+        // Tarefas com campos tipados; o resto chega como frase e passa pela regra.
+        const typed = await runTool(name, args);
+        const intent = typed ? null : parse(String(args.frase ?? ""));
+        if (!typed && !intent) return "Isso não é um comando conhecido. Responda como conversa.";
+        const outcome = typed ?? (await runCommand(intent!));
         if (outcome.kind === "chat") return "Não deu para executar como comando. Responda como conversa.";
         if (outcome.kind === "silent") {
           interrupted.current = false;

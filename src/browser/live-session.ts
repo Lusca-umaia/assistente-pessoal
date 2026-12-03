@@ -5,7 +5,7 @@
  */
 
 import { openMicrophone } from "@/browser/microphone";
-import { READ_PREFIX } from "@/lib/jarvis/live-protocol";
+import { LIVE_TOOLS, READ_PREFIX } from "@/lib/jarvis/live-protocol";
 import { openLive } from "@/services/internal/jarvis";
 
 const URL_BASE = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained";
@@ -17,41 +17,6 @@ const SEND_MS = 100;
 const HEARD_WAIT_MS = 350;
 /** A pessoa falou e o Jarvis não respondeu (ruído, outra pessoa): a apresentação segue. */
 const NO_ANSWER_MS = 2500;
-
-/** Comandos reconhecidos por regra; a função só repassa a frase. */
-const COMMAND_TOOL = {
-  name: "executar_comando",
-  description:
-    "Executa um comando na central do Jarvis e devolve o resultado. Use para: pular, continuar ou parar a apresentação; repetir a apresentação; concluir, adiar ou trocar tarefa; desfazer; mostrar ou fechar notícias, clima, mercado ou e-mails; abrir uma página; criar uma tarefa; organizar a semana; fechar o dia; sincronizar.",
-  parameters: {
-    type: "OBJECT",
-    properties: {
-      frase: {
-        type: "STRING",
-        description:
-          "O pedido como uma ordem curta em português, no formato: pula; continua; para; repete a apresentação; conclui <tarefa>; adia <tarefa> para sexta; troca de tarefa; desfaz; mostra as notícias; fecha; cria uma tarefa <descrição>; organiza a semana; fecha o dia.",
-      },
-    },
-    required: ["frase"],
-  },
-};
-
-/** Perguntas que precisam de busca: a central do Jarvis responde, e o Gemini fala. */
-const CONSULT_TOOL = {
-  name: "consultar_central",
-  description:
-    "Pergunta à central do Jarvis quando a resposta precisa de algo que não está em <dia> nem em <noticias>: procurar ou ler e-mails, buscar notícias sobre um assunto, fatos de enciclopédia, ou planejar e reorganizar tarefas. Devolve a resposta pronta.",
-  parameters: {
-    type: "OBJECT",
-    properties: {
-      pergunta: {
-        type: "STRING",
-        description: "A pergunta da pessoa, completa e compreensível sozinha: troque \"isso\" ou \"esse\" pelo assunto.",
-      },
-    },
-    required: ["pergunta"],
-  },
-};
 
 export type LiveStatus = "connecting" | "open" | "closed";
 
@@ -169,7 +134,7 @@ export class LiveSession {
     const { signal } = this.closing;
     this.events.onStatus("connecting");
     try {
-      const { token, model, instructions, seesPrivate } = await openLive(signal);
+      const { token, model, instructions, tools, seesPrivate } = await openLive(signal);
       if (signal.aborted) return;
       this.seesPrivate = seesPrivate;
 
@@ -183,7 +148,7 @@ export class LiveSession {
               generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName } } } },
               systemInstruction: { parts: [{ text: instructions }] },
               // A busca do Google não entra: no plano grátis, ela derruba a conversa por cota.
-              tools: [{ functionDeclarations: [COMMAND_TOOL, CONSULT_TOOL] }],
+              tools: [{ functionDeclarations: tools }],
               inputAudioTranscription: {},
               outputAudioTranscription: {},
               contextWindowCompression: { slidingWindow: {} },
@@ -468,8 +433,9 @@ export class LiveSession {
   }
 
   private async answerTools(calls: { id: string; name: string; args?: Record<string, unknown> }[], handled: boolean) {
+    // O que a pessoa disse já foi executado por regra: a ação não roda de novo.
     const run = (name: string, args: Record<string, unknown>) =>
-      handled && name === COMMAND_TOOL.name ? Promise.resolve("Já foi feito pela central. Não diga nada.") : this.events.onTool(name, args).catch(() => "Não foi possível executar.");
+      handled && name !== LIVE_TOOLS.consult ? Promise.resolve("Já foi feito pela central. Não diga nada.") : this.events.onTool(name, args).catch(() => "Não foi possível executar.");
     const functionResponses = await Promise.all(calls.map(async ({ id, name, args }) => ({ id, name, response: { resultado: await run(name, args ?? {}) } })));
     if (this.closing.signal.aborted) return;
     this.send({ toolResponse: { functionResponses } });

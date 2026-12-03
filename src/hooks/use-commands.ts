@@ -8,7 +8,9 @@ import { describe } from "@/lib/tasks/arrange";
 import { draftTaskAction } from "@/actions/proposal";
 import { type GuessedField, guessByRule } from "@/lib/tasks/infer";
 import { newTaskRequest, parseNewTask } from "@/lib/tasks/parse";
-import { createItem, type Proposal, type TaskFields } from "@/lib/tasks/proposal";
+import { dateLabel, parseDate } from "@/lib/tasks/dates";
+import { LIVE_TOOLS } from "@/lib/jarvis/live-protocol";
+import { createItem, deleteItem, editItem, newItemId, type Proposal, type ProposalItem, type TaskFields } from "@/lib/tasks/proposal";
 import { problemOf } from "@/utils/validations/task-schema";
 import { useDashboard } from "@/context/dashboard-context";
 import type { PersonalTask } from "@/@types/dashboard";
@@ -33,7 +35,7 @@ const SILENT: Outcome = { kind: "silent" };
 const reply = (text: string, extra: { stay?: boolean; after?: () => void } = {}): Outcome => ({ kind: "reply", text, ...extra });
 
 const HELP =
-  "Você pode dizer: cria uma tarefa, organiza a semana, remarca as atrasadas, conclui essa, adia para sexta, troca de tarefa, desfaz, mostra as notícias, abre as tarefas, fecha o dia, sincroniza e repete a apresentação. O resto eu respondo como pergunta.";
+  "Você pode dizer: cria uma tarefa, muda a prioridade de uma tarefa, apaga uma tarefa, organiza a semana, remarca as atrasadas, conclui essa, adia para sexta, troca de tarefa, desfaz, mostra as notícias, abre as tarefas, fecha o dia, sincroniza e repete a apresentação. O resto eu respondo como pergunta, inclusive sobre reuniões anteriores.";
 
 const DRAWER_TEXT: Record<DrawerId, { open: string; missing: string }> = {
   clima: { open: "Aqui está o clima.", missing: "O clima está desconectado." },
@@ -246,6 +248,114 @@ export function useCommands({ desk, show, openClosing }: { desk: Desk; show: Sho
     [apply, create, data, desk, openClosing, resolve, router, show, startSync, swap],
   );
 
+  /** Mostra a proposta preparada pela conversa ao vivo e diz o que foi preparado. */
+  const propose = useCallback(
+    (items: ProposalItem[]): Outcome => {
+      if (show.phase !== "done") show.finish();
+      desk.setDrawer(null);
+      desk.closing.close();
+      const proposal: Proposal = { origin: "ia", message: describe(items, data.today), items };
+      desk.proposal.open(proposal);
+      return reply(proposal.message, { stay: true });
+    },
+    [data.today, desk, show],
+  );
+
+  /**
+   * Funções com campos tipados da conversa ao vivo. O Gemini já tirou os campos do
+   * que foi dito; aqui eles são conferidos com as opções e viram uma proposta, como
+   * as do chat. Null: não é uma delas.
+   */
+  const runTool = useCallback(
+    async (name: string, args: Record<string, unknown>): Promise<Outcome | null> => {
+      const text = (key: string) => (typeof args[key] === "string" ? (args[key] as string).trim() : "");
+      const options = data.taskOptions;
+      const pick = (key: string, list: string[]) => {
+        const value = text(key);
+        return value ? (list.find((o) => normalize(o) === normalize(value)) ?? null) : null;
+      };
+      /** Uma data dita; null para "nenhum"; undefined se não foi dita ou não deu para entender. */
+      const dateOf = (key: string) => {
+        const value = text(key);
+        if (!value) return undefined;
+        if (/^(nenhum|nenhuma|sem|tirar|remover)\b/i.test(value)) return null;
+        const date = parseDate(value, data.today);
+        return date && date >= data.today ? date : undefined;
+      };
+      /** A tarefa com esse nome; ou a resposta quando não dá para saber qual é. */
+      const taskNamed = (said: string) => {
+        const match = findTask(said, data.tasks.open);
+        if (match.kind === "many") return reply(`Há mais de uma: ${match.tasks.slice(0, MAX_OPTIONS).map((t) => t.title).join("; ")}. Qual delas?`, { stay: true });
+        if (match.kind === "none") return reply(`Não encontrei nenhuma tarefa em aberto parecida com “${said}”.`);
+        if (match.task.source === "meeting") return reply(`${match.task.title} veio de uma reunião. Leve para as tarefas antes de mudar.`);
+        return match.task;
+      };
+
+      switch (name) {
+        case LIVE_TOOLS.complete:
+          return runCommand({ kind: "command", command: { type: "complete", target: text("tarefa") || null, strict: true } });
+        case LIVE_TOOLS.postpone: {
+          const date = dateOf("para");
+          if (!date) return reply("Não entendi para quando.");
+          return runCommand({ kind: "command", command: { type: "postpone", target: text("tarefa") || null, date, label: dateLabel(date, data.today), strict: true } });
+        }
+        case LIVE_TOOLS.create: {
+          const title = text("titulo");
+          if (!title) return reply("Qual é a tarefa?", { stay: true });
+          const fields: Partial<TaskFields> = {
+            title: title.charAt(0).toUpperCase() + title.slice(1),
+            area: pick("area", options.areas.map((a) => a.name)),
+            when: dateOf("quando") ?? null,
+            due: dateOf("prazo") ?? null,
+            priority: pick("prioridade", options.priorities),
+            effort: pick("esforco", options.efforts),
+          };
+          // O que o Gemini não preencheu, a regra sugere, marcado como deduzido.
+          const hint = guessByRule(fields.title!, options);
+          const guessed: GuessedField[] = [];
+          if (!fields.priority && hint.priority) guessed.push("priority");
+          if (!fields.effort && hint.effort) guessed.push("effort");
+          const item = createItem(
+            { ...fields, priority: fields.priority ?? hint.priority, effort: fields.effort ?? hint.effort },
+            { guessed, reason: guessed.length > 0 ? hint.reason : null },
+          );
+          return propose([item]);
+        }
+        case LIVE_TOOLS.edit: {
+          const task = taskNamed(text("tarefa"));
+          if (!("id" in task)) return task;
+          const rename = text("novo_titulo");
+          const when = dateOf("quando");
+          const due = dateOf("prazo");
+          if ((text("quando") && when === undefined) || (text("prazo") && due === undefined)) return reply("Não entendi a data. Diga o dia, como sexta ou dia 15.");
+          const item = editItem(task, {
+            ...(rename && { title: rename.charAt(0).toUpperCase() + rename.slice(1) }),
+            area: pick("area", options.areas.map((a) => a.name)) ?? undefined,
+            when,
+            due,
+            priority: pick("prioridade", options.priorities) ?? undefined,
+            effort: pick("esforco", options.efforts) ?? undefined,
+          });
+          if (!item) return reply(`${task.title} já está assim.`);
+          // Só o dia muda: é uma remarcação.
+          const keys = Object.keys(item.changes);
+          if (keys.length === 1 && keys[0] === "when") {
+            return propose([{ kind: "move", id: newItemId(), taskId: task.id, title: task.title, from: task.when, to: item.changes.when ?? null, due: task.dueDate, note: null }]);
+          }
+          return propose([item]);
+        }
+        case LIVE_TOOLS.remove: {
+          const task = taskNamed(text("tarefa"));
+          if (!("id" in task)) return task;
+          return propose([deleteItem(task)]);
+        }
+        default:
+          return null;
+      }
+    },
+    [data, propose, runCommand],
+  );
+
   /** Interpreta o que foi dito. `null` quando é pergunta para o chat. */
   const parse = useCallback(
     (text: string): Intent | null => {
@@ -265,5 +375,5 @@ export function useCommands({ desk, show, openClosing }: { desk: Desk; show: Sho
     [data.today, desk.closing.open, desk.proposal.proposal],
   );
 
-  return { parse, runCommand };
+  return { parse, runCommand, runTool };
 }

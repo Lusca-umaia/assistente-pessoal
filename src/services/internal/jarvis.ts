@@ -1,4 +1,5 @@
 import type { EmailDigest } from "@/lib/jarvis/emails";
+import type { LiveFunction } from "@/lib/jarvis/live-protocol";
 import type { StepId, StepScript } from "@/lib/jarvis/steps";
 import { apiInternal } from "@/services/api-internal";
 
@@ -22,6 +23,6 @@ export async function chatStream(messages: { role: string; content: string; priv
 
 /** Abre a conversa ao vivo: token de uso único e instruções do dia. */
 export async function openLive(signal: AbortSignal) {
-  const { data } = await apiInternal.post<{ token: string; model: string; instructions: string; seesPrivate: boolean }>("/live", undefined, { signal });
+  const { data } = await apiInternal.post<{ token: string; model: string; instructions: string; tools: LiveFunction[]; seesPrivate: boolean }>("/live", undefined, { signal });
   return data;
 }
