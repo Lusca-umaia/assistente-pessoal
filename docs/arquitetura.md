@@ -113,7 +113,7 @@ flowchart TB
 | Pasta | O que tem |
 | --- | --- |
 | `lib/jarvis` | conversa (`chat.ts`), comandos por regra, apresentação (`story.ts`, `weave.ts`, `script.ts`), e-mails úteis |
-| `lib/tasks` | entender pedidos (`parse.ts`, `dates.ts`), deduzir prioridade e esforço (`infer.ts`), planejar com a IA (`planner.ts`), distribuir na semana (`arrange.ts`), gravar e desfazer (`apply.ts`, `store.ts`) |
+| `lib/tasks` | entender pedidos (`parse.ts`, `dates.ts`), deduzir prioridade, esforço e duração (`infer.ts`), planejar com a IA (`planner.ts`), distribuir na semana (`arrange.ts`), gravar e desfazer (`apply.ts`, `store.ts`) |
 | `lib/focus` | o que fazer agora (`plan.ts`) e fechar o dia (`closing.ts`) |
 | `lib/ai` | escolha do modelo (`model.ts`), fila de prioridade (`priority.ts`), prompts e perfil |
 | `lib/notion`, `lib/sync` | sincronização e esquema da base; agenda e reuniões, com transcrição |
@@ -232,7 +232,7 @@ sequenceDiagram
   P->>C: "cria uma tarefa entregar o trabalho de Script sexta"
   C->>F: rascunho por regra, na hora<br/>(título, datas, dedução por palavras)
   C->>A: o mesmo pedido
-  A->>IA: título, área, quando, prazo,<br/>prioridade e esforço pelo tipo
+  A->>IA: título, área, quando, prazo,<br/>prioridade, esforço e duração pelo tipo
   IA-->>A: ações em JSON (lista fechada)
   A-->>F: troca o rascunho, se a pessoa não mexeu
   Note over F: o que foi deduzido aparece marcado,<br/>com o motivo

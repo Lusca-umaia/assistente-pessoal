@@ -28,7 +28,7 @@ flowchart TB
   end
   subgraph L5["Tarefa nova"]
     direction LR
-    e1["regra: rascunho"] --> e2["draftTaskAction"] --> e3{{"LLM: título, área, datas,<br/>prioridade e esforço"}} --> e4["ficha, confirmação"] --> e5["applyProposalAction"] --> e6[("SQLite")] -.-> e7[("Notion, se conectado")]
+    e1["regra: rascunho"] --> e2["draftTaskAction"] --> e3{{"LLM: título, área, datas,<br/>prioridade, esforço, duração"}} --> e4["ficha, confirmação"] --> e5["applyProposalAction"] --> e6[("SQLite")] -.-> e7[("Notion, se conectado")]
   end
   subgraph L6["Organizar a semana, fechar o dia"]
     direction LR
@@ -79,7 +79,7 @@ Em laranja, os passos com prompt; em verde, as APIs e o banco.
 | Apresentação | `/api/jarvis/script` | LLM | sim: destaques do dia e resumo das notícias |
 | Pergunta no chat | `/api/jarvis/chat` | LLM, Google Notícias, Wikipédia, site da matéria, Gmail, resumos de reuniões (SQLite) | sim: classificar e responder |
 | Comando | regra no navegador, server actions | SQLite; Notion depois, se conectado | não |
-| Tarefa nova | ficha (à mão) ou `draftTaskAction`, depois `applyProposalAction` | LLM (só pela conversa), SQLite; Notion depois, se conectado | pela conversa: título, área, datas, prioridade e esforço |
+| Tarefa nova | ficha (à mão) ou `draftTaskAction`, depois `applyProposalAction` | LLM (só pela conversa), SQLite; Notion depois, se conectado | pela conversa: título, área, datas, prioridade, esforço e duração |
 | Organizar a semana, fechar o dia | regra, `applyProposalAction`, `closeDayAction` | SQLite; Notion depois, se conectado | não |
 | E-mails úteis | `/api/jarvis/emails` | Gmail, LLM | sim: triagem e resumo |
 | Reuniões | `startSyncAction` ou `npm run sync` | Agenda, Drive, LLM | sim: análise da transcrição |

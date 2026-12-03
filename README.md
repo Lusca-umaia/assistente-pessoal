@@ -54,8 +54,17 @@ encerra.
 esforço, o tamanho da janela livre, o melhor horário da pessoa e, para desempatar, a ordem das áreas.
 *Trocar* mostra outra tarefa; *Adiar* passa para amanhã.
 
+**Quanto tempo leva.** O "Resto do dia" e o "cerca de" da tarefa usam, nesta ordem: a Duração que a
+pessoa deu (em minutos, na ficha, na proposta ou dita: "leva 40 minutos", "uma hora e meia"); o
+Esforço (raso 20, médio 45, profundo a sessão de foco); o tipo pelo nome (`minutesByTitle` em
+`lib/tasks/infer.ts`: pagar, ligar ou mandar mensagem 15; correção ou leitura 45; lista de exercícios 60;
+estudar ou escrever a sessão; prova, TCC ou apresentação pelo menos 90); e, sem nada disso, 30. Pela
+conversa a IA também sugere a duração, marcada como deduzida. A Duração fica só no SQLite: o Notion
+não tem esse campo.
+
 **Tarefas** (`lib/tasks/store.ts`). Ficam no SQLite, com os campos da Central de Tarefas do
-Notion: Tarefa, Status, Área, Quando, Prazo, Prioridade, Esforço e Recorrência. "Hoje" vale pelo Quando
+Notion: Tarefa, Status, Área, Quando, Prazo, Prioridade, Esforço e Recorrência, mais a Duração, que é só
+daqui. "Hoje" vale pelo Quando
 ou pelo Prazo. Dá para criar à mão (*Nova tarefa*, em Tarefas e no alto de Hoje), por comando ou pela
 conversa. Pela conversa também dá para mudar uma tarefa ("muda a prioridade do relatório para alta",
 "o prazo do artigo é dia 10") e apagar ("apaga a tarefa do café"). Criar, remarcar, mudar e apagar passam
