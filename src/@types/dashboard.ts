@@ -26,6 +26,8 @@ export interface PersonalTask {
   priority: string | null;
   effort: string | null;
   recurrence: string | null;
+  /** Duração dita pela pessoa ou sugerida pela IA, em minutos. Vazia: estimada (src/lib/focus/plan.ts). */
+  minutes: number | null;
   /** "Quando": o dia em que vai fazer. É o que aparece no calendário. */
   when: string | null;
   /** Dia em que aparece: "Quando" ou, se vazio, o prazo (a fórmula "Data" da base). */

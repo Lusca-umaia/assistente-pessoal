@@ -11,7 +11,8 @@ import { plural } from "@/utils/speech-text";
 import { cn } from "@/utils/cn";
 import { dateLabel } from "@/lib/tasks/dates";
 import { FIELD_LABELS, fieldValue } from "@/lib/tasks/arrange";
-import { type CreateItem, type DeleteItem, type EditItem, MAX_TITLE, type MoveItem, type ProposalItem, type TaskFields } from "@/lib/tasks/proposal";
+import { durationLabel, estimate } from "@/lib/focus/plan";
+import { type CreateItem, type DeleteItem, type EditItem, MAX_MINUTES, MAX_TITLE, MIN_MINUTES, type MoveItem, type ProposalItem, type TaskFields } from "@/lib/tasks/proposal";
 import { problemOf } from "@/utils/validations/task-schema";
 import { AreaManager } from "./area-manager";
 import type { ProposalState } from "@/hooks/use-proposal";
@@ -85,6 +86,37 @@ function DateFact({ label, value, min, onChange, disabled, guessed, before }: {
   );
 }
 
+/** Duração em minutos. Vazia: o Jarvis estima, e o valor estimado aparece apagado. */
+function MinutesFact({ value, estimated, onChange, disabled, guessed, before }: {
+  value: number | null;
+  estimated: number;
+  onChange: (value: number | null) => void;
+  disabled: boolean;
+  guessed: boolean;
+  before?: string;
+}) {
+  return (
+    <Fact label="Duração (min)" guessed={guessed} before={before}>
+      <input
+        type="number"
+        inputMode="numeric"
+        min={MIN_MINUTES}
+        max={MAX_MINUTES}
+        step={5}
+        value={value ?? ""}
+        placeholder={String(estimated)}
+        onChange={(e) => {
+          const n = Number.parseInt(e.target.value, 10);
+          onChange(Number.isFinite(n) ? Math.min(Math.max(n, MIN_MINUTES), MAX_MINUTES) : null);
+        }}
+        disabled={disabled}
+        aria-label="Duração em minutos"
+        className={cn(factInput, "cursor-text placeholder:text-ink-3")}
+      />
+    </Fact>
+  );
+}
+
 /** Tarefa nova como uma ficha: o que o Jarvis entendeu, com o que ele deduziu marcado. */
 function CreateRow({ item, state, alone, pending }: { item: CreateItem; state: ProposalState; alone: boolean; pending: boolean }) {
   const { data } = useDashboard();
@@ -117,7 +149,7 @@ function CreateRow({ item, state, alone, pending }: { item: CreateItem; state: P
         )}
       </div>
 
-      <dl className={cn("grid grid-cols-2 gap-x-4 gap-y-4 sm:grid-cols-3 lg:grid-cols-6", pending && "motion-safe:animate-pulse")}>
+      <dl className={cn("grid grid-cols-2 gap-x-4 gap-y-4 sm:grid-cols-4 lg:grid-cols-7", pending && "motion-safe:animate-pulse")}>
         <PickFact
           label="Área"
           value={fields.area}
@@ -133,6 +165,7 @@ function CreateRow({ item, state, alone, pending }: { item: CreateItem; state: P
         <PickFact label="Prioridade" value={fields.priority} options={options?.priorities ?? []} onChange={(priority) => set({ priority })} disabled={saving} guessed={guessed("priority")} />
         <PickFact label="Esforço" value={fields.effort} options={options?.efforts ?? []} onChange={(effort) => set({ effort })} disabled={saving} guessed={guessed("effort")} />
         <PickFact label="Recorrência" value={fields.recurrence} options={options?.recurrences ?? []} onChange={(recurrence) => set({ recurrence })} disabled={saving} guessed={false} />
+        <MinutesFact value={fields.minutes} estimated={estimate(fields, data.rhythm)} onChange={(minutes) => set({ minutes })} disabled={saving} guessed={guessed("minutes")} />
       </dl>
 
       {pending ? (
@@ -222,10 +255,22 @@ function EditRow({ item, state }: { item: EditItem; state: ProposalState }) {
         );
       case "when":
       case "due":
-        return <DateFact key={field} label={label} value={value} min={data.today} onChange={(v) => set({ [field]: v })} disabled={saving} guessed={false} before={before(field)} />;
+        return <DateFact key={field} label={label} value={item.changes[field] ?? null} min={data.today} onChange={(v) => set({ [field]: v })} disabled={saving} guessed={false} before={before(field)} />;
+      case "minutes":
+        return (
+          <MinutesFact
+            key={field}
+            value={item.changes.minutes ?? null}
+            estimated={estimate({ ...item.current, ...item.changes, minutes: null }, data.rhythm)}
+            onChange={(minutes) => set({ minutes })}
+            disabled={saving}
+            guessed={false}
+            before={item.current.minutes === null ? `estimada, ${durationLabel(estimate({ ...item.current }, data.rhythm))}` : before(field)}
+          />
+        );
       default: {
         const list = { area: options.areas.map((a) => a.name), priority: options.priorities, effort: options.efforts, recurrence: options.recurrences }[field];
-        return <PickFact key={field} label={label} value={value} options={list} onChange={(v) => set({ [field]: v })} disabled={saving} guessed={false} before={before(field)} />;
+        return <PickFact key={field} label={label} value={item.changes[field] ?? null} options={list} onChange={(v) => set({ [field]: v })} disabled={saving} guessed={false} before={before(field)} />;
       }
     }
   };

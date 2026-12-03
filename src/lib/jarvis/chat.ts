@@ -67,7 +67,7 @@ type Route = z.infer<typeof routeSchema>;
 
 /** "Quero marcar…", "distribui…", "apaga…": é com o planejador, que também sabe dizer o que não faz. */
 const ASKS_CHANGE =
-  /^(?:jarvis,?\s+)?(?:(?:eu )?(?:quero|preciso|gostaria de|pode|poderia|vamos|me ajuda a|por favor,?)\s+)?(?:que você\s+)?(?:cri[ae]r?|adicion\w+|agend[ae]r?|remarc\w+|remarqu\w+|reagend\w+|distribu\w+|encaix\w+|planej[ae]r?|marc[ae]r|marque|organiz[ae]r?|apag[ae]r?|exclu[ia]r?|delet[ae]r?|remov[ae]r?|mud[ae]r?|alter[ae]r?|renome[ie]r?|aument[ae]r?|diminu[ai]r?)(?=\s)(?=.*(?:tarefa|trabalho|prazo|estud|entreg|semana|segunda|ter[çc]a|quarta|quinta|sexta|s[áa]bado|domingo|amanh[ãa]|dia \d+|calend[áa]rio|prioridade|esfor[çc]o|[áa]rea|nome))/;
+  /^(?:jarvis,?\s+)?(?:(?:eu )?(?:quero|preciso|gostaria de|pode|poderia|vamos|me ajuda a|por favor,?)\s+)?(?:que você\s+)?(?:cri[ae]r?|adicion\w+|agend[ae]r?|remarc\w+|remarqu\w+|reagend\w+|distribu\w+|encaix\w+|planej[ae]r?|marc[ae]r|marque|organiz[ae]r?|apag[ae]r?|exclu[ia]r?|delet[ae]r?|remov[ae]r?|mud[ae]r?|alter[ae]r?|renome[ie]r?|aument[ae]r?|diminu[ai]r?)(?=\s)(?=.*(?:tarefa|trabalho|prazo|estud|entreg|semana|segunda|ter[çc]a|quarta|quinta|sexta|s[áa]bado|domingo|amanh[ãa]|dia \d+|calend[áa]rio|prioridade|esfor[çc]o|[áa]rea|nome|dura[çc][ãa]o|minutos|horas?))/;
 
 /** Pergunta sobre o que já foi tratado numa reunião. */
 const ABOUT_MEETINGS = /reuni[ãa]o|reuni[õo]es|\bcall\b|\bmeet\b/;
@@ -113,7 +113,7 @@ async function route(model: Model, data: DashboardData, turns: ChatTurn[]): Prom
 
 Valores de "fonte":
 - dia: perguntas sobre tarefas, agenda, semana, clima, cotações e o que fazer hoje
-- tarefas: pedidos para criar, remarcar, mudar (nome, área, prazo, prioridade, esforço), apagar, distribuir ou planejar tarefas
+- tarefas: pedidos para criar, remarcar, mudar (nome, área, prazo, prioridade, esforço, duração), apagar, distribuir ou planejar tarefas
 - reunioes: o que foi falado, decidido ou ficou pendente em reuniões que já aconteceram (em "consulta", o assunto, a pessoa ou o nome da reunião)
 - noticia_da_tela: fala de uma das notícias numeradas abaixo (informe o número em "noticia")
 - buscar_noticias: esportes, lançamentos, preços, eleições, resultados e fatos recentes

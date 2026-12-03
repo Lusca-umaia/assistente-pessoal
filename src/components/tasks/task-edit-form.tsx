@@ -6,6 +6,8 @@ import { Field, inputClass } from "@/components/form";
 import { Select } from "@/components/select";
 import { useDashboard } from "@/context/dashboard-context";
 import { useFormTask } from "@/context/form-task-context";
+import { durationLabel, estimate } from "@/lib/focus/plan";
+import { MAX_MINUTES, MIN_MINUTES } from "@/lib/tasks/proposal";
 
 /**
  * Edição na própria linha. As suas tarefas têm todos os campos; as que vieram
@@ -13,7 +15,7 @@ import { useFormTask } from "@/context/form-task-context";
  */
 export function TaskEditForm() {
   const { data } = useDashboard();
-  const { form, local, saving, submit, cancel } = useFormTask();
+  const { form, task, local, saving, submit, cancel } = useFormTask();
   const {
     register,
     control,
@@ -33,7 +35,7 @@ export function TaskEditForm() {
         <input autoFocus {...register("title")} aria-invalid={Boolean(errors.title)} className={inputClass} />
       </Field>
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-3">
         {local && (
           <Field label="Área">
             <Controller
@@ -70,6 +72,19 @@ export function TaskEditForm() {
                     options={[{ value: "", label: "Sem prioridade" }, ...options.priorities.map((p) => ({ value: p, label: p }))]}
                   />
                 )}
+              />
+            </Field>
+            <Field label="Duração (min)" error={errors.minutes?.message} hint={!watch("minutes") ? `Vazio: estimada em ${durationLabel(estimate({ ...task, minutes: null }, data.rhythm))}.` : undefined}>
+              <input
+                type="number"
+                inputMode="numeric"
+                min={MIN_MINUTES}
+                max={MAX_MINUTES}
+                step={5}
+                {...register("minutes")}
+                aria-label="Duração em minutos"
+                aria-invalid={Boolean(errors.minutes)}
+                className={inputClass}
               />
             </Field>
           </>

@@ -2,6 +2,7 @@ import type { DashboardData, PersonalTask, WeekDay } from "@/@types/dashboard";
 import { joinList } from "@/utils/speech-text";
 import type { UpcomingEvent } from "@/lib/focus/closing";
 import { estimate, rankTasks } from "@/lib/focus/plan";
+import { durationLabel } from "@/lib/focus/plan";
 import { dateLabel } from "./dates";
 import { type CreateItem, type EditItem, MAX_ITEMS, type MoveItem, newItemId, type Proposal, type ProposalItem, type TaskFields } from "./proposal";
 
@@ -116,6 +117,7 @@ function createText({ fields }: CreateItem, today: string) {
     fields.due && `com prazo em ${dateLabel(fields.due, today)}`,
     fields.priority && `prioridade ${fields.priority.toLowerCase()}`,
     fields.effort && `esforço ${fields.effort.toLowerCase()}`,
+    fields.minutes && `cerca de ${durationLabel(fields.minutes)}`,
   ].filter(Boolean);
   return `criar ${fields.title}${parts.length ? `, ${parts.join(", ")}` : ", sem dia marcado"}`;
 }
@@ -129,18 +131,20 @@ export const FIELD_LABELS: Record<keyof TaskFields, string> = {
   priority: "prioridade",
   effort: "esforço",
   recurrence: "recorrência",
+  minutes: "duração",
 };
 
 /** O valor de um campo, como se fala. */
-export function fieldValue(field: keyof TaskFields, value: string | null, today: string) {
+export function fieldValue(field: keyof TaskFields, value: string | number | null, today: string) {
   if (value === null) return "nenhum";
+  if (typeof value === "number") return durationLabel(value);
   return field === "when" || field === "due" ? dateLabel(value, today) : value;
 }
 
 function editText({ title, changes }: EditItem, today: string) {
   const parts = (Object.keys(changes) as (keyof TaskFields)[]).map((field) => {
     const value = changes[field] ?? null;
-    return value === null ? `tirar ${field === "area" ? "a" : "o"} ${FIELD_LABELS[field]}` : `${FIELD_LABELS[field]} para ${fieldValue(field, value, today)}`;
+    return value === null ? `tirar ${field === "area" || field === "minutes" ? "a" : "o"} ${FIELD_LABELS[field]}` : `${FIELD_LABELS[field]} para ${fieldValue(field, value, today)}`;
   });
   return `mudar ${title}: ${joinList(parts)}`;
 }

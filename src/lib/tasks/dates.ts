@@ -79,3 +79,23 @@ export function parseDate(said: string, today: string): string | null {
   }
   return null;
 }
+
+const NUMBER_WORDS: Record<string, number> = { uma: 1, um: 1, duas: 2, dois: 2, tres: 3, quatro: 4, cinco: 5, seis: 6 };
+
+/** Duração dita, em minutos: "40 minutos", "1h30", "1,5 hora", "uma hora e meia", "meia hora". Null se não for uma. */
+export function parseMinutes(said: string): number | null {
+  const text = plain(said).replace(/\s+/g, " ").trim();
+  if (/^meia hora$/.test(text)) return 30;
+  if (/^\d+$/.test(text)) return Number(text);
+  const words = text.replace(/\b(uma|um|duas|dois|tres|quatro|cinco|seis)\b/g, (w) => String(NUMBER_WORDS[w]));
+  const hours = words.match(/^(\d+(?:[.,]\d+)?)\s*h(?:oras?|rs?)?(?:\s*(?:e\s*)?(meia|\d+)\s*(?:min(?:utos?)?)?)?$/);
+  if (hours) {
+    const rest = hours[2] === "meia" ? 30 : hours[2] ? Number(hours[2]) : 0;
+    return Math.round(Number(hours[1].replace(",", ".")) * 60 + rest);
+  }
+  const minutes = words.match(/^(\d+)\s*min(?:utos?|s)?$/);
+  return minutes ? Number(minutes[1]) : null;
+}
+
+/** Trecho de duração no meio de uma frase: "leva 40 minutos", "de 2 horas". */
+export const DURATION_SOURCE = String.raw`((?:\d+(?:[.,]\d+)?|uma|um|duas|dois|tr[eê]s|quatro)\s*h(?:oras?|rs?)?(?:\s*(?:e\s*)?(?:meia|\d+\s*(?:min(?:utos?)?)?))?|\d+\s*min(?:utos?|s)?|meia hora)`;

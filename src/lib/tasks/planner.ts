@@ -9,7 +9,7 @@ import { estimate } from "@/lib/focus/plan";
 import type { UpcomingEvent } from "@/lib/focus/closing";
 import { findTask } from "@/lib/jarvis/commands";
 import { createPlacer, describe, hasFixedDay, isDaily } from "./arrange";
-import { createItem, deleteItem, editItem, MAX_DAYS_AHEAD, MAX_TITLE, newItemId, type Proposal, type ProposalItem, type TaskFields, type TaskOptions } from "./proposal";
+import { createItem, deleteItem, editItem, MAX_DAYS_AHEAD, MAX_MINUTES, MAX_TITLE, MIN_MINUTES, newItemId, type Proposal, type ProposalItem, type TaskFields, type TaskOptions } from "./proposal";
 import { DATE_SOURCE, parseDate } from "./dates";
 import { type GuessedField, inferenceGuide, saidIn } from "./infer";
 import { knownPrefixes } from "./parse";
@@ -33,6 +33,8 @@ async function countUse(userId: number) {
 }
 
 const NONE = "nenhuma";
+/** A pessoa falou quanto tempo leva. */
+const SAYS_DURATION = /\d+\s*(?:min|h\b|hora)|\bmeia hora\b|\b(?:uma|duas|tr[eê]s) horas?\b/i;
 const TRAILING_DATE = new RegExp(`[\\s,-]+(?:para |pra |até |em |no |na )?${DATE_SOURCE}$`, "i");
 const CHOOSE = "escolher";
 /** Em "editar": o campo fica como está. */
@@ -53,6 +55,7 @@ function schemaFor(options: TaskOptions, listed: number, maxActions: number) {
           prioridade: choice(options.priorities),
           esforco: choice(options.efforts),
           recorrencia: choice(options.recurrences),
+          duracao: z.number().int().min(0).max(MAX_MINUTES),
           motivo: z.string(),
           deducao: z.string(),
         }),
@@ -137,8 +140,9 @@ Formato da lista:
 - prazo: a data limite de entrega, copiada do que ela disse ("dia 15", "10/12"). Só se foi dita. Numa entrega com um dia só ("entregar o trabalho sexta"), esse dia vale para quando e para prazo.
 ${inferenceGuide(options)}
 - recorrencia: "${NONE}", a menos que a pessoa tenha dito.
+- duracao: quantos minutos a tarefa leva, em múltiplos de 5. Se a pessoa disser ("leva 2 horas"), use o que ela disse. Numa tarefa nova, se ela não disser, estime pelo tipo: ligar, pagar ou mandar mensagem, 15; ler um capítulo, uma correção ou uma lista de exercícios, de 45 a 60; estudar para prova, escrever um trabalho ou um projeto, de 90 a 180. Em "editar", 0 se não for para mudar. Em "remarcar" e "apagar", 0.
 - motivo: por que esse dia, em até 12 palavras. Vazio se a pessoa escolheu o dia.
-- deducao: por que você escolheu a área, a prioridade e o esforço que a pessoa não disse, em até 12 palavras e com o assunto desta tarefa (numa conta de luz, seria "conta com vencimento; pagar é rápido"). Vazio se a pessoa disse tudo.
+- deducao: por que você escolheu a área, a prioridade, o esforço e a duração que a pessoa não disse, em até 12 palavras e com o assunto desta tarefa (numa conta de luz, seria "conta com vencimento; pagar é rápido"). Vazio se a pessoa disse tudo.
 
 Regras:
 - Não calcule datas: copie o que foi dito ou use "${CHOOSE}". Prova e apresentação acontecem no próprio dia.
@@ -191,6 +195,7 @@ Pedido: ${question}`,
     return chosen || (tooLate && !mentions(question, value)) ? placer.place({ title, dueDate: due, minutes }) : said;
   };
   const known = (value: string) => (value === NONE || value === KEEP ? null : value);
+  const minutesOf = (value: number) => Math.min(Math.max(Math.round(value / 5) * 5, MIN_MINUTES), MAX_MINUTES);
   /** Em "editar": undefined é "não muda". */
   const changed = (value: string) => (value === KEEP ? undefined : value === NONE ? null : value);
   const changedDate = (value: string, read: (v: string) => string | null) => {
@@ -219,6 +224,7 @@ Pedido: ${question}`,
         priority: changed(a.prioridade),
         effort: changed(a.esforco),
         recurrence: changed(a.recorrencia),
+        minutes: a.duracao > 0 ? minutesOf(a.duracao) : undefined,
       };
       const edit = editItem(task, changes, note);
       // Só o dia mudou: é uma remarcação.
@@ -249,9 +255,11 @@ Pedido: ${question}`,
       priority: known(a.prioridade),
       effort: known(a.esforco),
       recurrence: known(a.recorrencia),
+      minutes: a.duracao > 0 ? minutesOf(a.duracao) : null,
     };
     // O que não foi dito com todas as letras aparece como deduzido, para a pessoa conferir.
     const guessed: GuessedField[] = (["area", "priority", "effort"] as const).filter((f) => fields[f] !== null && !saidIn(question, f, fields[f]));
+    if (fields.minutes !== null && !SAYS_DURATION.test(question)) guessed.push("minutes");
     if (fields.when && a.quando.trim().toLowerCase() === CHOOSE) guessed.push("when");
     const reason = guessed.some((f) => f !== "when") ? a.deducao.trim().replace(/\.?$/, ".").slice(0, 120) : "";
     return [createItem(fields, { note: same ? "Já existe uma tarefa com este nome." : note, guessed, reason: reason.length > 1 ? reason.charAt(0).toUpperCase() + reason.slice(1) : null })];

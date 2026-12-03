@@ -24,7 +24,7 @@ export interface LiveFunction {
   description: string;
   parameters: {
     type: "OBJECT";
-    properties: Record<string, { type: "STRING"; description: string; enum?: string[] }>;
+    properties: Record<string, { type: "STRING" | "INTEGER"; description: string; enum?: string[] }>;
     required: string[];
   };
 }

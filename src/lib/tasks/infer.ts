@@ -17,8 +17,30 @@ const optionOf = (options: string[], table: Record<Level, RegExp>, level: Level)
 const URGENT = /\b(?:entreg\w*|prova|exame|trabalho final|apresenta[çc][ãa]o|semin[áa]rio|prazo|boleto|fatura|imposto|declara[çc][ãa]o)\b/i;
 const WHENEVER = /\b(?:quando der|algum dia|ideia|talvez|opcional|sem pressa)\b/i;
 const DEEP = /\b(?:estud\w*|escrev\w*|redig\w*|reda[çc][ãa]o|program\w*|implement\w*|projeto|relat[óo]rio|artigo|tcc|monografia|pesquis\w*|trabalho)\b/i;
-const MEDIUM = /\b(?:exerc[íi]cios?|lista|corrig\w*|corre[çc][õo]es|revis\w*|reuni[ãa]o|resumo|leitura|ler)\b/i;
+const MEDIUM = /\b(?:exerc[íi]cios?|lista|corrig\w*|corre[çc][õo]es|corre[çc][ãa]o|revis\w*|reuni[ãa]o|resumo|leitura|ler)\b/i;
 const LIGHT = /\b(?:lig\w*|telefon\w*|pag\w*|compr\w*|mand\w*|envi\w*|respond\w*|marc\w*|agend\w*|lev\w*|busc\w*|imprim\w*|confirm\w*|avis\w*|renov\w*)\b/i;
+
+/** Coisas grandes, de sentar e fazer de uma vez. */
+const LONG = /\b(?:prova|exame|trabalho final|tcc|monografia|apresenta[çc][ãa]o|semin[áa]rio|artigo)\b/i;
+const EXERCISE = /\b(?:academia|treino|muscula[çc][ãa]o|corrida|caminhada|nata[çc][ãa]o|yoga|pilates)\b/i;
+/** Começa com um verbo rápido: "Enviar o trabalho final" é rápido, mesmo sendo de um trabalho. */
+const QUICK_START = /^(?:lig|telefon|pag|compr|mand|envi|respond|marc|agend|busc|imprim|confirm|avis|renov)\w*\b/i;
+
+/**
+ * Quanto tempo a tarefa costuma levar, pelo nome. Null se o nome não diz nada.
+ * `session`: a sessão de foco da pessoa, que é o tamanho de um trabalho profundo.
+ */
+export function minutesByTitle(title: string, session: number): number | null {
+  // "CG - Lista 3": o que importa vem depois da matéria.
+  const body = title.replace(/^[^-]{1,30}\s-\s/, "");
+  if (QUICK_START.test(body)) return 15;
+  if (LONG.test(title)) return Math.max(session, 90);
+  if (EXERCISE.test(title)) return 60;
+  if (DEEP.test(title)) return session;
+  if (MEDIUM.test(title)) return 45;
+  if (LIGHT.test(title)) return 15;
+  return null;
+}
 
 /** A opção da lista com o mesmo nível do valor ("Alta" e "High"), para levar de uma base a outra. */
 export function sameLevel(value: string, options: string[], field: "priority" | "effort") {
@@ -81,7 +103,7 @@ const plain = (text: string) =>
     .replace(/[̀-ͯ]/g, "");
 
 /** Campos que podem vir deduzidos, e não ditos. */
-export type GuessedField = Extract<keyof TaskFields, "area" | "when" | "priority" | "effort">;
+export type GuessedField = Extract<keyof TaskFields, "area" | "when" | "priority" | "effort" | "minutes">;
 
 /** A pessoa disse este valor com todas as letras? "Urgente" vale pela prioridade alta. */
 export function saidIn(request: string, field: GuessedField, value: string) {

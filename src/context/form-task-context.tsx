@@ -33,6 +33,7 @@ export function FormTaskProvider({ task, onDone, children }: { task: PersonalTas
       when: (local ? task.when : task.date) ?? "",
       due: (local && task.dueDate) || "",
       priority: task.priority ?? "",
+      minutes: task.minutes?.toString() ?? "",
     },
   });
 
@@ -47,6 +48,7 @@ export function FormTaskProvider({ task, onDone, children }: { task: PersonalTas
             priority: data.priority,
             effort: task.effort,
             recurrence: task.recurrence,
+            minutes: data.minutes,
           }).catch(() => null)
         : await updateMeetingTaskAction(task.id, { title: data.title, date: data.when }).catch(() => null);
 

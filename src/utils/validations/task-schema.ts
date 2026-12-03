@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { MAX_ITEMS, MAX_TITLE, type ProposalItem, type TaskOptions } from "@/lib/tasks/proposal";
+import { MAX_ITEMS, MAX_MINUTES, MAX_TITLE, MIN_MINUTES, type ProposalItem, type TaskOptions } from "@/lib/tasks/proposal";
 import { isDateKey } from "@/utils/date";
 
 const dateKey = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Data inválida.");
@@ -14,6 +14,7 @@ export const taskFieldsSchema = z.object({
   priority: option,
   effort: option,
   recurrence: option,
+  minutes: z.number().int().min(MIN_MINUTES).max(MAX_MINUTES).nullable(),
 });
 
 /** O que chega do navegador para ser gravado de uma proposta. */
@@ -62,6 +63,13 @@ export const taskFormSchema = z
     when: emptyOr(dateKey),
     due: emptyOr(dateKey),
     priority: emptyOr(z.string().max(60)),
+    // Em minutos; vazio deixa o Jarvis estimar.
+    minutes: z
+      .string()
+      .trim()
+      .regex(/^\d*$/, "Use só números, em minutos.")
+      .transform((v) => (v === "" ? null : Number(v)))
+      .refine((v) => v === null || (v >= MIN_MINUTES && v <= MAX_MINUTES), `De ${MIN_MINUTES} a ${MAX_MINUTES} minutos.`),
   })
   .refine((t) => !t.when || !t.due || t.when <= t.due, { path: ["due"], message: "O prazo é antes do dia marcado." });
 

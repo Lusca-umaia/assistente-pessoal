@@ -1,4 +1,5 @@
 import type { DashboardData, PersonalTask } from "@/@types/dashboard";
+import { minutesByTitle } from "@/lib/tasks/infer";
 import { PEAK, type Rhythm } from "@/lib/rhythm";
 import { areaRank } from "@/lib/tasks/areas";
 
@@ -65,7 +66,7 @@ const LONG_WINDOW = 4 * 60;
 
 type Effort = "deep" | "medium" | "light" | null;
 
-function effortOf(task: PersonalTask): Effort {
+function effortOf(task: Pick<PersonalTask, "effort">): Effort {
   const e = task.effort?.toLowerCase() ?? "";
   if (/profund|deep|alto|high/.test(e)) return "deep";
   if (/m[ée]di|medium/.test(e)) return "medium";
@@ -75,10 +76,15 @@ function effortOf(task: PersonalTask): Effort {
 
 const MINUTES: Record<"medium" | "light" | "none", number> = { medium: 45, light: 20, none: 30 };
 
-/** Duração sugerida da tarefa, pelo esforço. Uma profunda leva uma sessão de foco. */
-export function estimate(task: PersonalTask, rhythm: Rhythm) {
+/**
+ * Quanto a tarefa leva: a duração dada pela pessoa; senão, pelo esforço (uma profunda
+ * leva uma sessão de foco); senão, pelo nome ("Pagar a conta" é rápido, "Prova" é longa).
+ */
+export function estimate(task: Pick<PersonalTask, "title" | "effort" | "minutes">, rhythm: Pick<Rhythm, "session">) {
+  if (task.minutes) return task.minutes;
   const effort = effortOf(task);
-  return effort === "deep" ? rhythm.session : MINUTES[effort ?? "none"];
+  if (effort) return effort === "deep" ? rhythm.session : MINUTES[effort];
+  return minutesByTitle(task.title, rhythm.session) ?? MINUTES.none;
 }
 
 export function minutesOfDay(date: Date, timeZone: string) {

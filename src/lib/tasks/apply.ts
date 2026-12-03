@@ -37,6 +37,8 @@ const snapshotSchema = z.object({
   priority: z.string().nullable(),
   effort: z.string().nullable(),
   recurrence: z.string().nullable(),
+  // Mudanças gravadas antes da duração existir não a têm.
+  minutes: z.number().int().nullable().optional(),
   scheduledDate: z.string().nullable(),
   dueDate: z.string().nullable(),
   completedAt: z.string().nullable(),
@@ -59,6 +61,7 @@ async function snapshotOf(userId: number, id: number): Promise<{ snapshot: Snaps
       priority: task.priority,
       effort: task.effort,
       recurrence: task.recurrence,
+      minutes: task.minutes,
       scheduledDate: task.scheduledDate,
       dueDate: task.dueDate,
       completedAt: task.completedAt?.toISOString() ?? null,
@@ -73,6 +76,7 @@ async function snapshotOf(userId: number, id: number): Promise<{ snapshot: Snaps
       priority: task.priority,
       effort: task.effort,
       recurrence: task.recurrence,
+      minutes: task.minutes,
     },
   };
 }
@@ -154,6 +158,7 @@ async function restoredFields(userId: number, s: Snapshot) {
     priority: s.priority,
     effort: s.effort,
     recurrence: s.recurrence,
+    minutes: s.minutes ?? null,
     scheduledDate: s.scheduledDate,
     dueDate: s.dueDate,
     completedAt: s.completedAt ? new Date(s.completedAt) : null,

@@ -157,6 +157,7 @@ model TaskItem {
   priority      String?
   effort        String?
   recurrence    String? // "Única", "Diária"...
+  minutes       Int? // quanto tempo leva; vazio: estimado pelo esforço e pelo nome
   scheduledDate String? // YYYY-MM-DD — quando vou fazer
   dueDate       String? // YYYY-MM-DD — prazo
   completedAt   DateTime? // quando foi concluída

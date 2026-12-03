@@ -8,9 +8,9 @@ import { describe } from "@/lib/tasks/arrange";
 import { draftTaskAction } from "@/actions/proposal";
 import { type GuessedField, guessByRule } from "@/lib/tasks/infer";
 import { newTaskRequest, parseNewTask } from "@/lib/tasks/parse";
-import { dateLabel, parseDate } from "@/lib/tasks/dates";
+import { dateLabel, parseDate, parseMinutes } from "@/lib/tasks/dates";
 import { LIVE_TOOLS } from "@/lib/jarvis/live-protocol";
-import { createItem, deleteItem, editItem, newItemId, type Proposal, type ProposalItem, type TaskFields } from "@/lib/tasks/proposal";
+import { createItem, deleteItem, editItem, MAX_MINUTES, MIN_MINUTES, newItemId, type Proposal, type ProposalItem, type TaskFields } from "@/lib/tasks/proposal";
 import { problemOf } from "@/utils/validations/task-schema";
 import { useDashboard } from "@/context/dashboard-context";
 import type { PersonalTask } from "@/@types/dashboard";
@@ -282,6 +282,12 @@ export function useCommands({ desk, show, openClosing }: { desk: Desk; show: Sho
         const date = parseDate(value, data.today);
         return date && date >= data.today ? date : undefined;
       };
+      /** Minutos, em número ou dito ("1 hora e meia"); null se não veio. */
+      const minutesOf = () => {
+        const raw = args.duracao;
+        const value = typeof raw === "number" ? raw : typeof raw === "string" ? parseMinutes(raw) : null;
+        return value && value > 0 ? Math.min(Math.max(Math.round(value), MIN_MINUTES), MAX_MINUTES) : null;
+      };
       /** A tarefa com esse nome; ou a resposta quando não dá para saber qual é. */
       const taskNamed = (said: string) => {
         const match = findTask(said, data.tasks.open);
@@ -309,6 +315,7 @@ export function useCommands({ desk, show, openClosing }: { desk: Desk; show: Sho
             due: dateOf("prazo") ?? null,
             priority: pick("prioridade", options.priorities),
             effort: pick("esforco", options.efforts),
+            minutes: minutesOf(),
           };
           // O que o Gemini não preencheu, a regra sugere, marcado como deduzido.
           const hint = guessByRule(fields.title!, options);
@@ -335,6 +342,7 @@ export function useCommands({ desk, show, openClosing }: { desk: Desk; show: Sho
             due,
             priority: pick("prioridade", options.priorities) ?? undefined,
             effort: pick("esforco", options.efforts) ?? undefined,
+            minutes: minutesOf() ?? undefined,
           });
           if (!item) return reply(`${task.title} já está assim.`);
           // Só o dia muda: é uma remarcação.

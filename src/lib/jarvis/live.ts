@@ -42,6 +42,7 @@ Esta é uma conversa por voz, ao vivo:
 
 const text = (description: string, options?: string[]) => ({ type: "STRING" as const, description, ...(options?.length && { enum: options }) });
 const DAY = "O dia como a pessoa disse: hoje, amanhã, sexta, dia 15, 10/12.";
+const MINUTES = { type: "INTEGER" as const, description: "Quantos minutos a tarefa leva, só se a pessoa disse (2 horas são 120)." };
 
 /**
  * As funções da conversa ao vivo. As de tarefas têm campos tipados, com as opções
@@ -86,13 +87,14 @@ export function liveTools(options: TaskOptions): LiveFunction[] {
           prazo: text(`A data limite de entrega, só se foi dita. ${DAY}`),
           prioridade: text("A prioridade.", options.priorities),
           esforco: text("O esforço.", options.efforts),
+          duracao: MINUTES,
         },
         required: ["titulo"],
       },
     },
     {
       name: LIVE_TOOLS.edit,
-      description: "Prepara uma mudança numa tarefa que já existe (nome, área, dia, prazo, prioridade ou esforço) e mostra na tela para a pessoa confirmar. Preencha só o que muda.",
+      description: "Prepara uma mudança numa tarefa que já existe (nome, área, dia, prazo, prioridade, esforço ou duração) e mostra na tela para a pessoa confirmar. Preencha só o que muda.",
       parameters: {
         type: "OBJECT",
         properties: {
@@ -103,6 +105,7 @@ export function liveTools(options: TaskOptions): LiveFunction[] {
           prazo: text(`O prazo novo, ou "nenhum" para tirar. ${DAY}`),
           prioridade: text("A prioridade nova.", options.priorities),
           esforco: text("O esforço novo.", options.efforts),
+          duracao: MINUTES,
         },
         required: ["tarefa"],
       },

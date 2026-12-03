@@ -48,7 +48,7 @@ export async function moveTaskAction(taskId: number, date: string | null): Promi
 
 // --- Editar e excluir ---------------------------------------------------------------
 
-/** Edita uma tarefa sua: nome, área, quando, prazo, prioridade, esforço e recorrência. */
+/** Edita uma tarefa sua: nome, área, quando, prazo, prioridade, esforço, recorrência e duração. */
 export async function updateTaskItemAction(taskId: number, fields: TaskFields): Promise<Result<null>> {
   const user = await requireUser();
   const parsed = taskFieldsSchema.safeParse(fields);

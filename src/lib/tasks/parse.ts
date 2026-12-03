@@ -1,5 +1,5 @@
 import type { PersonalTask } from "@/@types/dashboard";
-import { DATE_SOURCE, parseDate } from "./dates";
+import { DATE_SOURCE, DURATION_SOURCE, parseDate, parseMinutes } from "./dates";
 import { MAX_TITLE, type TaskFields, type TaskOptions } from "./proposal";
 
 /**
@@ -96,6 +96,8 @@ export function parseNewTask(request: string, today: string, options: TaskOption
   const due = take(new RegExp(`[\\s,]+(?:com |e )?(?:o )?(?:prazo|entrega|vencimento|vence|vencendo|at[ée]|para entregar)(?: é| de| para| pra| em| at[ée]| no| na)*\\s+${DATE_SOURCE}(?=[\\s,.;]|$)`, "i"));
   const priority = take(/[\s,]+(?:e |com |de )?prioridade\s+(alta|m[ée]dia|baixa)\b/i) ?? take(/[\s,]+(?:é |e )?(urgente)\b/i);
   const effort = take(/[\s,]+(?:e |com |de )?esfor[çc]o\s+(profundo|m[ée]dio|raso)(?=[\s,.;]|$)/i);
+  // "que leva 40 minutos", "de 2 horas", "duração de uma hora e meia", ou solta no fim: "estudar uma hora".
+  const duration = take(new RegExp(`[\\s,]+(?:e |que )?(?:leva|levando|dura|durando|com dura[çc][ãa]o de|dura[çc][ãa]o de|de|em)\\s+(?:uns |umas |cerca de |mais ou menos )?${DURATION_SOURCE}(?=[\\s,.;]|$)`, "i")) ?? take(new RegExp(`[\\s,]+${DURATION_SOURCE}(?=[\\s.]*$)`, "i"));
   const recurring = RECURRENCE.find(([said]) => said.test(text));
   if (recurring) take(new RegExp(`[\\s,]+(?:e |com )?(?:recorr[êe]ncia )?${recurring[0].source}`, "i"));
 
@@ -140,6 +142,7 @@ export function parseNewTask(request: string, today: string, options: TaskOption
       priority: priority ? (/urgente/i.test(priority[1]) ? choose(options.priorities, "alta") : choose(options.priorities, priority[1])) : null,
       effort: effort && choose(options.efforts, effort[1]),
       recurrence: recurring ? (options.recurrences.find((r) => recurring[1].test(r)) ?? null) : null,
+      minutes: duration && parseMinutes(duration[1]),
     },
     guessedArea: guessed !== null,
   };
