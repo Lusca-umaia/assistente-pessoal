@@ -1,5 +1,6 @@
+import "server-only";
 import { env } from "@/lib/env";
-import { getJson, memo } from "@/lib/memo";
+import { getJson } from "@/services/http";
 
 /** Códigos WMO usados pelo Open-Meteo, em português. */
 const WMO: Record<number, string> = {
@@ -92,39 +93,37 @@ export async function locate(chosen: string | null) {
   return place;
 }
 
-/** Clima atual e previsão da semana (Open-Meteo, sem chave). Cache de 15 min. */
-export function getWeather(city: string | null = null) {
-  return memo(`weather:${city ?? ""}`, 15 * 60_000, async (): Promise<Weather> => {
-    const place = await locate(city);
-    const params = new URLSearchParams({
-      latitude: String(place.latitude),
-      longitude: String(place.longitude),
-      current: "temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code,is_day",
-      daily: "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max",
-      timezone: env.timeZone,
-      forecast_days: "7",
-    });
-    const f = await getJson<Forecast>(`https://api.open-meteo.com/v1/forecast?${params}`, 10_000);
-
-    const week = f.daily.time.map((date, i) => ({
-      date,
-      code: f.daily.weather_code[i],
-      max: Math.round(f.daily.temperature_2m_max[i]),
-      min: Math.round(f.daily.temperature_2m_min[i]),
-      rainChance: f.daily.precipitation_probability_max[i] ?? 0,
-    }));
-
-    return {
-      city: place.name,
-      temperature: Math.round(f.current.temperature_2m),
-      feelsLike: Math.round(f.current.apparent_temperature),
-      humidity: Math.round(f.current.relative_humidity_2m),
-      wind: Math.round(f.current.wind_speed_10m),
-      code: f.current.weather_code,
-      description: describeWeather(f.current.weather_code),
-      isDay: f.current.is_day === 1,
-      today: week[0],
-      week,
-    };
+/** Clima atual e previsão da semana (Open-Meteo, sem chave). */
+export async function fetchWeather(city: string | null = null): Promise<Weather> {
+  const place = await locate(city);
+  const params = new URLSearchParams({
+    latitude: String(place.latitude),
+    longitude: String(place.longitude),
+    current: "temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code,is_day",
+    daily: "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max",
+    timezone: env.timeZone,
+    forecast_days: "7",
   });
+  const f = await getJson<Forecast>(`https://api.open-meteo.com/v1/forecast?${params}`, 10_000);
+
+  const week = f.daily.time.map((date, i) => ({
+    date,
+    code: f.daily.weather_code[i],
+    max: Math.round(f.daily.temperature_2m_max[i]),
+    min: Math.round(f.daily.temperature_2m_min[i]),
+    rainChance: f.daily.precipitation_probability_max[i] ?? 0,
+  }));
+
+  return {
+    city: place.name,
+    temperature: Math.round(f.current.temperature_2m),
+    feelsLike: Math.round(f.current.apparent_temperature),
+    humidity: Math.round(f.current.relative_humidity_2m),
+    wind: Math.round(f.current.wind_speed_10m),
+    code: f.current.weather_code,
+    description: describeWeather(f.current.weather_code),
+    isDay: f.current.is_day === 1,
+    today: week[0],
+    week,
+  };
 }

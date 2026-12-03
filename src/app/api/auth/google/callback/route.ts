@@ -3,8 +3,8 @@ import { env } from "@/lib/env";
 import { prisma } from "@/lib/prisma";
 import { createSession, getCurrentUser, SESSION_COOKIE } from "@/lib/session";
 import { exchangeCode, type GoogleService, hasScope, saveTokens } from "@/services/google/auth";
-import { setEnabled } from "@/services/integrations/settings";
-import { forgetChecks } from "@/services/integrations/status";
+import { setEnabled } from "@/lib/integrations/settings";
+import { forgetChecks } from "@/lib/integrations/status";
 
 interface OAuthCookie {
   state: string;

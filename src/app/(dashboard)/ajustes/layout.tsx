@@ -1,6 +1,6 @@
 import { logout } from "@/actions/auth";
 import { PageTitle } from "@/components/section";
-import { SettingsNav } from "@/features/settings/settings-nav";
+import { SettingsNav } from "@/app/(dashboard)/ajustes/components/settings-nav";
 import { requireOnboardedUser } from "@/lib/session";
 
 export default async function SettingsLayout({ children }: { children: React.ReactNode }) {

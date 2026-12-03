@@ -1,5 +1,6 @@
+import "server-only";
 import { google, type Auth } from "googleapis";
-import type { CalendarEvent } from "./types";
+import type { CalendarEvent } from "@/@types/google";
 
 /** Eventos da agenda principal entre dois instantes (ISO). */
 export async function listEvents(
@@ -56,4 +57,9 @@ export async function listEvents(
   } while (pageToken);
 
   return events;
+}
+
+/** Chamada leve, só para saber se o serviço responde. */
+export async function pingCalendar(auth: Auth.OAuth2Client) {
+  await google.calendar({ version: "v3", auth }).calendars.get({ calendarId: "primary" });
 }

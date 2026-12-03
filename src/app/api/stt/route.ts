@@ -1,5 +1,5 @@
 import { getCurrentUser } from "@/lib/session";
-import { isParakeetInstalled, transcribe, warmParakeet } from "@/services/voice/parakeet";
+import { isParakeetInstalled, transcribe, warmParakeet } from "@/lib/voice/parakeet";
 
 /** Uns 30 segundos a 48 kHz, em 16 bits. */
 const MAX_BYTES = 3_000_000;

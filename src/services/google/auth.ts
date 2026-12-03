@@ -1,7 +1,8 @@
+import "server-only";
 import { google, Auth } from "googleapis";
 import { env } from "@/lib/env";
 import { prisma } from "@/lib/prisma";
-import type { GoogleProfile } from "./types";
+import type { GoogleProfile } from "@/@types/google";
 
 /** Escopos mínimos do login: identidade + leitura da agenda e do Drive. */
 const SCOPES = [

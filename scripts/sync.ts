@@ -7,7 +7,7 @@ process.loadEnvFile(".env.local");
 async function main() {
   // Import dinâmico: o .env.local precisa estar carregado antes.
   const { prisma } = await import("../src/lib/prisma");
-  const { runSync } = await import("../src/services/sync/sync");
+  const { runSync } = await import("../src/lib/sync/sync");
 
   const users = await prisma.user.findMany({
     where: { googleRefreshToken: { not: null }, onboardedAt: { not: null } },

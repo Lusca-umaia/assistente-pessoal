@@ -1,8 +1,8 @@
 import { getCurrentUser } from "@/lib/session";
 import { unloadLocal } from "@/services/ai/ollama";
-import { getSettings } from "@/services/integrations/settings";
-import { needsGpu } from "@/services/voice/catalog";
-import { installedVoices, resolveVoice, synthesize } from "@/services/voice/voices";
+import { getSettings } from "@/lib/integrations/settings";
+import { needsGpu } from "@/lib/voice/catalog";
+import { installedVoices, resolveVoice, synthesize } from "@/lib/voice/voices";
 
 /**
  * Converte uma frase em áudio (.wav) com a voz local do Jarvis.

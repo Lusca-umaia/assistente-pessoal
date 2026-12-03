@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
-import { AiSettings } from "@/features/settings/ai-settings";
+import { AiSettings } from "@/app/(dashboard)/ajustes/components/ai-settings";
 import { env } from "@/lib/env";
 import { requireOnboardedUser } from "@/lib/session";
-import { getGeminiKey } from "@/services/ai/model";
-import { getSettings } from "@/services/integrations/settings";
-import { listIntegrations } from "@/services/integrations/status";
-import { maskToken } from "@/services/notion/client";
-import { usesGpuVoice } from "@/services/voice/voices";
+import { getGeminiKey } from "@/lib/ai/model";
+import { getSettings } from "@/lib/integrations/settings";
+import { listIntegrations } from "@/lib/integrations/status";
+import { maskToken } from "@/lib/notion/config";
+import { usesGpuVoice } from "@/lib/voice/voices";
 
 export const metadata: Metadata = { title: "Inteligência" };
 

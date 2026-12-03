@@ -1,4 +1,4 @@
-import { cn } from "@/lib/utils";
+import { cn } from "@/utils/cn";
 
 /** O reator em miniatura. O mesmo desenho está em src/app/icon.svg. */
 export function LogoMark({ className }: { className?: string }) {

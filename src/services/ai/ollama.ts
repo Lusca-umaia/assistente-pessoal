@@ -1,3 +1,5 @@
+import "server-only";
+import axios from "axios";
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
@@ -10,13 +12,16 @@ const POLL_MS = 400;
 /** Depois de uma tentativa que falhou, espera antes de tentar de novo. */
 const RETRY_AFTER_MS = 60_000;
 
+/** API do Ollama (versão e descarregar o modelo). */
+const ollamaApi = axios.create({ baseURL: env.ai.baseUrl });
+
 const isLocal = () => ["127.0.0.1", "localhost", "[::1]"].includes(new URL(env.ai.baseUrl).hostname);
 
 /** O Ollama está respondendo? */
 export async function isOllamaUp() {
   try {
-    const response = await fetch(new URL("/api/version", env.ai.baseUrl), { signal: AbortSignal.timeout(1500), cache: "no-store" });
-    return response.ok;
+    await ollamaApi.get("/api/version", { timeout: 1500 });
+    return true;
   } catch {
     return false;
   }
@@ -25,11 +30,7 @@ export async function isOllamaUp() {
 /** Tira o modelo da memória da placa de vídeo. O Ollama continua no ar. */
 export async function unloadLocal() {
   if (env.ai.provider !== "ollama" || !(await isOllamaUp())) return;
-  await fetch(new URL("/api/generate", env.ai.baseUrl), {
-    method: "POST",
-    body: JSON.stringify({ model: env.ai.model, keep_alive: 0 }),
-    signal: AbortSignal.timeout(5000),
-  }).catch(() => {}); // ele sai sozinho depois de um tempo
+  await ollamaApi.post("/api/generate", { model: env.ai.model, keep_alive: 0 }, { timeout: 5000 }).catch(() => {}); // ele sai sozinho depois de um tempo
 }
 
 /** Instalação padrão de cada sistema; se não achar, tenta o que estiver no PATH. */

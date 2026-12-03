@@ -4,11 +4,12 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/session";
-import { addArea, countInArea, moveFromArea, removeArea } from "@/services/notion/areas";
-import { getNotionConfig, type NotionConfig } from "@/services/notion/client";
-import { mirrorLater } from "@/services/notion/later";
-import { AREA_COLORS, areaNameSchema, areaOrderSchema, sameName } from "@/services/tasks/areas";
-import { forgetNotionOptions } from "@/services/tasks/options";
+import { addArea, countInArea, moveFromArea, removeArea } from "@/lib/notion/areas";
+import { getNotionConfig, type NotionConfig } from "@/lib/notion/config";
+import { mirrorLater } from "@/lib/notion/later";
+import { sameName } from "@/lib/tasks/areas";
+import { areaOrderSchema, newAreaSchema } from "@/utils/validations/area-schema";
+import { forgetNotionOptions } from "@/lib/tasks/options";
 
 /**
  * As áreas moram aqui. Com o Notion conectado, a mesma mudança é feita na base
@@ -48,7 +49,7 @@ async function inNotion(userId: number, job: (config: NotionConfig) => Promise<u
 /** Cria a área. Devolve o nome como ficou. */
 export async function addAreaAction(input: { name: string; color: string }): Promise<Result<string>> {
   const user = await requireUser();
-  const parsed = z.object({ name: areaNameSchema, color: z.enum(AREA_COLORS) }).safeParse(input);
+  const parsed = newAreaSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Dados inválidos." };
   const { name, color } = parsed.data;
 

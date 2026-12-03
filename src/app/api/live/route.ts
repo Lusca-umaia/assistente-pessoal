@@ -1,9 +1,10 @@
 import { getCurrentUser } from "@/lib/session";
-import { getGeminiKey } from "@/services/ai/model";
-import { loadDashboard } from "@/services/dashboard/load";
-import { getSettings } from "@/services/integrations/settings";
-import { createLiveToken, liveInstructions } from "@/services/jarvis/live";
-import { LIVE_MODEL } from "@/services/jarvis/live-protocol";
+import { getGeminiKey } from "@/lib/ai/model";
+import { loadDashboard } from "@/lib/dashboard/load";
+import { getSettings } from "@/lib/integrations/settings";
+import { createLiveToken } from "@/services/ai/gemini-live";
+import { liveInstructions } from "@/lib/jarvis/live";
+import { LIVE_MODEL } from "@/lib/jarvis/live-protocol";
 
 /** Abre uma conversa ao vivo: token de uso único e as instruções do Jarvis para hoje. */
 export async function POST(request: Request) {

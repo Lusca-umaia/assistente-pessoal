@@ -39,7 +39,7 @@ flowchart TB
     subgraph servidor["Servidor Next.js"]
       direction TB
       rotas["Páginas, rotas /api<br/>e server actions"]
-      services["services/<br/>regras e integrações"]
+      services["lib/ e services/<br/>regras e requisições"]
     end
     subgraph pesado["Processos locais"]
       direction TB
@@ -83,45 +83,52 @@ A única ligação do navegador com a internet é a conversa ao vivo: o servidor
 
 ## Camadas do código
 
-Cada camada só conhece a de baixo. As regras ficam em `services/`, sem interface, para servirem tanto
-às telas quanto à linha de comando.
+Cada camada só conhece a de baixo. As regras ficam em `lib/`, sem interface, para servirem tanto
+às telas quanto à linha de comando. `services/` só faz requisições HTTP para fora.
 
 ```mermaid
 flowchart TB
-  app["app/<br/>rotas: cada página busca os dados<br/>e entrega a uma tela"]
+  app["app/<br/>rotas: cada página busca os dados e entrega a uma tela;<br/>o que só a rota usa fica nela"]
   actions["actions/<br/>server actions: gravar, desfazer,<br/>ajustes, tarefa nova pela IA"]
-  features["features/<br/>telas e estado por assunto:<br/>today, show, chat, tasks, live, voice…"]
-  components["components/<br/>botão, campos, seção, área"]
-  services["services/<br/>ai, jarvis, tasks, focus, notion,<br/>google, sync, news, world, voice"]
-  lib["lib/<br/>banco, sessão, datas, memo, env"]
+  components["components/<br/>telas e peças: today, show, chat, tasks, info…"]
+  context["context/ e hooks/<br/>dados do dia, um contexto por formulário,<br/>voz, escuta, conversa"]
+  validations["utils/validations/<br/>schemas Zod: tarefa, área, perfil"]
+  lib["lib/<br/>regras: ai, jarvis, tasks, focus, notion,<br/>sync, voice, dashboard; banco e sessão"]
+  services["services/<br/>HTTP: Google, Gemini, Ollama,<br/>Notion, clima, cotações, busca"]
   prisma[("prisma/<br/>schema e migrações")]
   scripts["scripts/<br/>sync, modelos, instalar vozes,<br/>workers de voz e escuta"]
 
-  app --> features
-  app --> services
-  features --> components
-  features --> actions
-  features -. "só o que roda no navegador:<br/>parse, datas, infer" .-> services
-  actions --> services
-  services --> lib
+  app --> components
+  app --> lib
+  components --> context
+  context --> actions
+  context --> validations
+  actions --> validations
+  actions --> lib
+  lib --> services
   lib --> prisma
-  scripts --> services
+  scripts --> lib
 ```
 
 | Pasta | O que tem |
 | --- | --- |
-| `services/jarvis` | conversa (`chat.ts`), comandos por regra, apresentação (`story.ts`, `weave.ts`, `script.ts`), e-mails úteis, busca na web, conversa ao vivo |
-| `services/tasks` | entender pedidos (`parse.ts`, `dates.ts`), deduzir prioridade e esforço (`infer.ts`), planejar com a IA (`planner.ts`), distribuir na semana (`arrange.ts`), gravar e desfazer (`apply.ts`) |
-| `services/focus` | o que fazer agora (`plan.ts`) e fechar o dia (`closing.ts`) |
-| `services/ai` | escolha do modelo (`model.ts`), Gemini, Ollama, fila de prioridade (`priority.ts`) |
-| `services/notion`, `google` | clientes, sincronização e esquema da base |
-| `services/sync` | agenda e reuniões, com transcrição |
-| `services/voice` | vozes e escuta locais, cada uma num processo próprio |
-| `features/live` | sessão com o Gemini Live no navegador |
+| `lib/jarvis` | conversa (`chat.ts`), comandos por regra, apresentação (`story.ts`, `weave.ts`, `script.ts`), e-mails úteis |
+| `lib/tasks` | entender pedidos (`parse.ts`, `dates.ts`), deduzir prioridade e esforço (`infer.ts`), planejar com a IA (`planner.ts`), distribuir na semana (`arrange.ts`), gravar e desfazer (`apply.ts`, `store.ts`) |
+| `lib/focus` | o que fazer agora (`plan.ts`) e fechar o dia (`closing.ts`) |
+| `lib/ai` | escolha do modelo (`model.ts`), fila de prioridade (`priority.ts`), prompts e perfil |
+| `lib/notion`, `lib/sync` | sincronização e esquema da base; agenda e reuniões, com transcrição |
+| `lib/voice` | vozes e escuta locais, cada uma num processo próprio |
+| `browser/` | só no navegador: áudio, microfone, escuta local e a sessão com o Gemini Live |
+| `server-only` | marca `lib/prisma`, `lib/env`, `lib/session`, o cache e os `services/` do servidor; um componente do navegador que chegue neles quebra o build. Os scripts rodam com `tsx --conditions=react-server` |
+| `services/` | requisições com axios: `google/` (SDK oficial), `ai/` (Gemini, Gemini Live, Ollama; respostas em stream pelo adaptador fetch), `notion/client.ts`, `world/`, `search/web.ts`, `http.ts`; no navegador, `api-internal.ts` e `internal/` (rotas /api) |
+| `lib/query-client.ts` | cache do servidor com TanStack Query (`cachedQuery`): clima, cotações, Gmail, Notion, roteiro e triagem da IA |
+| `context/query-provider.tsx`, `hooks/use-fetch-*` | TanStack Query no navegador: vozes, escuta local e triagem dos e-mails |
+| `context/` | `dashboard-context` (dados do dia), `proposal-context` e um contexto por formulário com React Hook Form + Zod: `form-task-context`, `form-profile-context`, `form-area-context`, `form-gemini-context`, `form-notion-context` |
+| `utils/validations` | `task-schema.ts` (tarefa, proposta, tarefa de reunião), `area-schema.ts`, `profile-schema.ts`, `ai-schema.ts`, `notion-schema.ts`: os mesmos schemas validam o formulário e a server action |
 
 ## Carregar o dia
 
-Toda página de dentro carrega o mesmo `DashboardData` (`services/dashboard/load.ts`). O que vem de fora
+Toda página de dentro carrega o mesmo `DashboardData` (`lib/dashboard/load.ts`). O que vem de fora
 tem prazo: se o Notion ou o clima demorarem, a página segue com o que já está no banco.
 
 ```mermaid
@@ -180,7 +187,7 @@ Falar com o Jarvis no meio pausa a apresentação, que continua da linha em que 
 ## Pergunta ou comando
 
 Primeiro a regra: comandos conhecidos ("pula", "conclui essa", "adia para sexta", "cria uma
-tarefa…") são executados na hora, sem IA (`services/jarvis/commands.ts`, `features/chat/use-commands.ts`).
+tarefa…") são executados na hora, sem IA (`lib/jarvis/commands.ts`, `hooks/use-commands.ts`).
 O resto vai para a conversa, que escolhe de onde tirar a resposta.
 
 ```mermaid
@@ -201,7 +208,7 @@ flowchart TB
 ```
 
 Enquanto a pessoa pergunta, o que roda ao fundo no modelo local (resumos de reunião, por exemplo)
-espera a vez (`services/ai/priority.ts`).
+espera a vez (`lib/ai/priority.ts`).
 
 ## Tarefas: da fala ao banco
 

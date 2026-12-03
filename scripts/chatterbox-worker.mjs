@@ -1,6 +1,6 @@
 /**
  * Voz avançada (Chatterbox Multilingual) na placa de vídeo. Roda num processo
- * próprio, aberto por src/services/voice/chatterbox.ts: cada linha recebida é um
+ * próprio, aberto por src/lib/voice/chatterbox.ts: cada linha recebida é um
  * JSON {id, text}; cada linha devolvida, {ready}, {id, wav} ou {id, error}.
  *
  * Uso: node scripts/chatterbox-worker.mjs <pasta da instalação>

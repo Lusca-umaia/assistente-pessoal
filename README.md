@@ -46,21 +46,21 @@ base usa outros, defina `NOTION_PROP_*`.
 
 **Apresentação.** Uma fala só, em que cada parte entrega a próxima: o seu dia, a caixa de entrada, o
 mundo, e de volta ao que define o dia. Um modelo grande escreve dois blocos a partir dos destaques de
-`services/jarvis/story.ts`. Um pequeno só resume as notícias, e a costura é por regra (`weave.ts`).
+`lib/jarvis/story.ts`. Um pequeno só resume as notícias, e a costura é por regra (`weave.ts`).
 Fala com número que não está nos dados é trocada pela versão por regra. Seta para a direita pula, Esc
 encerra.
 
-**O que fazer agora.** Por regra (`services/focus/plan.ts`): prazo, atraso, prioridade, andamento,
+**O que fazer agora.** Por regra (`lib/focus/plan.ts`): prazo, atraso, prioridade, andamento,
 esforço, o tamanho da janela livre, o melhor horário da pessoa e, para desempatar, a ordem das áreas.
 *Trocar* mostra outra tarefa; *Adiar* passa para amanhã.
 
-**Tarefas** (`services/tasks/store.ts`). Ficam no SQLite, com os campos da Central de Tarefas do
+**Tarefas** (`lib/tasks/store.ts`). Ficam no SQLite, com os campos da Central de Tarefas do
 Notion: Tarefa, Status, Área, Quando, Prazo, Prioridade, Esforço e Recorrência. "Hoje" vale pelo Quando
 ou pelo Prazo. Dá para criar à mão (*Nova tarefa*, em Tarefas e no alto de Hoje), por comando ou pela
 conversa. Criar e remarcar passa por uma proposta, e dá para desfazer. Comandos e dias são resolvidos
-por regra (`services/tasks/parse.ts` e `arrange.ts`).
+por regra (`lib/tasks/parse.ts` e `arrange.ts`).
 
-**Cópia no Notion** (`services/notion/sync.ts`), se conectado. Cada mudança daqui vai para a página de
+**Cópia no Notion** (`lib/notion/sync.ts`), se conectado. Cada mudança daqui vai para a página de
 lá logo depois de gravada, sem a tela esperar; a sincronização (ao abrir o dia, em *Atualizar* e a cada
 poucos minutos) manda o que ficou pendente e traz o que mudou lá. Na mesma tarefa, vale a mudança daqui
 que ainda não foi enviada. Prioridade e esforço viram a opção do mesmo nível (Alta e High), e a área
@@ -70,7 +70,7 @@ Desconectar não apaga nada. Notas, relações e as diárias criadas por modelo 
 
 **Tarefa nova pela conversa.** Basta falar da tarefa ("tenho que entregar o trabalho de Script na
 sexta"): a IA tira o título (no padrão "Disciplina - Entrega" da base), a área, o Quando e o Prazo, e
-deduz prioridade e esforço pelo tipo (`services/tasks/infer.ts`): entrega, prova e conta são prioridade
+deduz prioridade e esforço pelo tipo (`lib/tasks/infer.ts`): entrega, prova e conta são prioridade
 alta; estudar, escrever e programar são esforço profundo; ligar, pagar e marcar são rasos. A proposta
 aparece como uma ficha, "Entendi assim", com o que foi deduzido marcado e o motivo; mudar um campo tira
 a marca. Com "cria uma tarefa…" a ficha abre na hora com o que a regra entendeu e a IA completa em
@@ -91,53 +91,53 @@ organizar a semana e fechar o dia respeitam o limite e o descanso. Prazo de hoje
 falas escritas pelo Gemini. Os textos só vão para o Gemini se a pessoa liberar; o tom vai sempre. Uma
 resposta do modelo local que possa citá-los também não volta para o Gemini no histórico.
 
-**Limites da IA nas tarefas** (`services/tasks/planner.ts`). Ela só propõe criar e mudar o Quando, entre
+**Limites da IA nas tarefas** (`lib/tasks/planner.ts`). Ela só propõe criar e mudar o Quando, entre
 opções de uma lista fechada, e não calcula datas. O servidor confere de novo. Há um limite diário de
 pedidos ao Gemini e de mudanças vindas da IA.
 
-**Fechar o dia** (`services/focus/closing.ts`). Mostra o que foi feito, sugere um dia para o que sobrou
+**Fechar o dia** (`lib/focus/closing.ts`). Mostra o que foi feito, sugere um dia para o que sobrou
 (prazo, descanso e limite do dia) e prepara o próximo. Nada muda antes de confirmar.
 
 **Conversa.** Microfone, barra de espaço, texto ou "Jarvis, ..." com o microfone aberto. Responde com os
 dados do dia, a matéria da notícia, o Google Notícias, a Wikipédia e os e-mails, e mostra as fontes.
 Perguntar no meio da apresentação a pausa. Enquanto você pergunta, o que roda ao fundo espera
-(`services/ai/priority.ts`).
+(`lib/ai/priority.ts`).
 
 **Escuta** (*Ajustes, Voz e conversa*). Neste computador, com o
 [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) (NVIDIA, CC BY 4.0) no
 processador, ou pelo navegador, que no Chrome e no Edge processa o áudio na nuvem deles. No local, a página
-percebe quando há fala (`features/voice/local-recognition.ts`) e manda só esses trechos a `/api/stt`; nada é
+percebe quando há fala (`browser/local-recognition.ts`) e manda só esses trechos a `/api/stt`; nada é
 gravado. Ele adivinha o idioma, então um áudio curto é ouvido também depois de uma frase sintética em
 português (`scripts/parakeet-context.wav`). Mesmo assim, uma palavra solta pode sair errada: frases inteiras
 funcionam melhor. Só testado no Windows.
 
-**Comandos** (`services/jarvis/commands.ts`). "conclui essa", "adia para sexta", "cria uma tarefa...",
+**Comandos** (`lib/jarvis/commands.ts`). "conclui essa", "adia para sexta", "cria uma tarefa...",
 "organiza a semana", "remarca as atrasadas", "encaixa o artigo", "desfaz", "mostra as notícias", "abre
 as tarefas", "fecha o dia", "sincroniza" e outros, listados em *Ajustes, Voz e conversa*. São
 reconhecidos sem IA. Se o nome servir para mais de uma tarefa, o Jarvis pergunta antes.
 
-**E-mails úteis** (`services/jarvis/emails.ts`). Lê até 20 não lidos da caixa principal, separa até 5
+**E-mails úteis** (`lib/jarvis/emails.ts`). Lê até 20 não lidos da caixa principal, separa até 5
 que pedem atenção e resume só esses. Nada é alterado no Gmail, e os resumos ficam na memória.
 
 **Modelo.** O Gemini ou o deste computador, em *Ajustes, Inteligência*. O local só entra onde a pessoa
 escolher: como principal, como reserva ou para o que é particular (por padrão, e-mails e transcrições não
 vão para o Gemini). O que muda entre os dois está em
-`services/ai/profile.ts` (contexto e estilo) e `tuning.ts` (temperatura e limites). O jeito de falar
-está em `services/jarvis/persona.ts`.
+`lib/ai/profile.ts` (contexto e estilo) e `tuning.ts` (temperatura e limites). O jeito de falar
+está em `lib/jarvis/persona.ts`.
 
 **Voz.** [Piper](https://github.com/rhasspy/piper), offline, com as vozes Faber, Cadu e Jeff
 ([NabuCasa/voice-datasets](https://github.com/NabuCasa/voice-datasets), CC0) e Edresson
 ([TTS-Portuguese-Corpus](https://github.com/Edresson/TTS-Portuguese-Corpus), CC BY 4.0). Se falhar,
 entra a do navegador, que no Edge tem vozes neurais.
 
-**Kokoro** (`services/voice/kokoro.ts`, Windows). [Kokoro 82M](https://huggingface.co/hexgrad/Kokoro-82M)
+**Kokoro** (`lib/voice/kokoro.ts`, Windows). [Kokoro 82M](https://huggingface.co/hexgrad/Kokoro-82M)
 (Apache 2.0) no processador, num processo próprio (`scripts/kokoro-worker.mjs`). O texto vira sons pelo
 espeak-ng que vem com o Piper, na notação do treino ("tch", "dj" e ditongos são um símbolo só), e um
 dicionário corrige nomes e estrangeirismos: palavra lida errado entra em `PRONUNCIATION`. As vozes são
 misturas de estilos gravados (`catalog.ts`): a primeira metade de cada estilo é o timbre, e a segunda, o
 ritmo. Se falhar, o Piper assume.
 
-**Voz avançada** (`services/voice/chatterbox.ts`, Windows com placa de vídeo). O
+**Voz avançada** (`lib/voice/chatterbox.ts`, Windows com placa de vídeo). O
 [Chatterbox Multilingual](https://huggingface.co/onnx-community/chatterbox-multilingual-ONNX) com o
 decodificador do [Turbo](https://huggingface.co/ResembleAI/chatterbox-turbo-ONNX), ambos MIT, num processo
 próprio (`scripts/chatterbox-worker.mjs`). Mais natural, mas ocupa a placa: em uso, a IA deste computador
@@ -145,7 +145,7 @@ fica desligada e tudo depende do Gemini. Na bateria pode falar com pausas. A voz
 (`scripts/chatterbox-reference.wav`) é sintética, feita com o Kokoro (Apache 2.0). O áudio não leva a marca
 d'água da Resemble. Se falhar, o Piper assume. O navegador só libera som depois de um clique.
 
-**Conversa ao vivo** (`features/live/`, botão de ondas na barra do Jarvis). Com o
+**Conversa ao vivo** (`hooks/use-live.ts` e `browser/live-session.ts`, botão de ondas na barra do Jarvis). Com o
 [Gemini 3.8 Live](https://aistudio.google.com/docs/models/gemini-3.8-live), o Jarvis lê a apresentação com
 a voz do Gemini e ouve o tempo todo: quem fala por cima interrompe, pergunta e a apresentação continua de
 onde parou. O servidor só cria um token de uso único (`/api/live`) com as instruções do dia; o áudio vai do
@@ -178,24 +178,32 @@ Os diagramas da arquitetura (visão geral, camadas, fluxos, escolha do modelo, v
 
 ```
 src/
-  app/          rotas: cada página busca os dados e entrega a uma tela de features/
-  features/     telas e estado, por assunto
+  app/          rotas; o que só uma rota usa fica nela (components/, hooks/, utils/)
+    (dashboard)/tarefas/     tela de tarefas e os filtros
+    (dashboard)/ajustes/     telas de ajustes
+    (dashboard)/reunioes/    reuniões e suas tarefas
+  components/   interface usada em mais de uma tela
+    (raiz)        botão, campos, Select, seção, área, navegação, perfil
     today/        Hoje: foco, dia, anotação, fechamento
     show/         apresentação
-    chat/         conversa e comandos
-    tasks/        listas, semana e proposta
-    meetings/     tarefas de reunião
+    chat/         conversa
+    tasks/        linha de tarefa, edição, proposta, áreas, semana
     info/         clima, cotações, e-mail e notícias
-    settings/     ajustes
-    voice/        fala, escuta e o reator
-    dashboard/    dados do dia no navegador
-    shell/        navegação
-  components/   botão, campos, seção, área
+    voice/        o reator
+  context/      estado compartilhado: dados do dia, proposta e um contexto por formulário
+  hooks/        hooks do navegador: voz, escuta, conversa, apresentação, tarefas e useQuery (use-fetch-*)
   actions/      server actions
-  services/     regras e integrações, sem interface
-  lib/          banco, sessão, datas e utilitários
+  services/     só requisições HTTP, com axios: Google (SDK oficial), Gemini, Ollama, Notion,
+                clima, cotações, busca; api-internal.ts e internal/ chamam as rotas /api do navegador
+  lib/          regras do servidor (ai, jarvis, tasks, focus, notion, sync, voice, dashboard),
+                banco, sessão e env; query-client.ts é o cache do servidor (TanStack Query);
+                os arquivos com banco, chaves ou Node levam import "server-only": importados
+                no navegador, o build falha
+  browser/      só navegador: áudio, microfone, escuta local e a sessão ao vivo
+  utils/        funções puras (datas, textos), consts/query-keys.ts e validations/ com os schemas Zod
+  @types/       tipos compartilhados (dados do dia, IA, Google, atualização)
 prisma/         modelo do banco e migrações
 scripts/        linha de comando
 ```
 
-Next.js 16, TypeScript, Tailwind CSS 4, Prisma com SQLite, Zod e dayjs.
+Next.js 16, TypeScript, Tailwind CSS 4, Prisma com SQLite, Zod, React Hook Form, TanStack Query, axios, Radix Select e dayjs.

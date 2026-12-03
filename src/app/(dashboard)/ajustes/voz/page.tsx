@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
-import { VoiceSettings } from "@/features/settings/voice-settings";
+import { VoiceSettings } from "@/app/(dashboard)/ajustes/components/voice-settings";
 import { requireOnboardedUser } from "@/lib/session";
-import { getGeminiKey } from "@/services/ai/model";
-import { getSettings } from "@/services/integrations/settings";
-import { isParakeetInstalled } from "@/services/voice/parakeet";
-import { resolveVoice } from "@/services/voice/voices";
+import { getGeminiKey } from "@/lib/ai/model";
+import { getSettings } from "@/lib/integrations/settings";
+import { isParakeetInstalled } from "@/lib/voice/parakeet";
+import { resolveVoice } from "@/lib/voice/voices";
 
 export const metadata: Metadata = { title: "Voz e conversa" };
 

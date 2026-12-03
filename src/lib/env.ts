@@ -1,6 +1,7 @@
+import "server-only";
 /** Variáveis de ambiente (.env.local / .env) em um só lugar. */
 
-import { parseNotionId } from "./notion-id";
+import { parseNotionId } from "@/utils/notion-id";
 
 function required(name: string) {
   const value = process.env[name];

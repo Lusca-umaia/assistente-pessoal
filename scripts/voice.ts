@@ -14,7 +14,7 @@ if (existsSync(".env.local")) process.loadEnvFile(".env.local");
 async function main() {
   // Import dinâmico: o .env.local precisa estar carregado antes.
   const { env } = await import("../src/lib/env");
-  const { installVoice } = await import("../src/services/voice/install");
+  const { installVoice } = await import("../src/lib/voice/install");
   const voice = process.argv[2] || env.voice.model;
 
   console.log(`Instalando ${voice}...`);

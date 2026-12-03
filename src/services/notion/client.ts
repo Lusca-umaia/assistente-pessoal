@@ -1,10 +1,14 @@
-import { env } from "@/lib/env";
-import { prisma } from "@/lib/prisma";
-import { isEnabled } from "@/services/integrations/settings";
+import "server-only";
+import axios from "axios";
 
-const API = process.env.NOTION_API_URL ?? "https://api.notion.com/v1";
 const VERSION = "2022-06-28";
-const TIMEOUT_MS = 15_000;
+
+/** API do Notion. O token muda por pessoa, então vai em cada chamada. */
+const notionApi = axios.create({
+  baseURL: process.env.NOTION_API_URL ?? "https://api.notion.com/v1",
+  timeout: 15_000,
+  headers: { "Notion-Version": VERSION, "Content-Type": "application/json" },
+});
 
 export class NotionError extends Error {
   constructor(
@@ -28,49 +32,19 @@ function explain(status: number, code: string | undefined, message: string) {
 
 /** Chamada à API do Notion com o token de uma integração. */
 export async function notionFetch<T>(token: string, path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
-  const response = await fetch(`${API}${path}`, {
-    method: init.method ?? "GET",
-    headers: {
-      Authorization: `Bearer ${token}`,
-      "Notion-Version": VERSION,
-      "Content-Type": "application/json",
-    },
-    body: init.body === undefined ? undefined : JSON.stringify(init.body),
-    signal: AbortSignal.timeout(TIMEOUT_MS),
-    cache: "no-store",
-  });
-
-  if (!response.ok) {
-    const error = (await response.json().catch(() => ({}))) as { code?: string; message?: string };
-    throw new NotionError(explain(response.status, error.code, error.message ?? response.statusText), response.status);
+  try {
+    const { data } = await notionApi.request<T>({
+      url: path,
+      method: init.method ?? "GET",
+      data: init.body,
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    return data;
+  } catch (error) {
+    if (axios.isAxiosError(error) && error.response) {
+      const body = (error.response.data ?? {}) as { code?: string; message?: string };
+      throw new NotionError(explain(error.response.status, body.code, body.message ?? error.response.statusText), error.response.status);
+    }
+    throw error;
   }
-
-  return response.json() as Promise<T>;
 }
-
-/** Conexão em uso: a salva em Ajustes ou, na falta dela, a do .env. */
-export interface NotionConfig {
-  token: string;
-  databaseId: string;
-  source: "app" | "env";
-}
-
-export async function getNotionConfig(userId: number): Promise<NotionConfig | null> {
-  if (!(await isEnabled(userId, "notion"))) return null;
-
-  const user = await prisma.user.findUnique({
-    where: { id: userId },
-    select: { notionToken: true, notionDatabaseId: true },
-  });
-
-  if (user?.notionToken && user.notionDatabaseId) {
-    return { token: user.notionToken, databaseId: user.notionDatabaseId, source: "app" };
-  }
-  if (env.notion.token && env.notion.databaseId) {
-    return { token: env.notion.token, databaseId: env.notion.databaseId, source: "env" };
-  }
-  return null;
-}
-
-/** Mostra só o fim do token na tela. */
-export const maskToken = (token: string) => `${token.slice(0, 4)}••••${token.slice(-4)}`;

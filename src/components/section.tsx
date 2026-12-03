@@ -1,4 +1,4 @@
-import { cn } from "@/lib/utils";
+import { cn } from "@/utils/cn";
 
 /** Trecho da página: título e conteúdo. A separação é o espaço, não uma caixa. */
 export function Section({ title, aside, action, className, children }: {

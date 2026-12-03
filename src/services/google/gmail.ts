@@ -1,9 +1,9 @@
+import "server-only";
 import { google, type gmail_v1 } from "googleapis";
-import { memo } from "@/lib/memo";
 import { prisma } from "@/lib/prisma";
-import { UNREAD_LIMIT } from "@/lib/unread";
-import { isEnabled } from "@/services/integrations/settings";
-import { explainGoogleError, getGoogleClient, hasScope } from "./auth";
+import { UNREAD_LIMIT } from "@/utils/unread";
+import { isEnabled } from "@/lib/integrations/settings";
+import { getGoogleClient, hasScope } from "./auth";
 
 /** E-mail resumido para a central (somente leitura). */
 export interface EmailSummary {
@@ -18,16 +18,16 @@ export interface EmailSummary {
   url: string;
 }
 
-interface Inbox {
+export interface Inbox {
   /** Não lidos na aba Principal, nos últimos dias (contados até UNREAD_LIMIT). */
   unread: number;
   emails: EmailSummary[];
 }
 
-const INBOX_QUERY = "in:inbox is:unread category:primary newer_than:3d";
+export const INBOX_QUERY = "in:inbox is:unread category:primary newer_than:3d";
 const MAX_EMAILS = 8;
 /** Quantos não lidos são trazidos; cada modelo lê até onde dá conta. */
-const MAX_INBOX = 40;
+export const MAX_INBOX = 40;
 
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'", nbsp: " " };
 
@@ -116,19 +116,3 @@ export async function getEmailText(userId: number, id: string, maxChars = 2500) 
   return bodyText(data.payload ?? undefined).slice(0, maxChars);
 }
 
-/** Não lidos recentes da caixa principal. Cache de 3 min. */
-export async function getInbox(userId: number): Promise<{ inbox: Inbox | null; error: string | null }> {
-  let error: string | null = null;
-  const inbox = await memo(inboxKey(userId), 3 * 60_000, async (): Promise<Inbox> => {
-    try {
-      const { emails, total } = await searchEmails(userId, INBOX_QUERY, MAX_INBOX);
-      return { unread: total, emails };
-    } catch (e) {
-      error = explainGoogleError(e, "gmail");
-      throw new Error(error);
-    }
-  });
-  return { inbox, error };
-}
-
-export const inboxKey = (userId: number) => `gmail:${userId}`;

@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
-import { Connections } from "@/features/settings/connections";
-import type { NotionStatus } from "@/features/settings/notion-settings";
+import { Connections } from "@/app/(dashboard)/ajustes/components/connections";
+import type { NotionStatus } from "@/app/(dashboard)/ajustes/components/notion-settings";
 import { env } from "@/lib/env";
 import { prisma } from "@/lib/prisma";
 import { requireOnboardedUser } from "@/lib/session";
-import { listIntegrations } from "@/services/integrations/status";
-import { getNotionConfig, maskToken } from "@/services/notion/client";
-import { describeNotionDatabase, type NotionDatabaseInfo } from "@/services/notion/databases";
+import { listIntegrations } from "@/lib/integrations/status";
+import { getNotionConfig, maskToken } from "@/lib/notion/config";
+import { describeNotionDatabase, type NotionDatabaseInfo } from "@/lib/notion/databases";
 
 export const metadata: Metadata = { title: "Conexões" };
 

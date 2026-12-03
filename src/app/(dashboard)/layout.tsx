@@ -1,4 +1,4 @@
-import { Nav } from "@/features/shell/nav";
+import { Nav } from "@/components/nav";
 import { requireOnboardedUser } from "@/lib/session";
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {

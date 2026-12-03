@@ -1,4 +1,4 @@
-import { cn } from "@/lib/utils";
+import { cn } from "@/utils/cn";
 
 export const inputClass =
   "h-10 w-full min-w-0 rounded-md border border-line bg-raise px-3 text-sm text-ink [color-scheme:dark] placeholder:text-ink-3 hover:border-ink-3 focus:border-arc focus:outline-none disabled:opacity-50 aria-invalid:border-late";
@@ -18,10 +18,6 @@ export function Field({ label, hint, error, className, children }: {
       {error ? <span className="mt-1.5 block text-sm text-late">{error}</span> : hint && <span className="mt-1.5 block text-sm text-ink-3">{hint}</span>}
     </label>
   );
-}
-
-export function Select({ className, ...props }: React.ComponentProps<"select">) {
-  return <select className={cn(inputClass, className)} {...props} />;
 }
 
 export function Toggle({ label, hint, checked, onChange, disabled }: {

@@ -1,6 +1,6 @@
 /**
  * Reconhecimento de fala (Parakeet TDT 0.6B v3, da NVIDIA) no processador. Aberto por
- * src/services/voice/parakeet.ts: cada linha recebida é um JSON {id, audio, rate}, com o
+ * src/lib/voice/parakeet.ts: cada linha recebida é um JSON {id, audio, rate}, com o
  * áudio em base64 (16 bits, um canal); cada linha devolvida, {ready}, {id, texts} ou {id, error}.
  * Com `context`, um áudio curto é ouvido de dois jeitos: sozinho e depois de uma frase em português.
  *

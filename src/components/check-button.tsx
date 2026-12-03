@@ -1,5 +1,5 @@
 import { CheckIcon } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cn } from "@/utils/cn";
 
 /** Caixa redonda de concluir. */
 export function CheckButton({ done, title, className, ...props }: React.ComponentProps<"button"> & { done: boolean; title: string }) {

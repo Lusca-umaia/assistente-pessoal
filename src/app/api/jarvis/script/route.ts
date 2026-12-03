@@ -1,7 +1,7 @@
 import { getCurrentUser } from "@/lib/session";
-import { loadDashboard } from "@/services/dashboard/load";
-import { scriptFor } from "@/services/jarvis/script";
-import { isStepId } from "@/services/jarvis/steps";
+import { loadDashboard } from "@/lib/dashboard/load";
+import { scriptFor } from "@/lib/jarvis/script";
+import { isStepId } from "@/lib/jarvis/steps";
 
 /** Fala de um passo da apresentação, escrita pela IA. */
 export async function POST(request: Request) {

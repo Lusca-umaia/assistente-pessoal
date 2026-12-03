@@ -1,8 +1,8 @@
-import { DashboardProvider } from "@/features/dashboard/context";
-import { TodayView } from "@/features/today/today-view";
+import { DashboardProvider } from "@/context/dashboard-context";
+import { TodayView } from "@/components/today/today-view";
 import { requireOnboardedUser } from "@/lib/session";
-import { loadDashboard } from "@/services/dashboard/load";
-import { warmVoice } from "@/services/voice/voices";
+import { loadDashboard } from "@/lib/dashboard/load";
+import { warmVoice } from "@/lib/voice/voices";
 
 export default async function TodayPage() {
   const user = await requireOnboardedUser();

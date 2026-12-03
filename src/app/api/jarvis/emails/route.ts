@@ -1,8 +1,9 @@
 import { env } from "@/lib/env";
 import { getCurrentUser } from "@/lib/session";
-import { getInbox, isGmailConnected } from "@/services/google/gmail";
-import { isEnabled } from "@/services/integrations/settings";
-import { getDigest } from "@/services/jarvis/emails";
+import { isGmailConnected } from "@/services/google/gmail";
+import { getInbox } from "@/lib/inbox";
+import { isEnabled } from "@/lib/integrations/settings";
+import { getDigest } from "@/lib/jarvis/emails";
 
 /** Resumo dos e-mails úteis. Null quando a IA ou o Gmail não estão disponíveis. */
 export async function GET() {

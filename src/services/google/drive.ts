@@ -1,5 +1,6 @@
+import "server-only";
 import { google, type Auth, type drive_v3 } from "googleapis";
-import type { DriveFile } from "./types";
+import type { DriveFile } from "@/@types/google";
 
 export const GOOGLE_DOC_MIME = "application/vnd.google-apps.document";
 const FIELDS = "id, name, mimeType, modifiedTime, webViewLink";
@@ -43,4 +44,9 @@ export async function exportDocumentText(auth: Auth.OAuth2Client, fileId: string
     .files.export({ fileId, mimeType: "text/plain" }, { responseType: "text" });
 
   return String(data).replace(/^﻿/, "").trim();
+}
+
+/** Chamada leve, só para saber se o serviço responde. */
+export async function pingDrive(auth: Auth.OAuth2Client) {
+  await google.drive({ version: "v3", auth }).about.get({ fields: "user(emailAddress)" });
 }

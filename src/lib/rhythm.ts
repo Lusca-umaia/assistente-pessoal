@@ -1,8 +1,7 @@
-import { z } from "zod";
+import { FOCUS_TIMES, type FocusTime, restDaysSchema } from "@/utils/validations/profile-schema";
 import type { User } from "@/generated/prisma/client";
 
-export const FOCUS_TIMES = ["livre", "manha", "tarde", "noite"] as const;
-export type FocusTime = (typeof FOCUS_TIMES)[number];
+export { FOCUS_TIMES, type FocusTime } from "@/utils/validations/profile-schema";
 
 /** O ritmo da pessoa, como as regras usam. */
 export interface Rhythm {
@@ -30,7 +29,6 @@ export const PEAK: Record<FocusTime, [start: number, end: number] | null> = {
   noite: [18 * 60, 24 * 60],
 };
 
-export const restDaysSchema = z.array(z.number().int().min(0).max(6)).max(6, "Deixe ao menos um dia para as tarefas");
 
 export function toRhythm(user: User): Rhythm {
   const rest = restDaysSchema.safeParse(user.restDays);

@@ -1,15 +1,16 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { forget } from "@/lib/memo";
+import { forgetQuery } from "@/lib/query-client";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/session";
 import { type GeminiModel, listGeminiModels, testGemini } from "@/services/ai/gemini";
-import { getGeminiKey } from "@/services/ai/model";
-import { getSettings, setVoice, updateAi } from "@/services/integrations/settings";
-import { geminiCheckKey } from "@/services/integrations/status";
-import { stopChatterbox } from "@/services/voice/chatterbox";
-import { resolveVoice, usesGpuVoice } from "@/services/voice/voices";
+import { getGeminiKey } from "@/lib/ai/model";
+import { getSettings, setVoice, updateAi } from "@/lib/integrations/settings";
+import { geminiCheckKey } from "@/lib/integrations/status";
+import { stopChatterbox } from "@/lib/voice/chatterbox";
+import { resolveVoice, usesGpuVoice } from "@/lib/voice/voices";
+import { geminiSettingsSchema, type GeminiSettingsValues } from "@/utils/validations/ai-schema";
 
 type Result<T> = { ok: true; data: T } | { ok: false; error: string };
 
@@ -42,31 +43,18 @@ export async function listGeminiModelsAction(typedKey: string): Promise<Result<G
 }
 
 /** Testa a chave com o modelo, salva e passa a usar o Gemini. */
-export async function saveGeminiAction(input: {
-  key: string;
-  model: string;
-  allowPrivate: boolean;
-  fallback: boolean;
-  planner: "gemini" | "local";
-  planLimit: number;
-}): Promise<Result<string>> {
+export async function saveGeminiAction(values: GeminiSettingsValues): Promise<Result<string>> {
   const user = await requireUser();
+  const parsed = geminiSettingsSchema.safeParse(values);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Confira os campos." };
+  const { model, allowPrivate, fallback, planner, planLimit } = parsed.data;
   try {
-    const model = String(input.model);
-    if (!/^gemini-[\w.-]{1,60}$/.test(model)) return { ok: false, error: "Escolha um modelo da lista." };
-    const key = await resolveKey(user.id, String(input.key));
+    const key = await resolveKey(user.id, parsed.data.key);
     await testGemini(key, model);
 
-    if (String(input.key).trim()) await prisma.user.update({ where: { id: user.id }, data: { geminiApiKey: key } });
-    await updateAi(user.id, {
-      provider: "gemini",
-      geminiModel: model,
-      allowPrivate: input.allowPrivate === true,
-      fallback: input.fallback === true,
-      planner: input.planner === "local" ? "local" : "gemini",
-      planLimit: Math.min(100, Math.max(1, Math.trunc(Number(input.planLimit)) || 10)),
-    });
-    forget(geminiCheckKey(user.id));
+    if (parsed.data.key) await prisma.user.update({ where: { id: user.id }, data: { geminiApiKey: key } });
+    await updateAi(user.id, { provider: "gemini", geminiModel: model, allowPrivate, fallback, planner, planLimit });
+    forgetQuery(geminiCheckKey(user.id));
     revalidatePath("/", "layout");
     return { ok: true, data: model };
   } catch (error) {
@@ -101,7 +89,7 @@ export async function forgetGeminiKeyAction(): Promise<Result<null>> {
     await updateAi(user.id, { provider: "local" });
     await leaveGpuVoice(user.id);
     await prisma.user.update({ where: { id: user.id }, data: { geminiApiKey: null } });
-    forget(geminiCheckKey(user.id));
+    forgetQuery(geminiCheckKey(user.id));
     revalidatePath("/", "layout");
     return { ok: true, data: null };
   } catch (error) {

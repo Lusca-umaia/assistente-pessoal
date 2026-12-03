@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Archivo } from "next/font/google";
 import { Toaster } from "sonner";
+import { QueryProvider } from "@/context/query-provider";
 import "./globals.css";
 
 const archivo = Archivo({ subsets: ["latin"], axes: ["wdth"], variable: "--font-archivo" });
@@ -16,7 +17,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="pt-BR" className={archivo.variable}>
       <body className="min-h-screen font-sans">
-        {children}
+        <QueryProvider>{children}</QueryProvider>
         <Toaster
           theme="dark"
           position="top-right"

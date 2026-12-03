@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Empty, PageTitle } from "@/components/section";
-import { formatDayLong, formatTime, today } from "@/lib/date";
+import { formatDayLong, formatTime, today } from "@/utils/date";
 import { prisma } from "@/lib/prisma";
 import { requireOnboardedUser } from "@/lib/session";
-import { plural } from "@/lib/speech-text";
+import { plural } from "@/utils/speech-text";
 
 export const metadata: Metadata = { title: "Reuniões" };
 

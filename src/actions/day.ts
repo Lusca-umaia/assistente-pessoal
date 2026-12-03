@@ -1,13 +1,13 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { day, today } from "@/lib/date";
+import { day, today } from "@/utils/date";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/session";
-import type { UpcomingEvent } from "@/services/focus/closing";
-import { isTreatment, updateAi } from "@/services/integrations/settings";
-import { startSync, toSyncRunView } from "@/services/sync/sync";
-import { getUpcoming } from "@/services/sync/upcoming";
+import type { UpcomingEvent } from "@/lib/focus/closing";
+import { isTreatment, updateAi } from "@/lib/integrations/settings";
+import { startSync, toSyncRunView } from "@/lib/sync/sync";
+import { getUpcoming } from "@/lib/sync/upcoming";
 
 /** Dispara a atualização em segundo plano e devolve o estado atual. */
 export async function startSyncAction(trigger: "manual" | "auto") {

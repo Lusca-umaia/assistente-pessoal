@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/session";
-import { loadDashboard } from "@/services/dashboard/load";
-import { answer, type ChatEvent } from "@/services/jarvis/chat";
+import { loadDashboard } from "@/lib/dashboard/load";
+import { answer, type ChatEvent } from "@/lib/jarvis/chat";
 
 const bodySchema = z.object({
   messages: z

@@ -5,10 +5,10 @@ import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/session";
 import { ensureOllama } from "@/services/ai/ollama";
 import { hasScope, isGoogleService } from "@/services/google/auth";
-import { getSettings, type IntegrationKey, isIntegrationKey, setCity, setEnabled } from "@/services/integrations/settings";
-import { forgetChecks } from "@/services/integrations/status";
-import { getNotionConfig } from "@/services/notion/client";
-import { syncNotionTasks } from "@/services/notion/sync";
+import { getSettings, type IntegrationKey, isIntegrationKey, setCity, setEnabled } from "@/lib/integrations/settings";
+import { forgetChecks } from "@/lib/integrations/status";
+import { getNotionConfig } from "@/lib/notion/config";
+import { syncNotionTasks } from "@/lib/notion/sync";
 import { locate } from "@/services/world/weather";
 
 export type ConnectResult =

@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
-import { DashboardProvider } from "@/features/dashboard/context";
-import { TasksView } from "@/features/tasks/tasks-view";
-import { isTasksView } from "@/features/tasks/views";
+import { DashboardProvider } from "@/context/dashboard-context";
+import { TasksView } from "./components/tasks-view";
+import { isTasksView } from "@/app/(dashboard)/tarefas/utils/views";
 import { requireOnboardedUser } from "@/lib/session";
-import { loadDashboard } from "@/services/dashboard/load";
+import { loadDashboard } from "@/lib/dashboard/load";
 
 export const metadata: Metadata = { title: "Tarefas" };
 

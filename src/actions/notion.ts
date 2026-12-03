@@ -1,14 +1,15 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { parseNotionId } from "@/lib/notion-id";
+import { parseNotionId } from "@/utils/notion-id";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/session";
-import { setEnabled } from "@/services/integrations/settings";
+import { setEnabled } from "@/lib/integrations/settings";
 import { notionFetch } from "@/services/notion/client";
-import { syncNotionTasks } from "@/services/notion/sync";
-import { describeNotionDatabase, listNotionDatabases } from "@/services/notion/databases";
-import { forgetNotionOptions } from "@/services/tasks/options";
+import { syncNotionTasks } from "@/lib/notion/sync";
+import { describeNotionDatabase, listNotionDatabases } from "@/lib/notion/databases";
+import { forgetNotionOptions } from "@/lib/tasks/options";
+import { notionConnectSchema } from "@/utils/validations/notion-schema";
 
 type Result<T> = { ok: true; data: T } | { ok: false; error: string };
 
@@ -55,9 +56,11 @@ export async function listNotionDatabasesAction(typedToken: string): Promise<Res
 /** Valida token + base, salva a conexão e faz a primeira sincronização. */
 export async function connectNotionAction(input: { token: string; database: string }): Promise<Result<{ title: string; count: number }>> {
   const user = await requireUser();
+  const parsed = notionConnectSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Confira os campos." };
   try {
-    const token = await resolveToken(user.id, input.token);
-    const databaseId = parseNotionId(input.database);
+    const token = await resolveToken(user.id, parsed.data.token);
+    const databaseId = parseNotionId(parsed.data.database);
     if (!databaseId) return { ok: false, error: "Escolha uma base ou cole o link dela." };
 
     await notionFetch(token, "/users/me"); // token válido?

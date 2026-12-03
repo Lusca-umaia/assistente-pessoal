@@ -1,6 +1,6 @@
 import { getCurrentUser } from "@/lib/session";
-import { installJob, LISTENER, startInstall } from "@/services/voice/install";
-import { isParakeetInstalled, parakeetSupported } from "@/services/voice/parakeet";
+import { installJob, LISTENER, startInstall } from "@/lib/voice/install";
+import { isParakeetInstalled, parakeetSupported } from "@/lib/voice/parakeet";
 
 export interface ListenerView {
   supported: boolean;

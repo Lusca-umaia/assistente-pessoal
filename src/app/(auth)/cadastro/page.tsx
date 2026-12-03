@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { ProfileForm } from "@/features/settings/profile-form";
+import { ProfileForm } from "@/components/profile-form";
+import { FormProfileProvider } from "@/context/form-profile-context";
 import { toProfileValues } from "@/lib/profile";
 import { requireUser } from "@/lib/session";
 
@@ -14,7 +15,9 @@ export default async function FirstAccessPage() {
     <div className="mt-12">
       <h1 className="wide text-4xl">Antes de começar</h1>
       <p className="mt-3 mb-12 max-w-prose text-[17px] leading-7">Conte um pouco sobre você. Dá para mudar depois em Ajustes.</p>
-      <ProfileForm initial={toProfileValues(user)} firstAccess />
+      <FormProfileProvider initial={toProfileValues(user)} firstAccess>
+        <ProfileForm />
+      </FormProfileProvider>
     </div>
   );
 }

@@ -1,6 +1,8 @@
+import "server-only";
+import axios, { type AxiosResponse } from "axios";
 import { env } from "@/lib/env";
-import { GEMINI_TUNING, type Kind, thinkingLevel } from "./tuning";
-import type { ChatMessage } from "./types";
+import { GEMINI_TUNING, type Kind, thinkingLevel } from "@/lib/ai/tuning";
+import type { ChatMessage } from "@/@types/ai";
 
 /**
  * Gemini pela Interactions API. Sempre com `store: false`: a conversa não fica
@@ -29,6 +31,14 @@ interface ApiError {
   status?: string;
   details?: { reason?: string; retryDelay?: string }[];
 }
+
+/** Interactions API. O adaptador fetch permite ler a resposta em stream; os erros são tratados em `call`. */
+const geminiApi = axios.create({
+  baseURL: `${env.gemini.baseUrl}/v1beta`,
+  headers: { "Api-Revision": API_REVISION, "Content-Type": "application/json" },
+  adapter: "fetch",
+  validateStatus: () => true,
+});
 
 /** Pausas em vigor, por chave. No globalThis porque o Next carrega o arquivo mais de uma vez. */
 const pauses = ((globalThis as unknown as { geminiPauses?: Map<string, { until: number; reason: string }> }).geminiPauses ??= new Map());
@@ -74,9 +84,11 @@ interface CallOptions {
   body?: object;
   signal?: AbortSignal;
   timeoutMs?: number;
+  /** Devolve o corpo como stream, para ler aos poucos. */
+  stream?: boolean;
 }
 
-async function call(apiKey: string, path: string, model: string | null, { body, signal, timeoutMs = TIMEOUT_MS }: CallOptions = {}): Promise<Response> {
+async function call<T>(apiKey: string, path: string, model: string | null, { body, signal, timeoutMs = TIMEOUT_MS, stream = false }: CallOptions = {}): Promise<T> {
   // A cota é da chave inteira; a sobrecarga, só do modelo.
   for (const key of [apiKey, `${apiKey}:${model}`]) {
     const pause = pauses.get(key);
@@ -87,14 +99,15 @@ async function call(apiKey: string, path: string, model: string | null, { body, 
   const timeout = AbortSignal.timeout(timeoutMs);
 
   for (let attempt = 0; ; attempt++) {
-    let response: Response;
+    let response: AxiosResponse;
     try {
-      response = await fetch(`${env.gemini.baseUrl}/v1beta/${path}`, {
+      response = await geminiApi.request({
+        url: path,
         method: body ? "POST" : "GET",
-        headers: { "x-goog-api-key": apiKey, "Api-Revision": API_REVISION, "Content-Type": "application/json" },
-        body: body && JSON.stringify(body),
+        data: body,
+        headers: { "x-goog-api-key": apiKey },
+        responseType: stream ? "stream" : "json",
         signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
-        cache: "no-store",
       });
     } catch (error) {
       if (signal?.aborted) throw error;
@@ -103,9 +116,9 @@ async function call(apiKey: string, path: string, model: string | null, { body, 
       rest(`${apiKey}:${model}`, BREAK_MS, slow);
       throw new GeminiError(slow);
     }
-    if (response.ok) return response;
+    if (response.status < 300) return response.data as T;
 
-    const raw = await response.json().catch(() => null);
+    const raw = stream ? await new Response(response.data as ReadableStream).json().catch(() => null) : response.data;
     // Os erros às vezes vêm dentro de uma lista.
     const failure = explain(response.status, (Array.isArray(raw) ? raw[0] : raw)?.error, model);
     if (failure.retryMs === null) throw failure;
@@ -151,12 +164,11 @@ interface Interaction {
 }
 
 export async function geminiText(request: GeminiRequest): Promise<string> {
-  const response = await call(request.apiKey, "interactions", request.model, {
+  const { steps = [] } = await call<Interaction>(request.apiKey, "interactions", request.model, {
     body: toBody(request, false),
     signal: request.signal,
     timeoutMs: GEMINI_TUNING[request.kind].timeoutMs,
   });
-  const { steps = [] } = (await response.json()) as Interaction;
   const text = steps
     .filter((s) => s.type === "model_output")
     .flatMap((s) => s.content ?? [])
@@ -167,16 +179,17 @@ export async function geminiText(request: GeminiRequest): Promise<string> {
 }
 
 export async function* geminiStream(request: GeminiRequest): AsyncGenerator<string> {
-  const response = await call(request.apiKey, "interactions?alt=sse", request.model, {
+  const body = await call<ReadableStream<Uint8Array> | null>(request.apiKey, "interactions?alt=sse", request.model, {
     body: toBody(request, true),
     signal: request.signal,
     timeoutMs: GEMINI_TUNING[request.kind].timeoutMs,
+    stream: true,
   });
-  if (!response.body) throw new GeminiError("O Gemini não devolveu uma resposta.");
+  if (!body) throw new GeminiError("O Gemini não devolveu uma resposta.");
 
   const decoder = new TextDecoder();
   let pending = "";
-  for await (const bytes of response.body as unknown as AsyncIterable<Uint8Array>) {
+  for await (const bytes of body as unknown as AsyncIterable<Uint8Array>) {
     pending += decoder.decode(bytes, { stream: true });
     const lines = pending.split("\n");
     pending = lines.pop() ?? "";
@@ -209,10 +222,11 @@ const NOT_TEXT = /image|tts|live|audio|embed|robotics|computer|transcribe|omni|n
 
 /** Modelos de texto que a chave enxerga. Serve também para conferir a chave. */
 export async function listGeminiModels(apiKey: string): Promise<GeminiModel[]> {
-  const response = await call(apiKey, "models?pageSize=200", null);
-  const { models = [] } = (await response.json()) as {
-    models?: { name: string; displayName?: string; supportedGenerationMethods?: string[] }[];
-  };
+  const { models = [] } = await call<{ models?: { name: string; displayName?: string; supportedGenerationMethods?: string[] }[] }>(
+    apiKey,
+    "models?pageSize=200",
+    null,
+  );
   const rank = (id: string) => {
     const index = KNOWN.findIndex(([pattern]) => pattern.test(id));
     return index < 0 ? KNOWN.length : index;
@@ -234,6 +248,6 @@ export async function testGemini(apiKey: string, model: string) {
 
 /** O modelo existe para esta chave? Não gasta cota de geração. */
 export async function checkGemini(apiKey: string, model: string) {
-  const response = await call(apiKey, `models/${encodeURIComponent(model)}`, model);
-  return ((await response.json()) as { displayName?: string }).displayName ?? model;
+  const { displayName } = await call<{ displayName?: string }>(apiKey, `models/${encodeURIComponent(model)}`, model);
+  return displayName ?? model;
 }

@@ -1,5 +1,5 @@
 /**
- * Kokoro no processador. Aberto por src/services/voice/kokoro.ts: cada linha recebida é um
+ * Kokoro no processador. Aberto por src/lib/voice/kokoro.ts: cada linha recebida é um
  * JSON {id, text, mix, speed}; cada linha devolvida, {ready}, {id, wav} ou {id, error}.
  *
  * Uso: node scripts/kokoro-worker.mjs <pasta da instalação> <pasta do Piper, com o espeak-ng>

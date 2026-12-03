@@ -1,13 +1,13 @@
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/session";
-import { getSettings, setVoice } from "@/services/integrations/settings";
-import { getGeminiKey } from "@/services/ai/model";
+import { getSettings, setVoice } from "@/lib/integrations/settings";
+import { getGeminiKey } from "@/lib/ai/model";
 import { unloadLocal } from "@/services/ai/ollama";
-import { ADVANCED, isKokoro, KOKORO, needsGpu, VOICES } from "@/services/voice/catalog";
-import { chatterboxSupported, stopChatterbox, warmChatterbox } from "@/services/voice/chatterbox";
-import { isKokoroInstalled, kokoroSupported, warmKokoro } from "@/services/voice/kokoro";
-import { installJob, removeChatterbox, startInstall } from "@/services/voice/install";
-import { installedVoices, isVoiceInstalled, resolveVoice } from "@/services/voice/voices";
+import { ADVANCED, isKokoro, KOKORO, needsGpu, VOICES } from "@/lib/voice/catalog";
+import { chatterboxSupported, stopChatterbox, warmChatterbox } from "@/lib/voice/chatterbox";
+import { isKokoroInstalled, kokoroSupported, warmKokoro } from "@/lib/voice/kokoro";
+import { installJob, removeChatterbox, startInstall } from "@/lib/voice/install";
+import { installedVoices, isVoiceInstalled, resolveVoice } from "@/lib/voice/voices";
 
 export interface VoiceView {
   id: string;

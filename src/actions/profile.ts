@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
-import { type ProfileErrors, profileSchema, type ProfileValues } from "@/lib/profile";
+import { type ProfileErrors, profileSchema, type ProfileValues } from "@/utils/validations/profile-schema";
 import { requireUser } from "@/lib/session";
 
 /** Valida e salva o perfil; no primeiro envio, conclui o cadastro. */

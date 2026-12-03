@@ -1,15 +1,16 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { withTimeout } from "@/lib/memo";
+import { withTimeout } from "@/utils/promise";
 import { requireUser } from "@/lib/session";
-import { startChat } from "@/services/ai/priority";
-import { loadDashboard } from "@/services/dashboard/load";
-import { mirrorLater } from "@/services/notion/later";
-import { getUpcoming } from "@/services/sync/upcoming";
-import { applyProposal, type ApplyResult, undoChanges } from "@/services/tasks/apply";
-import { plannerModel, planTasks } from "@/services/tasks/planner";
-import { type Proposal, type ProposalInput, proposalSchema } from "@/services/tasks/proposal";
+import { startChat } from "@/lib/ai/priority";
+import { loadDashboard } from "@/lib/dashboard/load";
+import { mirrorLater } from "@/lib/notion/later";
+import { getUpcoming } from "@/lib/sync/upcoming";
+import { applyProposal, type ApplyResult, undoChanges } from "@/lib/tasks/apply";
+import { plannerModel, planTasks } from "@/lib/tasks/planner";
+import type { Proposal } from "@/lib/tasks/proposal";
+import { type ProposalInput, proposalSchema } from "@/utils/validations/task-schema";
 
 type Result<T> = { ok: true; data: T } | { ok: false; error: string };
 

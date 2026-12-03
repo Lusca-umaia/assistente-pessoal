@@ -1,8 +1,9 @@
+import "server-only";
 import axios from "axios";
 import { env } from "@/lib/env";
 import { ensureOllama } from "./ollama";
-import { type Kind, LOCAL_TUNING } from "./tuning";
-import type { ChatMessage } from "./types";
+import { type Kind, LOCAL_TUNING } from "@/lib/ai/tuning";
+import type { ChatMessage } from "@/@types/ai";
 
 /** Modelo neste computador: Ollama ou um servidor compatível com a API da OpenAI. */
 
@@ -119,30 +120,27 @@ export async function* localStream(input: LocalRequest): AsyncGenerator<string> 
   const { path, body } = buildRequest(input, true);
   const { signal } = input;
 
+  // Em stream, pelo adaptador fetch do axios; sem prazo total, só o `signal`.
   const request = () =>
-    fetch(new URL(path, env.ai.baseUrl), {
-      method: "POST",
-      headers: { "Content-Type": "application/json", ...headers },
-      body: JSON.stringify(body),
-      signal,
-    });
+    http.post<ReadableStream<Uint8Array>>(path, body, { signal, responseType: "stream", adapter: "fetch", timeout: 0 });
+  const refused = (error: unknown) => axios.isAxiosError(error) && !error.response && !signal?.aborted;
 
-  let response: Response;
+  let stream: ReadableStream<Uint8Array>;
   try {
-    response = await request().catch(async (error) => {
-      const refused = error instanceof TypeError && !signal?.aborted;
-      if (refused && (await ensureOllama())) return request();
+    ({ data: stream } = await request().catch(async (error) => {
+      if (refused(error) && (await ensureOllama())) return request();
       throw error;
-    });
+    }));
   } catch (error) {
-    throw error instanceof TypeError && !signal?.aborted ? offline() : error;
+    if (refused(error)) throw offline();
+    if (axios.isAxiosError(error) && error.response) throw new Error(`Erro na IA: ${error.response.status}`);
+    throw error;
   }
-  if (!response.ok || !response.body) throw new Error(`Erro na IA: ${response.status}`);
 
   // Ollama: um JSON por linha. Compatíveis com OpenAI: linhas "data: {...}".
   const decoder = new TextDecoder();
   let pending = "";
-  for await (const bytes of response.body as unknown as AsyncIterable<Uint8Array>) {
+  for await (const bytes of stream as unknown as AsyncIterable<Uint8Array>) {
     pending += decoder.decode(bytes, { stream: true });
     const lines = pending.split("\n");
     pending = lines.pop() ?? "";
