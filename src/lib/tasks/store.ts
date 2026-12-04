@@ -26,6 +26,19 @@ async function check(userId: number, fields: TaskFields) {
   return options;
 }
 
+/**
+ * O dia da tarefa. Sem dia e com repetição, a primeira ocorrência a partir de hoje. Com
+ * a regra nova (ou na criação), um dia fora dela vai para a ocorrência seguinte: "a cada
+ * 2 semanas, no sábado" marcada numa sexta fica para o sábado. Mudar só o dia, sem mexer
+ * na regra, é remarcar esta vez, e o dia escolhido fica.
+ */
+function scheduledFor(fields: TaskFields, ruleIsNew: boolean): string | null {
+  if (!fields.when) return fields.repeat && !fields.due ? firstOccurrence(fields.repeat, today()) : null;
+  if (!ruleIsNew || !fields.repeat) return fields.when;
+  const onRule = firstOccurrence(fields.repeat, fields.when);
+  return onRule && (!fields.due || onRule <= fields.due) ? onRule : fields.when;
+}
+
 export async function createTask(userId: number, fields: TaskFields): Promise<TaskItem> {
   const title = fields.title.trim();
   if (!title) throw new Error("A tarefa precisa de um nome.");
@@ -45,8 +58,7 @@ export async function createTask(userId: number, fields: TaskFields): Promise<Ta
       repeat: fields.repeat,
       minutes: fields.minutes,
       startTime: fields.time,
-      // Repete sem dia: começa na primeira ocorrência.
-      scheduledDate: fields.when ?? (fields.repeat && !fields.due ? firstOccurrence(fields.repeat, today()) : null),
+      scheduledDate: scheduledFor(fields, true),
       dueDate: fields.due,
       notionDirty: true,
     },
@@ -61,7 +73,8 @@ export async function updateTask(userId: number, id: number, fields: TaskFields)
   if (!title) throw new Error("A tarefa precisa de um nome.");
   const options = await check(userId, fields);
   // Um rótulo sem regra (repete toda semana, mas sem dia para saber qual) fica como está.
-  const unknownRule = !effectiveRepeat(task.repeat, task.recurrence, task.scheduledDate ?? task.dueDate);
+  const rule = effectiveRepeat(task.repeat, task.recurrence, task.scheduledDate ?? task.dueDate);
+  const unknownRule = !rule;
   const recurrence = fields.repeat ? labelFor(fields.repeat, options.recurrences) : unknownRule ? task.recurrence : null;
   return prisma.taskItem.update({
     where: { id },
@@ -76,8 +89,7 @@ export async function updateTask(userId: number, id: number, fields: TaskFields)
       repeat: fields.repeat,
       minutes: fields.minutes,
       startTime: fields.time,
-      // Repete sem dia: começa na primeira ocorrência.
-      scheduledDate: fields.when ?? (fields.repeat && !fields.due ? firstOccurrence(fields.repeat, today()) : null),
+      scheduledDate: scheduledFor(fields, fields.repeat !== rule),
       dueDate: fields.due,
       notionDirty: true,
     },
