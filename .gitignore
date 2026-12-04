@@ -52,3 +52,6 @@ next-env.d.ts
 
 # voz local do Jarvis (npm run voice:install)
 /.voice/
+
+# documentos de apoio (diagramas, apresentação): ficam só na máquina de cada um
+/docs/
