@@ -6,6 +6,7 @@ import type { ChatEvent, ChatSource } from "@/lib/jarvis/chat";
 import type { Proposal } from "@/lib/tasks/proposal";
 import type { Voice } from "@/hooks/use-voice";
 import { chatStream } from "@/services/internal/jarvis";
+import { readStored, writeStored } from "@/hooks";
 
 interface ChatMessageView {
   id: number;
@@ -19,6 +20,19 @@ interface ChatMessageView {
 
 /** Cada modelo usa até onde dá conta. */
 const MAX_TURNS = 24;
+
+/** A conversa desta aba, para seguir de uma seção para outra. */
+const SAVED_KEY = "jarvis:conversa";
+const MAX_SAVED = 40;
+
+function loadSaved(): ChatMessageView[] {
+  try {
+    const saved = JSON.parse(readStored(SAVED_KEY, "session") ?? "[]");
+    return Array.isArray(saved) ? (saved as ChatMessageView[]) : [];
+  } catch {
+    return [];
+  }
+}
 
 /** Resposta da central, sem fala: para outra voz dizer (a conversa ao vivo). */
 export interface Consultation {
@@ -56,15 +70,23 @@ class SentenceQueue implements AsyncIterable<string> {
 
 /** Conversa com o Jarvis: a resposta aparece e é falada enquanto é escrita. */
 export function useChat({ voice, silent, onProposal }: { voice: Voice; silent: boolean; onProposal: (proposal: Proposal) => void }) {
-  const [messages, setMessages] = useState<ChatMessageView[]>([]);
+  // No servidor não há nada guardado; quem mostra a conversa espera o navegador.
+  const [saved] = useState(loadSaved);
+  const [messages, setMessages] = useState<ChatMessageView[]>(saved);
   const [status, setStatus] = useState<string | null>(null);
   const abort = useRef<AbortController | null>(null);
-  const history = useRef<ChatMessageView[]>([]);
-  const counter = useRef(0);
+  const history = useRef<ChatMessageView[]>(saved);
+  const counter = useRef(saved.reduce((max, m) => Math.max(max, m.id), 0));
 
   const update = useCallback((change: (list: ChatMessageView[]) => ChatMessageView[]) => {
     history.current = change(history.current);
     setMessages(history.current);
+  }, []);
+
+  /** Guarda ao fim de cada resposta (não a cada pedaço escrito), sem as que ficaram vazias. */
+  const save = useCallback(() => {
+    const kept = history.current.filter((m) => m.content).slice(-MAX_SAVED);
+    writeStored(SAVED_KEY, JSON.stringify(kept), "session");
   }, []);
 
   const stop = useCallback(() => {
@@ -138,12 +160,13 @@ export function useChat({ voice, silent, onProposal }: { voice: Voice; silent: b
       } finally {
         queue.close();
         if (!signal.aborted) setStatus(null);
+        save();
       }
 
       const completed = await speech;
       return { completed: completed && !signal.aborted, result };
     },
-    [onProposal, silent, stop, update, voice],
+    [onProposal, save, silent, stop, update, voice],
   );
 
   /** Pergunta e fala a resposta. Devolve true se foi até o fim. */
@@ -163,16 +186,18 @@ export function useChat({ voice, silent, onProposal }: { voice: Voice; silent: b
         { id: ++counter.current, role: "user", content: question, sources: [] },
         { id: ++counter.current, role: "assistant", content: text, sources: [] },
       ]);
+      save();
       const completed = silent || (await voice.say(splitSentences(text)));
       return completed && !controller.signal.aborted;
     },
-    [silent, stop, update, voice],
+    [save, silent, stop, update, voice],
   );
 
   const clear = useCallback(() => {
     stop();
     update(() => []);
-  }, [stop, update]);
+    save();
+  }, [save, stop, update]);
 
   useEffect(() => () => abort.current?.abort(), []);
 

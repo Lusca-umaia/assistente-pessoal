@@ -14,7 +14,7 @@ import { createItem, deleteItem, editItem, MAX_MINUTES, MIN_MINUTES, newItemId, 
 import { problemOf } from "@/utils/validations/task-schema";
 import { useDashboard } from "@/context/dashboard-context";
 import type { PersonalTask } from "@/@types/dashboard";
-import { readStored } from "@/hooks";
+import { readStored, writeStored } from "@/hooks";
 import type { Desk } from "@/hooks/use-desk";
 import type { Show } from "@/hooks/use-show";
 import { firstOccurrence, parseRepeat } from "@/lib/tasks/repeat";
@@ -38,12 +38,16 @@ const reply = (text: string, extra: { stay?: boolean; after?: () => void } = {})
 const HELP =
   "Você pode dizer: cria uma tarefa, muda a prioridade de uma tarefa, apaga uma tarefa, organiza a semana, remarca as atrasadas, conclui essa, adia para sexta, troca de tarefa, desfaz, mostra as notícias, abre as tarefas, fecha o dia, sincroniza e repete a apresentação. O resto eu respondo como pergunta, inclusive sobre reuniões anteriores.";
 
-const DRAWER_TEXT: Record<DrawerId, { open: string; missing: string }> = {
-  clima: { open: "Aqui está o clima.", missing: "O clima está desconectado." },
-  mercado: { open: "Aqui estão as cotações.", missing: "As cotações estão desconectadas." },
-  email: { open: "Aqui estão os seus e-mails.", missing: "O Gmail está desconectado." },
-  noticias: { open: "Aqui estão as notícias.", missing: "As notícias estão desconectadas." },
+const DRAWER_TEXT: Record<DrawerId, { name: string; open: string; missing: string }> = {
+  clima: { name: "o clima", open: "Aqui está o clima.", missing: "O clima está desconectado." },
+  mercado: { name: "as cotações", open: "Aqui estão as cotações.", missing: "As cotações estão desconectadas." },
+  email: { name: "os seus e-mails", open: "Aqui estão os seus e-mails.", missing: "O Gmail está desconectado." },
+  noticias: { name: "as notícias", open: "Aqui estão as notícias.", missing: "As notícias estão desconectadas." },
 };
+
+/** Pedido para a tela Hoje feito de outra seção: ela cumpre ao abrir. */
+export const TODAY_REQUEST_KEY = "jarvis:pedido-hoje";
+export type TodayRequest = DrawerId | "fechamento" | "apresentacao";
 
 type TaskCommand = Extract<Command, { type: "complete" | "postpone" | "place" }>;
 
@@ -54,10 +58,25 @@ type Intent =
 
 const MAX_OPTIONS = 3;
 
-/** Executa os comandos da mesa de trabalho e da apresentação. */
-export function useCommands({ desk, show, openClosing }: { desk: Desk; show: Show; openClosing: () => void }) {
+/**
+ * Executa os comandos da mesa de trabalho e da apresentação. Sem `show` (fora da tela
+ * Hoje), o que só existe lá (gavetas, fechamento, apresentação) leva para lá.
+ */
+export function useCommands({ desk, show, openClosing }: { desk: Desk; show: Show | null; openClosing: () => void }) {
   const { data, startSync } = useDashboard();
   const router = useRouter();
+  /** Encerra a apresentação, se ela estiver acontecendo. */
+  const endShow = useCallback(() => {
+    if (show && show.phase !== "done") show.finish();
+  }, [show]);
+  /** Abre a tela Hoje e deixa o pedido para ela cumprir. */
+  const toToday = useCallback(
+    (request: TodayRequest) => () => {
+      writeStored(TODAY_REQUEST_KEY, request, "session");
+      router.push("/");
+    },
+    [router],
+  );
   /** Comando que espera saber qual tarefa ("qual delas?"). */
   const pending = useRef<{ command: TaskCommand; options: PersonalTask[] } | null>(null);
 
@@ -87,13 +106,13 @@ export function useCommands({ desk, show, openClosing }: { desk: Desk; show: Sho
       const { complete, postpone } = desk.actions;
       if (command.type === "place") {
         if (task.source === "meeting") return reply(`${task.title} veio de uma reunião. Leve para as tarefas antes de marcar um dia.`);
-        if (show.phase !== "done") show.finish();
+        endShow();
         return reply((await desk.proposal.openPlace(task)).message, { stay: true });
       }
       const result = await (command.type === "complete" ? complete(task) : postpone(task, command.date, command.label));
       return reply(result.message);
     },
-    [desk.actions, desk.proposal, show],
+    [desk.actions, desk.proposal, endShow],
   );
 
   /**
@@ -103,7 +122,7 @@ export function useCommands({ desk, show, openClosing }: { desk: Desk; show: Sho
   const create = useCallback(
     async (request: string): Promise<Outcome> => {
       const options = data.taskOptions;
-      if (show.phase !== "done") show.finish();
+      endShow();
       desk.setDrawer(null);
       desk.closing.close();
 
@@ -146,7 +165,7 @@ export function useCommands({ desk, show, openClosing }: { desk: Desk; show: Sho
       if (readStored(DIRECT_KEY) === "1" && sure) return reply((await desk.proposal.apply(proposal)).message);
       return reply(proposal.message, { stay: true });
     },
-    [data, desk, show],
+    [data, desk, endShow],
   );
 
   const swap = useCallback((): Outcome => {
@@ -193,7 +212,8 @@ export function useCommands({ desk, show, openClosing }: { desk: Desk; show: Sho
           };
           const text = DRAWER_TEXT[command.drawer];
           if (!available[command.drawer]) return reply(`${text.missing} Dá para conectar em Ajustes.`);
-          if (show.phase !== "done") show.finish();
+          if (!show) return reply(`Abrindo ${text.name} na tela Hoje.`, { stay: true, after: toToday(command.drawer) });
+          endShow();
           desk.setDrawer(command.drawer);
           return reply(text.open, { stay: true });
         }
@@ -206,12 +226,13 @@ export function useCommands({ desk, show, openClosing }: { desk: Desk; show: Sho
           return reply(`Abrindo ${command.label}.`, { stay: true, after: () => router.push(command.path) });
 
         case "closing":
+          if (!show) return reply("Vamos fechar o dia na tela Hoje.", { stay: true, after: toToday("fechamento") });
           openClosing();
           return SILENT;
         case "arrange": {
           const area = command.area === null ? null : data.taskOptions.areas.find((a) => normalize(a.name) === command.area);
           if (area === undefined) return CHAT; // não é o nome de uma área
-          if (show.phase !== "done") show.finish();
+          endShow();
           desk.setDrawer(null);
           desk.closing.close();
           return reply((await desk.proposal.openArrange(command.scope, area?.name ?? null)).message, { stay: true });
@@ -231,35 +252,36 @@ export function useCommands({ desk, show, openClosing }: { desk: Desk; show: Sho
           return reply(HELP);
 
         case "replay":
+          if (!show) return reply("Abrindo a apresentação.", { stay: true, after: toToday("apresentacao") });
           desk.setDrawer(null);
           show.restart();
           return SILENT;
         case "next":
-          if (show.phase === "done") return swap();
+          if (!show || show.phase === "done") return swap();
           show.skip();
           return SILENT;
         case "resume":
-          if (show.phase !== "paused") return CHAT;
+          if (show?.phase !== "paused") return CHAT;
           show.resume();
           return SILENT;
         case "quiet":
           return SILENT;
       }
     },
-    [apply, create, data, desk, openClosing, resolve, router, show, startSync, swap],
+    [apply, create, data, desk, endShow, openClosing, resolve, router, show, startSync, swap, toToday],
   );
 
   /** Mostra a proposta preparada pela conversa ao vivo e diz o que foi preparado. */
   const propose = useCallback(
     (items: ProposalItem[]): Outcome => {
-      if (show.phase !== "done") show.finish();
+      endShow();
       desk.setDrawer(null);
       desk.closing.close();
       const proposal: Proposal = { origin: "ia", message: describe(items, data.today), items };
       desk.proposal.open(proposal);
       return reply(proposal.message, { stay: true });
     },
-    [data.today, desk, show],
+    [data.today, desk, endShow],
   );
 
   /**

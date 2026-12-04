@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { XIcon } from "lucide-react";
+import { EraserIcon, XIcon } from "lucide-react";
 import { IconButton } from "@/components/button";
 import { cn } from "@/utils/cn";
 import type { Chat } from "@/hooks/use-chat";
@@ -15,10 +15,16 @@ export function Conversation({ chat, onClose }: { chat: Chat; onClose: () => voi
 
   return (
     <section aria-label="Conversa com o Jarvis" className="appear relative rounded-xl border bg-raise">
-      <IconButton label="Fechar conversa" onClick={onClose} className="absolute top-1.5 right-1.5 z-10">
-        <XIcon />
-      </IconButton>
-      <div className="max-h-[40vh] space-y-5 overflow-y-auto p-5 pr-14" aria-live="polite">
+      <div className="absolute top-1.5 right-1.5 z-10 flex">
+        {/* A conversa segue de uma seção para outra: dá para começar do zero. */}
+        <IconButton label="Limpar a conversa" onClick={chat.clear} disabled={chat.status !== null}>
+          <EraserIcon />
+        </IconButton>
+        <IconButton label="Fechar conversa" onClick={onClose}>
+          <XIcon />
+        </IconButton>
+      </div>
+      <div className="max-h-[40vh] space-y-5 overflow-y-auto p-5 pr-24" aria-live="polite">
         {chat.messages.map((m) =>
           m.role === "user" ? (
             <p key={m.id} className="text-[15px] text-ink-3">

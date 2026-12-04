@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { PlusIcon, XIcon } from "lucide-react";
 import { AreaDot } from "@/components/area";
 import { Button, IconButton } from "@/components/button";
@@ -377,6 +377,14 @@ export function ProposalPanel({ state, onClose }: { state: ProposalState; onClos
   const { data } = useDashboard();
   const [, startTransition] = useTransition();
   const { proposal, saving, confirm, addBlank } = state;
+  // Pedida pela barra do Jarvis com a página rolada, a ficha aparece no alto: rola até ela.
+  const section = useRef<HTMLElement>(null);
+  const open = proposal !== null;
+  useEffect(() => {
+    if (!open) return;
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    section.current?.scrollIntoView({ block: "nearest", behavior: still ? "auto" : "smooth" });
+  }, [open]);
   if (!proposal) return null;
 
   const creating = proposal.items.filter((i): i is CreateItem => i.kind === "create");
@@ -388,7 +396,7 @@ export function ProposalPanel({ state, onClose }: { state: ProposalState; onClos
   const { label, title } = headings(proposal.items, understood);
 
   return (
-    <section aria-label="Proposta de tarefas" className="appear">
+    <section ref={section} aria-label="Proposta de tarefas" className="appear scroll-mt-6">
       <div className="mb-6 flex items-center">
         <h2 className="wide text-2xl">{title}</h2>
         <IconButton label="Cancelar proposta" onClick={onClose} disabled={saving} className="ml-auto">

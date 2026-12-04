@@ -22,7 +22,8 @@ function Level({ voice }: { voice: Voice }) {
 
 interface Props {
   voice: Voice;
-  show: Show;
+  /** A apresentação, na tela Hoje; null nas outras seções. */
+  show: Show | null;
   chat: Chat;
   listener: Listener;
   live: Live;
@@ -32,11 +33,11 @@ interface Props {
   onStopChat: () => void;
 }
 
-/** A barra do Jarvis: falar, escrever e conduzir a apresentação. */
+/** A barra do Jarvis: falar, escrever e, na tela Hoje, conduzir a apresentação. */
 export function Dock({ voice, show, chat, listener, live, onLive, onAsk, onStopChat }: Props) {
   const [question, setQuestion] = useState("");
   const [open, setOpen] = useState(true);
-  const running = show.phase === "running";
+  const running = show?.phase === "running";
   // A conversa sai da frente quando a apresentação continua.
   const [wasRunning, setWasRunning] = useState(running);
   if (running !== wasRunning) {
@@ -50,7 +51,7 @@ export function Dock({ voice, show, chat, listener, live, onLive, onAsk, onStopC
     if (chat.messages.length > count) setOpen(true);
   }
   const chatting = chat.status !== null || (voice.speaking && !running);
-  const line = listener.listening ? listener.transcript || "Estou ouvindo" : running && show.caption ? show.caption : live.caption;
+  const line = listener.listening ? listener.transcript || "Estou ouvindo" : running && show?.caption ? show.caption : live.caption;
   const placeholder = live.status === "connecting" ? "Abrindo a conversa ao vivo" : live.on ? "Ao vivo: fale quando quiser ou escreva" : listener.handsFree ? "Diga “Jarvis” ou escreva" : "Pergunte ou peça algo";
 
   const submit = (e: React.FormEvent) => {
@@ -131,7 +132,7 @@ export function Dock({ voice, show, chat, listener, live, onLive, onAsk, onStopC
                   <AudioLinesIcon />
                 </IconButton>
               )}
-              {running && (
+              {show && running && (
                 <>
                   <IconButton label="Próxima seção" onClick={show.skip}>
                     <SkipForwardIcon />
@@ -146,12 +147,12 @@ export function Dock({ voice, show, chat, listener, live, onLive, onAsk, onStopC
                   <SquareIcon />
                 </IconButton>
               )}
-              {show.phase === "paused" && !chatting && !listener.listening && (
+              {show?.phase === "paused" && !chatting && !listener.listening && (
                 <IconButton label="Continuar apresentação" onClick={show.resume}>
                   <PlayIcon />
                 </IconButton>
               )}
-              {show.phase === "done" && !chatting && (
+              {show?.phase === "done" && !chatting && (
                 <IconButton label="Repetir apresentação" onClick={show.restart}>
                   <RotateCcwIcon />
                 </IconButton>

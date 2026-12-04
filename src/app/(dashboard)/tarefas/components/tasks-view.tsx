@@ -26,8 +26,8 @@ import {
 import { ProposalProvider } from "@/context/proposal-context";
 import { ProposalPanel } from "@/components/tasks/proposal-panel";
 import { TaskRow } from "@/components/tasks/task-row";
-import { useProposal } from "@/hooks/use-proposal";
-import { useTaskActions } from "@/hooks/use-task-actions";
+import { useDesk } from "@/hooks/use-desk";
+import { Assistant } from "@/components/chat/assistant";
 import type { TasksViewId } from "@/app/(dashboard)/tarefas/utils/views";
 import type { PersonalTask } from "@/@types/dashboard";
 
@@ -52,7 +52,8 @@ function PeriodChip({ label, count, active, tone, onClick }: { label: string; co
 /** Todas as tarefas numa lista só, com filtros no lugar das abas. */
 export function TasksView({ view, done, editAreas, newArea }: { view: TasksViewId; done: PersonalTask[]; editAreas: boolean; newArea: string }) {
   const { data } = useDashboard();
-  const proposal = useProposal(useTaskActions());
+  const desk = useDesk();
+  const { proposal } = desk;
   const [filters, setFilters] = useState<Filters>(() => filtersFromView(view));
   const [managingAreas, setManagingAreas] = useState(editAreas);
   const set = <K extends keyof Filters>(key: K, value: Filters[K]) => setFilters((f) => ({ ...f, [key]: value }));
@@ -186,6 +187,7 @@ export function TasksView({ view, done, editAreas, newArea }: { view: TasksViewI
           ))}
         </div>
       )}
+      <Assistant desk={desk} />
     </ProposalProvider>
   );
 }
