@@ -22,6 +22,7 @@ import { Focus } from "./focus";
 import { Header } from "./header";
 import { Note } from "./note";
 import type { Desk as DeskState } from "@/hooks/use-desk";
+import type { PersonalTask } from "@/@types/dashboard";
 
 function Drawer({ id, summaries }: { id: DrawerId; summaries: Record<string, string> }) {
   const { data } = useDashboard();
@@ -37,11 +38,15 @@ function Drawer({ id, summaries }: { id: DrawerId; summaries: Record<string, str
   }
 }
 
-/** As tarefas do dia, menos a que já está no foco. */
+/** Quando a tarefa é: o dia (ou o prazo, se vier antes) e a hora marcada. Sem hora, depois das com hora; sem dia, no fim. */
+const momentOf = (t: PersonalTask) => `${[t.date, t.dueDate].filter((d) => d !== null).sort()[0] ?? "9999-12-31"} ${t.time ?? "99:99"}`;
+
+/** As tarefas do dia, da mais próxima à mais distante, menos a que já está no foco. */
 function TodayTasks({ focusKey }: { focusKey: string | null }) {
   const { data } = useDashboard();
   const { overdue, today, doing } = data.tasks;
-  const all = [...overdue, ...today, ...doing];
+  // No mesmo momento, fica a ordem de importância que já veio.
+  const all = [...overdue, ...today, ...doing].sort((a, b) => momentOf(a).localeCompare(momentOf(b)));
   const done = today.filter((t) => t.statusGroup === "done").length;
   const list = all.filter((t) => t.key !== focusKey);
   if (all.length === 0) return null;
