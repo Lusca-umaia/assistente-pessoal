@@ -44,7 +44,8 @@ export const inline = (title: string) => {
 
 export const RAIN_LIKELY = 60;
 const HOT = 33;
-const BIG_MOVE = 1;
+/** Variação do dia que vale ser contada, em %. */
+export const BIG_MOVE = 1;
 
 /** 16:30 → "16h30"; 16:00 → "16h". */
 export const spokenClock = (minutes: number) => clockLabel(minutes).replace(/^0/, "").replace(":00", "h").replace(":", "h");
@@ -211,8 +212,17 @@ export function linkBetween(from: StepId, to: StepId, data: DashboardData, now: 
     const next = plan.meeting ?? plan.next;
     return next ? `do tempo lá fora para ${next.title}, que é o que tira a pessoa (ou não) do lugar.` : "o tempo está dado; já a agenda deixa o dia livre.";
   }
+  if (b === "agenda") {
+    const next = plan.meeting ?? plan.next;
+    return next ? `do que fazer para quem espera pela pessoa: ${next.title}.` : "a agenda, ao menos, deixa o dia livre.";
+  }
+  if (b === "clima") {
+    const rain = data.weather && data.weather.today.rainChance >= RAIN_LIKELY;
+    return `do que está marcado para o que não se marca: o tempo lá fora${rain ? ", que promete chuva" : ""}.`;
+  }
   if (b === "tarefas") {
     const { focus } = plan;
+    if (a !== "agenda") return focus ? `do que não depende da pessoa para o que depende: ${focus.task.title}.` : "do que não depende da pessoa para o que ficou marcado.";
     if (plan.meeting && focus) return `o que vem depois de ${plan.meeting.title}: ${focus.task.title}.`;
     if (plan.next && focus) return `o espaço até ${plan.next.title} é onde cabe ${focus.task.title}.`;
     return focus ? `com a agenda assim, sobra lugar para ${focus.task.title}.` : "com a agenda assim, vale olhar o que ficou marcado.";
@@ -221,7 +231,7 @@ export function linkBetween(from: StepId, to: StepId, data: DashboardData, now: 
   if (b === "email") return "parte do que vem pela frente chega pela caixa de entrada.";
   if (a === "email") return `da caixa de entrada para o mundo lá fora${b === "mercado" ? ", começando pelo dinheiro" : ""}.`;
   if (a === "mercado" && topicOf(to) === "economia") return `do câmbio para o noticiário do dinheiro, sem dizer que um explica o outro: "${firstNews ?? ""}".`;
-  if (b === "mercado") return "do que depende da pessoa para o que não depende: o mercado.";
+  if (b === "mercado") return a === "noticias" ? "do noticiário para o dinheiro, sem dizer que um explica o outro." : "do que depende da pessoa para o que não depende: o mercado.";
   if (b === "noticias") return `do dia da pessoa para o noticiário: "${firstNews ?? ""}".`;
   if (b === "motivacao") return "de volta da rua para a mesa da pessoa: feche o círculo com o que define o dia. Uma frase de um estoico vem logo depois.";
   return "ligue pelo que as duas partes têm em comum.";
@@ -299,4 +309,63 @@ export function emailFrame(data: DashboardData, next: StepId | undefined, { usef
         ? pick(["O resto pode esperar. O mercado, nem tanto.", "O resto pode esperar; já o dinheiro tem pressa."], today, "fim-email")
         : pick(["O resto pode esperar. O mundo lá fora, não.", "Isso é o que pedem de você. Agora, o que o mundo fez sem pedir nada."], today, "fim-email");
   return { start: start + only, end };
+}
+
+/** O destaque cabe numa olhada: até tantas palavras e caracteres. */
+export const HIGHLIGHT_LIMIT = { words: 5, chars: 32 };
+
+const money = (value: number) => `R$ ${value.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const signed = (pct: number) => `${pct > 0 ? "+" : "−"}${Math.abs(pct).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`;
+
+/**
+ * O que fica projetado em letras grandes enquanto o Jarvis fala de uma parte:
+ * o número ou o nome que importa nela. Por regra; o modelo grande escolhe o
+ * dele, conferido com os dados, e este fica de reserva.
+ */
+export function highlightFor(step: StepId, data: DashboardData, now: Date): string | null {
+  switch (sectionOf(step)) {
+    case "clima": {
+      const w = data.weather;
+      if (!w) return null;
+      // A temperatura já está grande na seção: o destaque é o que muda o dia.
+      const tomorrow = w.week[1];
+      if (w.today.rainChance >= RAIN_LIKELY) return `Chuva: ${w.today.rainChance}%`;
+      if (tomorrow && tomorrow.rainChance >= RAIN_LIKELY + 10) return `Amanhã, chuva: ${tomorrow.rainChance}%`;
+      if (w.today.max >= 33) return `Máxima de ${w.today.max}°`;
+      return null;
+    }
+    case "agenda": {
+      const plan = buildDayPlan(data, now);
+      if (plan.meeting) return `Em reunião até ${spokenClock(plan.meeting.end)}`;
+      if (plan.next) return `Próxima às ${spokenClock(plan.next.start)}`;
+      return data.agenda.length > 0 ? "Agenda cumprida" : "Agenda livre";
+    }
+    case "tarefas": {
+      const load = dayLoad(buildDayPlan(data, now));
+      const left = load.unplaced.length;
+      if (left > 0) return `${left} não ${left === 1 ? "cabe" : "cabem"} hoje`;
+      if (load.minutes > 0) return `${durationLabel(load.minutes)} de trabalho`;
+      return load.count > 0 ? "Tudo cabe" : "Nada marcado";
+    }
+    case "semana": {
+      const busiest = data.week
+        .slice(1)
+        .map((d) => ({ d, open: d.tasks.filter(isOpen).length }))
+        .sort((a, b) => b.open - a.open)[0];
+      if (!busiest || busiest.open === 0) return null;
+      const day = busiest.d.weekdayLong.split("-")[0];
+      return `${day.charAt(0).toUpperCase()}${day.slice(1)}, a mais cheia`;
+    }
+    case "mercado": {
+      const quotes = data.quotes ?? [];
+      const mover = quotes.filter((q) => Math.abs(q.changePct ?? 0) >= BIG_MOVE).sort((a, b) => Math.abs(b.changePct ?? 0) - Math.abs(a.changePct ?? 0))[0];
+      if (mover) return `${mover.label} ${signed(mover.changePct ?? 0)}`;
+      const usd = quotes.find((q) => q.code === "USD");
+      return usd ? `Dólar a ${money(usd.value)}` : null;
+    }
+    case "email":
+      return data.email.unread > 0 ? `${data.email.unread} não ${data.email.unread === 1 ? "lido" : "lidos"}` : "Caixa em dia";
+    default:
+      return null;
+  }
 }

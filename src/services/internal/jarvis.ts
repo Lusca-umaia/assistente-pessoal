@@ -9,9 +9,9 @@ export async function getEmailDigest() {
   return data;
 }
 
-/** A fala de uma seção da apresentação. */
-export async function getStepScript(step: StepId) {
-  const { data } = await apiInternal.post<StepScript>("/jarvis/script", { step });
+/** A fala de uma seção da apresentação. `order`: a ordem em que a tela apresenta, para a fala ligar as partes certas. */
+export async function getStepScript(step: StepId, order: StepId[]) {
+  const { data } = await apiInternal.post<StepScript>("/jarvis/script", { step, order });
   return data;
 }
 

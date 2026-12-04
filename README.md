@@ -6,7 +6,8 @@ e atende por voz ou por escrito. Roda no seu computador, com um modelo de IA loc
 
 ## O que ele faz
 
-- **Hoje:** apresenta o dia, uma seção por vez, e mostra o que fazer agora.
+- **Hoje:** apresenta o dia em voz alta, numa ordem que muda conforme o dia, projetando o que importa em
+  cada parte, e mostra o que fazer agora.
 - **Reuniões:** resume as reuniões a partir da transcrição e separa as suas tarefas.
 - **E-mails:** lê os não lidos e mostra só os que pedem atenção.
 - **Tarefas:** lista com filtros, edição, exclusão e uma proposta para confirmar antes de gravar. Cópia

@@ -10,22 +10,41 @@ import { useMemo } from "react";
 import { AreaDot } from "@/components/area";
 import { TaskRow } from "@/components/tasks/task-row";
 import { WeekBoard } from "@/components/tasks/week-board";
+import type { Heard } from "@/hooks/use-show";
 import type { Voice } from "@/hooks/use-voice";
 import { cn } from "@/utils/cn";
 import { buildDayPlan, clockLabel, dayLoad, durationLabel, type TimelineItem } from "@/lib/focus/plan";
+import { mentioned, talksAboutFit } from "@/lib/jarvis/mention";
 import { type SectionId, type StepId, type StoicQuote, topicOf } from "@/lib/jarvis/steps";
 import { dateLabel } from "@/lib/tasks/dates";
 import { Greeting } from "./greeting";
 
 type PlannedTask = Extract<TimelineItem, { kind: "task" }>;
 
+/**
+ * Enquanto o Jarvis fala da parte, cada item aparece quando é citado e fica em
+ * evidência enquanto a fala é sobre ele. Na última fala, entra o que faltou.
+ */
+function cues(heard: Heard | null | undefined, titles: string[]) {
+  const shown = (title: string) => !heard || heard.done || mentioned(title, heard.said);
+  const speaking = (title: string) => mentioned(title, heard?.line ?? "");
+  const pointing = titles.some(speaking);
+  return {
+    shown,
+    /** Classe da linha: escondida (guardando o lugar), em evidência ou apagada enquanto outra está. */
+    row: (title: string) => cn("transition-opacity duration-500", !shown(title) ? "opacity-0" : pointing && !speaking(title) ? "opacity-45" : "opacity-100"),
+  };
+}
+
 /** As tarefas na ordem e no horário sugeridos, com quanto somam e o que não cabe. */
-function Tasks() {
+function Tasks({ heard }: { heard?: Heard | null }) {
   const { data } = useDashboard();
   const plan = useMemo(() => buildDayPlan(data, new Date()), [data]);
   const planned = plan.timeline.filter((i): i is PlannedTask => i.kind === "task");
   const load = dayLoad(plan);
   const first = plan.focus && !plan.focus.optional ? plan.focus.task.key : null;
+  const cue = cues(heard, planned.map((p) => p.task.title));
+  const showUnplaced = !heard || heard.done || talksAboutFit(heard.said) || load.unplaced.some((t) => mentioned(t.title, heard.said));
 
   if (planned.length === 0) {
     const list = [...data.tasks.overdue, ...data.tasks.today];
@@ -40,7 +59,7 @@ function Tasks() {
     <Section title="Tarefas de hoje" aside={load.minutes > 0 ? `cerca de ${durationLabel(load.minutes)} no total` : undefined}>
       <ol className="divide-y">
         {planned.map(({ task, start, end }) => (
-          <li key={task.key} className="grid grid-cols-[3.25rem_minmax(0,1fr)_auto] items-baseline gap-3 py-2.5">
+          <li key={task.key} className={cn("grid grid-cols-[3.25rem_minmax(0,1fr)_auto] items-baseline gap-3 py-2.5", cue.row(task.title))}>
             <span className="narrow text-sm text-ink-3">{clockLabel(start)}</span>
             <span className="min-w-0">
               <span className={cn("flex items-center gap-2 text-[15px]", task.key === first ? "font-medium text-ink" : "text-ink-2")}>
@@ -54,7 +73,7 @@ function Tasks() {
         ))}
       </ol>
       {load.unplaced.length > 0 && (
-        <p className="mt-3 text-sm text-due">
+        <p className={cn("mt-3 text-sm text-due transition-opacity duration-500", !showUnplaced && "opacity-0")}>
           Não cabe hoje: {load.unplaced.slice(0, 3).map((t) => t.title).join(", ")}
           {load.unplaced.length > 3 && ` e mais ${load.unplaced.length - 3}`}
         </p>
@@ -63,8 +82,9 @@ function Tasks() {
   );
 }
 
-function Agenda() {
+function Agenda({ heard }: { heard?: Heard | null }) {
   const { data } = useDashboard();
+  const cue = cues(heard, data.agenda.map((m) => m.title));
   return (
     <Section title="Agenda">
       {data.agenda.length === 0 ? (
@@ -75,7 +95,7 @@ function Agenda() {
             const previous = data.previousMeetings.find((p) => p.meetingId === m.id);
             const left = previous && (previous.pending[0] ? `Pendente da última, ${dateLabel(previous.date, data.today)}: ${previous.pending[0]}` : `Decidido na última, ${dateLabel(previous.date, data.today)}: ${previous.decisions[0]}`);
             return (
-              <li key={m.id} className={cn("grid grid-cols-[7rem_minmax(0,1fr)] gap-4 py-2.5 text-[15px]", m.ended && "opacity-50")}>
+              <li key={m.id} className={cn("grid grid-cols-[7rem_minmax(0,1fr)] gap-4 py-2.5 text-[15px]", cue.row(m.title), m.ended && cue.shown(m.title) && "opacity-50")}>
                 <span className="narrow text-ink-3">{m.time}</span>
                 <span className="min-w-0">
                   <span className="block text-ink">{m.title}</span>
@@ -99,10 +119,12 @@ interface Props {
   closing: string[];
   /** A frase do estoico, no encerramento. */
   quote: StoicQuote | null;
+  /** O que já foi dito desta seção, quando ela está em cena. */
+  heard?: Heard | null;
 }
 
 /** Uma seção da apresentação. */
-export function ShowSection({ id, voice, visible, active, summaries, closing, quote }: Props) {
+export function ShowSection({ id, voice, visible, active, summaries, closing, quote, heard }: Props) {
   switch (id) {
     case "nucleo":
       return <Greeting voice={voice} />;
@@ -111,9 +133,9 @@ export function ShowSection({ id, voice, visible, active, summaries, closing, qu
     case "mercado":
       return <Markets />;
     case "tarefas":
-      return <Tasks />;
+      return <Tasks heard={heard} />;
     case "agenda":
-      return <Agenda />;
+      return <Agenda heard={heard} />;
     case "semana":
       return (
         <Section title="Semana">

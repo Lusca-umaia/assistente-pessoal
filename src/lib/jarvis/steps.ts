@@ -52,6 +52,8 @@ export interface StepScript {
   source: "ia" | "regra" | "reserva";
   /** No encerramento: a frase do estoico, que também é a última fala. */
   quote?: StoicQuote;
+  /** O que fica projetado em letras grandes enquanto o Jarvis fala desta parte. */
+  highlight?: string | null;
 }
 
 export interface StoicQuote {

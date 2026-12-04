@@ -96,10 +96,28 @@ const NEWS_HOOKS: Record<NewsTopic, string[]> = {
 };
 
 /** A deixa, sem repetir palavras do que acabou de ser dito. */
-export function hookTo(next: StepId | undefined, data: DashboardData, now: Date, said = ""): string | null {
+/**
+ * As deixas de sempre supõem a ordem de sempre ("o céu não marca hora" só
+ * serve depois do clima). Quando a ordem muda com o dia, estas servem.
+ */
+function hooksAfter(from: StepId | undefined, next: StepId): string[] | null {
+  if (!from) return null;
+  const a = sectionOf(from);
+  const b = sectionOf(next);
+  if (b === "agenda" && a !== "clima")
+    return ["Quanto ao seu tempo, há quem já tenha reservado uma parte.", "Há também quem conte com a sua presença hoje.", "E o relógio já tem dono em alguns horários."];
+  if (b === "tarefas" && a !== "agenda") return ["E há coisas que só andam se você empurrar.", "Resta o que depende só de você.", "Agora, o que ninguém vai fazer no seu lugar."];
+  if (b === "clima") return ["Antes de sair, convém olhar pela janela.", "E tudo isso acontece debaixo de algum céu.", "Resta saber com que tempo."];
+  if (b === "mercado" && a === "noticias") return ["Do noticiário para o bolso.", "E, para fechar a volta pelo mundo, o dinheiro.", "Resta ver como o dinheiro passou o dia."];
+  if (topicOf(next) === "economia" && a !== "mercado") return HOOKS.noticias;
+  return null;
+}
+
+/** A deixa para `next`; `from` é a parte que está terminando. */
+export function hookTo(next: StepId | undefined, data: DashboardData, now: Date, said = "", from?: StepId): string | null {
   if (!next) return null;
   const topic = topicOf(next);
-  const usual = topic ? NEWS_HOOKS[topic] : HOOKS[sectionOf(next)];
+  const usual = hooksAfter(from, next) ?? (topic ? NEWS_HOOKS[topic] : HOOKS[sectionOf(next)]);
   const options = hasNews(next, data, now) ? usual : (QUIET[sectionOf(next)] ?? usual);
   return options.length > 0 ? pick(options, data.today, `deixa:${next}`, said) : null;
 }
@@ -420,11 +438,14 @@ export const encouragement = (data: DashboardData) => pick(ENCOURAGE, data.today
  * Fica maiúscula a palavra que é sigla, tem maiúscula no meio (TrendsIA) ou aparece com
  * maiúscula no meio de uma frase de `context`: aí é nome próprio.
  */
+const ARTICLE = /^(a|o|as|os|um|uma|uns|umas)$/i;
+
 function lowerFirst(text: string, context = "") {
   const word = text.match(/^\p{L}+/u)?.[0];
   if (!word || /\p{Lu}/u.test(word.slice(1)) || !/^\p{Lu}/u.test(word)) return text;
   const escaped = word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  if (new RegExp(`[\\p{Ll},;:]\\s+${escaped}(?!\\p{L})`, "u").test(context)) return text;
+  // Artigo nunca é nome próprio, mesmo que apareça depois de dois-pontos numa manchete.
+  if (!ARTICLE.test(word) && new RegExp(`[\\p{Ll},;:]\\s+${escaped}(?!\\p{L})`, "u").test(context)) return text;
   return `${text.charAt(0).toLowerCase()}${text.slice(1)}`;
 }
 
@@ -437,14 +458,27 @@ const LINKED = /^(e|mas|enquanto|aliás|já|por (falar|outro|fim)|lá fora|depoi
 
 /** Conectivos para abrir uma parte, pelo que vem. Nenhum anuncia a seção. */
 const CONNECTIVES: Partial<Record<SectionId | "outra-noticia", string[]>> = {
-  agenda: ["Com o tempo resolvido,", "Dito isso,"],
-  tarefas: ["Por falar em tempo,", "Com a agenda assim,", "Quanto ao que depende de você,"],
+  // Sem repetir as deixas que entregam a vez a estas partes ("resta saber com que tempo", "quanto ao relógio").
+  clima: ["Do lado de fora,", "Lá fora,"],
+  agenda: ["Dito isso,", "Antes que eu esqueça,"],
+  tarefas: ["Dito isso,", "Na prática,"],
   semana: ["Olhando um pouco adiante,", "Mais para frente,"],
   mercado: ["Lá fora,", "Enquanto isso,"],
   noticias: ["Enquanto isso, no mundo,", "Lá fora,", "Longe da sua mesa,"],
   "outra-noticia": ["Enquanto isso,", "Em outra frente,", "Aliás,", "Mudando de assunto,", "Já em outro canto,"],
   motivacao: ["Para fechar,", "Antes de deixar você ir,", "Por fim,"],
 };
+
+/** Os que só fazem sentido depois de uma parte certa ("com o tempo resolvido" vem depois do clima). */
+function connectivesFor(step: StepId, previous: StepId): string[] | undefined {
+  const a = sectionOf(previous);
+  const b = sectionOf(step);
+  if (topicOf(step) && topicOf(previous)) return CONNECTIVES["outra-noticia"];
+  if (b === "agenda" && a === "clima") return ["Com o tempo resolvido,", "Dito isso,"];
+  if (b === "tarefas" && a === "agenda") return ["Por falar em tempo,", "Com a agenda assim,", "Quanto ao que depende de você,"];
+  if (b === "mercado" && a === "noticias") return ["Enquanto isso,", "Por sinal,"];
+  return CONNECTIVES[b];
+}
 
 /** Em metade das passagens, mais ou menos: o sorteio muda de um dia para o outro. */
 const CONNECTIVE_SHARE = 0.5;
@@ -455,8 +489,7 @@ const CONNECTIVE_SHARE = 0.5;
  */
 export function withConnective(step: StepId, previous: StepId | undefined, lines: string[], data: DashboardData): string[] {
   if (!previous || previous === "nucleo" || previous === "email" || lines.length === 0 || LINKED.test(lines[0])) return lines;
-  const key = topicOf(step) && topicOf(previous) ? "outra-noticia" : sectionOf(step);
-  const options = CONNECTIVES[key];
+  const options = connectivesFor(step, previous);
   if (!options) return lines;
   let seed = 0;
   for (const char of `${data.today}:${step}`) seed = (seed * 31 + char.charCodeAt(0)) >>> 0;
@@ -487,6 +520,6 @@ export function weave(step: StepId, next: StepId | undefined, data: DashboardDat
     }
   };
   const lines = body();
-  const hook = hookTo(next, data, now, lines.join(" "));
+  const hook = hookTo(next, data, now, lines.join(" "), step);
   return [...lines, ...(hook ? [hook] : [])];
 }

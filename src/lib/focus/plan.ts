@@ -99,13 +99,13 @@ export function minutesOfDay(date: Date, timeZone: string) {
 export const clockLabel = (minutes: number) =>
   `${String(Math.floor(minutes / 60) % 24).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
 
-/** 95 → "1 h 35 min". */
 /** Quanto somam as tarefas de hoje e as atrasadas, e as que não cabem no dia. */
 export function dayLoad(plan: Pick<DayPlan, "candidates" | "unplaced">) {
   const pending = plan.candidates.filter((c) => !c.optional);
   return { count: pending.length, minutes: pending.reduce((sum, c) => sum + c.minutes, 0), unplaced: plan.unplaced };
 }
 
+/** 95 → "1 h 35 min". */
 export function durationLabel(minutes: number) {
   const h = Math.floor(minutes / 60);
   const m = minutes % 60;

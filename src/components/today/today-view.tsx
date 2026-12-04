@@ -333,7 +333,21 @@ export function TodayView() {
                 active && active !== id && "opacity-30 hover:opacity-100",
               )}
             >
-              <ShowSection id={id} voice={voice} visible={show.visible} active={show.active} summaries={show.summaries} closing={show.closing} quote={show.quote} />
+              {active === id && show.highlight && (
+                <p key={show.active} aria-live="polite" className="appear wide mb-6 text-4xl leading-none text-balance text-ink sm:text-6xl">
+                  {show.highlight}
+                </p>
+              )}
+              <ShowSection
+                id={id}
+                voice={voice}
+                visible={show.visible}
+                active={show.active}
+                summaries={show.summaries}
+                closing={show.closing}
+                quote={show.quote}
+                heard={active === id ? show.heard : null}
+              />
             </div>
           ))}
       </div>
