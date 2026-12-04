@@ -61,7 +61,7 @@ export async function findMeetings(userId: number, question: string, limit = 3):
 }
 
 /** Nome sem números nem datas: "Sprint 4" e "Sprint 5" são a mesma reunião. */
-const seriesKey = (title: string) =>
+export const seriesKey = (title: string) =>
   normalize(title)
     .replace(/\d+/g, " ")
     .replace(/\s+/g, " ")
