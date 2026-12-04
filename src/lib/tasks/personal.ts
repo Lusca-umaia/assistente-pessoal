@@ -2,6 +2,7 @@ import "server-only";
 import type { PersonalTask } from "@/@types/dashboard";
 import type { Task, TaskItem } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
+import { effectiveRepeat } from "./repeat";
 
 /** Tarefa criada aqui (ou vinda do Notion), no formato da tela. */
 export const fromItem = (t: TaskItem): PersonalTask => ({
@@ -16,6 +17,7 @@ export const fromItem = (t: TaskItem): PersonalTask => ({
   priority: t.priority,
   effort: t.effort,
   recurrence: t.recurrence,
+  repeat: effectiveRepeat(t.repeat, t.recurrence, t.scheduledDate ?? t.dueDate),
   minutes: t.minutes,
   time: t.startTime,
   when: t.scheduledDate,
@@ -38,6 +40,7 @@ export const fromMeeting = (t: Task & { meeting: { title: string } | null }): Pe
   priority: null,
   effort: null,
   recurrence: null,
+  repeat: null,
   minutes: null,
   time: null,
   when: null,

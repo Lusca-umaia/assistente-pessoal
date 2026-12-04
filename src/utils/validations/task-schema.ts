@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { MAX_ITEMS, MAX_MINUTES, MAX_TITLE, MIN_MINUTES, type ProposalItem, type TaskOptions } from "@/lib/tasks/proposal";
 import { isDateKey } from "@/utils/date";
+import { REPEAT_CODE } from "@/lib/tasks/repeat";
 
 const dateKey = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Data inválida.");
 const option = z.string().min(1).max(60).nullable();
@@ -15,7 +16,7 @@ export const taskFieldsSchema = z.object({
   due: dateKey.nullable(),
   priority: option,
   effort: option,
-  recurrence: option,
+  repeat: z.string().regex(REPEAT_CODE, "Repetição inválida.").nullable(),
   minutes: z.number().int().min(MIN_MINUTES).max(MAX_MINUTES).nullable(),
   time: clock.nullable(),
 });
@@ -73,8 +74,9 @@ export const taskFormSchema = z
       .regex(/^\d*$/, "Use só números, em minutos.")
       .transform((v) => (v === "" ? null : Number(v)))
       .refine((v) => v === null || (v >= MIN_MINUTES && v <= MAX_MINUTES), `De ${MIN_MINUTES} a ${MAX_MINUTES} minutos.`),
-    // Vazio: o Jarvis encaixa onde couber.
+    // Vazio: é para fazer no dia, fora da linha de horas.
     time: emptyOr(clock),
+    repeat: z.string().regex(REPEAT_CODE, "Repetição inválida.").nullable(),
   })
   .refine((t) => !t.when || !t.due || t.when <= t.due, { path: ["due"], message: "O prazo é antes do dia marcado." });
 

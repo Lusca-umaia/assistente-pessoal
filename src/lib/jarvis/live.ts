@@ -45,6 +45,7 @@ const text = (description: string, options?: string[]) => ({ type: "STRING" as c
 const DAY = "O dia como a pessoa disse: hoje, amanhã, sexta, dia 15, 10/12.";
 const MINUTES = { type: "INTEGER" as const, description: "Quantos minutos a tarefa leva, só se a pessoa disse (2 horas são 120)." };
 const TIME = "A hora marcada, como 18:30, só se a pessoa disse uma hora certa (academia às 18h, aula das 8h às 10h).";
+const REPEAT = "Como a tarefa se repete, do jeito que a pessoa disse: todo dia, dias úteis, toda segunda e quarta, a cada 2 dias, a cada 2 semanas na sexta, todo dia 10. Só se ela disse.";
 
 /**
  * As funções da conversa ao vivo. As de tarefas têm campos tipados, com as opções
@@ -91,13 +92,14 @@ export function liveTools(options: TaskOptions): LiveFunction[] {
           esforco: text("O esforço.", options.efforts),
           duracao: MINUTES,
           horario: text(TIME),
+          repeticao: text(REPEAT),
         },
         required: ["titulo"],
       },
     },
     {
       name: LIVE_TOOLS.edit,
-      description: "Prepara uma mudança numa tarefa que já existe (nome, área, dia, prazo, prioridade, esforço, duração ou horário) e mostra na tela para a pessoa confirmar. Preencha só o que muda.",
+      description: "Prepara uma mudança numa tarefa que já existe (nome, área, dia, prazo, prioridade, esforço, duração, horário ou repetição) e mostra na tela para a pessoa confirmar. Preencha só o que muda.",
       parameters: {
         type: "OBJECT",
         properties: {
@@ -110,6 +112,7 @@ export function liveTools(options: TaskOptions): LiveFunction[] {
           esforco: text("O esforço novo.", options.efforts),
           duracao: MINUTES,
           horario: text(`${TIME} "nenhum" para tirar.`),
+          repeticao: text(`${REPEAT} "nenhuma" para parar de repetir.`),
         },
         required: ["tarefa"],
       },

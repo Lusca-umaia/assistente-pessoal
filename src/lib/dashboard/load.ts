@@ -14,7 +14,8 @@ import { getSettings } from "@/lib/integrations/settings";
 import { addressOf } from "@/lib/jarvis/persona";
 import { getNews } from "@/lib/news/news";
 import { getNotionConfig } from "@/lib/notion/config";
-import { syncNotionTasks } from "@/lib/notion/sync";
+import { syncNotionTasks, trashPages } from "@/lib/notion/sync";
+import { rollForward } from "@/lib/tasks/recurring";
 import { agendaKey, refreshAgenda } from "@/lib/sync/agenda";
 import { previousMeetings } from "@/lib/jarvis/meetings";
 import { releaseStuckRuns, toSyncRunView } from "@/lib/sync/sync";
@@ -47,7 +48,7 @@ const importance = (areas: string[]) => (a: PersonalTask, b: PersonalTask) =>
   (a.date ?? "9999").localeCompare(b.date ?? "9999") ||
   a.title.localeCompare(b.title, "pt-BR");
 
-const isRecurring = (t: PersonalTask) => t.recurrence !== null && !/^(única|unica|once)$/i.test(t.recurrence);
+const isRecurring = (t: PersonalTask) => t.repeat !== null || (t.recurrence !== null && !/^(única|unica|once)$/i.test(t.recurrence));
 
 const NO_INBOX = { inbox: null, error: null };
 
@@ -87,6 +88,9 @@ export async function loadDashboard(user: User): Promise<DashboardData> {
     withTimeout(syncNotionTasks(user.id), WAIT_MS, null),
     calendar && withTimeout(cachedQuery(agendaKey(user.id), AGENDA_TTL_MS, () => refreshAgenda(user.id)), WAIT_MS, null),
   ]);
+  // As que repetem e passaram do dia sem ser feitas pulam para a próxima ocorrência.
+  const skipped = await rollForward(user.id, today).catch(() => []);
+  if (skipped.length > 0) void trashPages(user.id, skipped).catch(() => null);
 
   const [storedAgenda, meetingTasks, doneMeetingTasks, items, closings, note, latestRun, lastSuccess, freshUser, notionConfig, weather, quotes, email, news, taskOptions] =
     await Promise.all([

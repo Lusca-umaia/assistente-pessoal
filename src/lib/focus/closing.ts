@@ -1,6 +1,7 @@
 import type { DashboardData, PersonalTask, WeekDay } from "@/@types/dashboard";
 import { joinList, plural } from "@/utils/speech-text";
-import { createPlacer, isDaily } from "@/lib/tasks/arrange";
+import { createPlacer, repeats } from "@/lib/tasks/arrange";
+import { describeRepeat } from "@/lib/tasks/repeat";
 import { type FocusCandidate, rankTasks } from "./plan";
 
 /**
@@ -63,7 +64,7 @@ export function pendingItems(data: DashboardData, events: UpcomingEvent[]): Clos
     .filter((c) => pending.has(c.task.key))
     .map(({ task, minutes }) => {
       if (task.source === "meeting") return { task, movable: false, suggestion: null, note: "Veio de uma reunião." };
-      if (isDaily(task)) return { task, movable: false, suggestion: null, note: "Repete todo dia: amanhã vem outra." };
+      if (repeats(task)) return { task, movable: false, suggestion: null, note: `Repete ${describeRepeat(task.repeat)}: a próxima vem sozinha.` };
       // Marcada para outro dia, com o prazo hoje: só o prazo a trouxe para a lista.
       if (task.when && task.when > data.today) return { task, movable: true, suggestion: null, note: "Vence hoje." };
 

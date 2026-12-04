@@ -3,6 +3,9 @@ import { prisma } from "@/lib/prisma";
 import { groupForName } from "@/lib/notion/schema";
 import { getTaskOptions } from "./options";
 import type { TaskFields } from "./proposal";
+import { effectiveRepeat, firstOccurrence, labelFor } from "./repeat";
+import { spawnNext, unspawn } from "./recurring";
+import { today } from "@/utils/date";
 
 /**
  * As tarefas no banco daqui. Toda mudança marca `notionDirty`: com o Notion
@@ -20,7 +23,6 @@ async function check(userId: number, fields: TaskFields) {
   allowed("Área", fields.area, options.areas.map((a) => a.name));
   allowed("Prioridade", fields.priority, options.priorities);
   allowed("Esforço", fields.effort, options.efforts);
-  allowed("Recorrência", fields.recurrence, options.recurrences);
   return options;
 }
 
@@ -38,10 +40,13 @@ export async function createTask(userId: number, fields: TaskFields): Promise<Ta
       areaColor: options.areas.find((a) => a.name === fields.area)?.color ?? null,
       priority: fields.priority,
       effort: fields.effort,
-      recurrence: fields.recurrence,
+      // O Notion só tem o rótulo; a regra inteira fica aqui.
+      recurrence: labelFor(fields.repeat, options.recurrences),
+      repeat: fields.repeat,
       minutes: fields.minutes,
       startTime: fields.time,
-      scheduledDate: fields.when,
+      // Repete sem dia: começa na primeira ocorrência.
+      scheduledDate: fields.when ?? (fields.repeat && !fields.due ? firstOccurrence(fields.repeat, today()) : null),
       dueDate: fields.due,
       notionDirty: true,
     },
@@ -50,11 +55,14 @@ export async function createTask(userId: number, fields: TaskFields): Promise<Ta
 
 /** Edita os campos da tarefa. Null se ela não existe. */
 export async function updateTask(userId: number, id: number, fields: TaskFields) {
-  const task = await prisma.taskItem.findFirst({ where: { id, userId }, select: { id: true } });
+  const task = await prisma.taskItem.findFirst({ where: { id, userId }, select: { id: true, repeat: true, recurrence: true, scheduledDate: true, dueDate: true } });
   if (!task) return null;
   const title = fields.title.trim();
   if (!title) throw new Error("A tarefa precisa de um nome.");
   const options = await check(userId, fields);
+  // Um rótulo sem regra (repete toda semana, mas sem dia para saber qual) fica como está.
+  const unknownRule = !effectiveRepeat(task.repeat, task.recurrence, task.scheduledDate ?? task.dueDate);
+  const recurrence = fields.repeat ? labelFor(fields.repeat, options.recurrences) : unknownRule ? task.recurrence : null;
   return prisma.taskItem.update({
     where: { id },
     data: {
@@ -63,22 +71,29 @@ export async function updateTask(userId: number, id: number, fields: TaskFields)
       areaColor: options.areas.find((a) => a.name === fields.area)?.color ?? null,
       priority: fields.priority,
       effort: fields.effort,
-      recurrence: fields.recurrence,
+      // O Notion só tem o rótulo; a regra inteira fica aqui.
+      recurrence,
+      repeat: fields.repeat,
       minutes: fields.minutes,
       startTime: fields.time,
-      scheduledDate: fields.when,
+      // Repete sem dia: começa na primeira ocorrência.
+      scheduledDate: fields.when ?? (fields.repeat && !fields.due ? firstOccurrence(fields.repeat, today()) : null),
       dueDate: fields.due,
       notionDirty: true,
     },
   });
 }
 
-/** Conclui ou reabre. Ao reabrir, volta para o status de antes (por exemplo, "Fazendo"). */
+/**
+ * Conclui ou reabre. Ao reabrir, volta para o status de antes (por exemplo, "Fazendo").
+ * Se a tarefa repete, concluir faz nascer a próxima, e reabrir a tira; `trash` são as
+ * páginas do Notion que saíram.
+ */
 export async function setTaskDone(userId: number, id: number, done: boolean, previous?: string | null) {
-  const task = await prisma.taskItem.findFirst({ where: { id, userId }, select: { id: true } });
+  const task = await prisma.taskItem.findFirst({ where: { id, userId } });
   if (!task) return null;
   const back = previous && groupForName(previous) !== "done" ? previous : null;
-  return prisma.taskItem.update({
+  const updated = await prisma.taskItem.update({
     where: { id },
     data: {
       status: done ? STATUS.done : (back ?? STATUS.todo),
@@ -87,6 +102,10 @@ export async function setTaskDone(userId: number, id: number, done: boolean, pre
       notionDirty: true,
     },
   });
+  const wasDone = task.statusGroup === "done";
+  if (done && !wasDone) await spawnNext(updated, today());
+  const trash = !done && wasDone ? await unspawn(task) : [];
+  return { task: updated, trash };
 }
 
 /** Muda o "Quando". Devolve o dia de antes, para desfazer; null se a tarefa não existe. */

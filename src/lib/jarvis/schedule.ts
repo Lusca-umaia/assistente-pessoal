@@ -1,6 +1,7 @@
 import type { DashboardData, PersonalTask } from "@/@types/dashboard";
 import { clockLabel, estimate, minutesOfDay } from "@/lib/focus/plan";
 import { minutesOfTime } from "@/lib/tasks/dates";
+import { describeRepeat } from "@/lib/tasks/repeat";
 import { day } from "@/utils/date";
 
 /**
@@ -76,4 +77,19 @@ export function timedAhead(data: DashboardData): string[] {
       const start = minutesOfTime(t.time!);
       return `${day(t.date!).format("dddd, DD/MM")}: ${range(start, start + estimate(t, data.rhythm))} ${t.title}`;
     });
+}
+
+/** As tarefas que repetem, uma linha por tarefa: a regra, a hora e a próxima ocorrência. */
+export function repeatingTasks(data: DashboardData): string[] {
+  const nearest = new Map<string, PersonalTask>();
+  for (const t of [...data.tasks.open].sort((a, b) => (a.date ?? "9999").localeCompare(b.date ?? "9999"))) {
+    const name = t.title.toLowerCase();
+    if ((t.repeat || data.tasks.recurring.some((r) => r.key === t.key)) && !nearest.has(name)) nearest.set(name, t);
+  }
+  return [...nearest.values()].slice(0, 25).map((t) => {
+    const rule = describeRepeat(t.repeat) ?? `${t.recurrence?.toLowerCase() ?? "repete"}, sem dia certo`;
+    const at = t.time ? `, às ${t.time}` : ", sem hora (é para fazer no dia)";
+    const next = t.date ? `; a próxima é ${t.date === data.today ? "hoje" : day(t.date).format("dddd, DD/MM")}` : "";
+    return `${t.title}: ${rule}${at}${next}`;
+  });
 }

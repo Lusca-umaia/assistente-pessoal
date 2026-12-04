@@ -28,9 +28,9 @@ export async function setTaskDone(taskId: number, done: boolean) {
 /** Conclui ou reabre uma tarefa. Ao reabrir, `previous` é o status que ela tinha. */
 export async function setTaskItemDoneAction(taskId: number, done: boolean, previous?: string): Promise<Result<null>> {
   const user = await requireUser();
-  const task = await store.setTaskDone(user.id, taskId, done === true, typeof previous === "string" ? previous : null);
-  if (!task) return NOT_FOUND;
-  mirrorLater(user.id);
+  const result = await store.setTaskDone(user.id, taskId, done === true, typeof previous === "string" ? previous : null);
+  if (!result) return NOT_FOUND;
+  mirrorLater(user.id, result.trash);
   revalidatePath("/");
   return { ok: true, data: null };
 }

@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import type { ProposalInput } from "@/utils/validations/task-schema";
 import { MAX_DAYS_AHEAD, type TaskFields } from "./proposal";
 import { createTask, deleteTask, setTaskDate, updateTask } from "./store";
+import { effectiveRepeat } from "./repeat";
 
 /** Quantas mudanças sugeridas pela IA podem ser gravadas por dia. */
 const AI_CHANGES_PER_DAY = 25;
@@ -40,6 +41,7 @@ const snapshotSchema = z.object({
   // Mudanças gravadas antes da duração existir não a têm.
   minutes: z.number().int().nullable().optional(),
   startTime: z.string().nullable().optional(),
+  repeat: z.string().nullable().optional(),
   scheduledDate: z.string().nullable(),
   dueDate: z.string().nullable(),
   completedAt: z.string().nullable(),
@@ -64,6 +66,7 @@ async function snapshotOf(userId: number, id: number): Promise<{ snapshot: Snaps
       recurrence: task.recurrence,
       minutes: task.minutes,
       startTime: task.startTime,
+      repeat: task.repeat,
       scheduledDate: task.scheduledDate,
       dueDate: task.dueDate,
       completedAt: task.completedAt?.toISOString() ?? null,
@@ -77,7 +80,7 @@ async function snapshotOf(userId: number, id: number): Promise<{ snapshot: Snaps
       due: task.dueDate,
       priority: task.priority,
       effort: task.effort,
-      recurrence: task.recurrence,
+      repeat: effectiveRepeat(task.repeat, task.recurrence, task.scheduledDate ?? task.dueDate),
       minutes: task.minutes,
       time: task.startTime,
     },
@@ -163,6 +166,7 @@ async function restoredFields(userId: number, s: Snapshot) {
     recurrence: s.recurrence,
     minutes: s.minutes ?? null,
     startTime: s.startTime ?? null,
+    repeat: s.repeat ?? null,
     scheduledDate: s.scheduledDate,
     dueDate: s.dueDate,
     completedAt: s.completedAt ? new Date(s.completedAt) : null,

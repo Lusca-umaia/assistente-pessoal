@@ -13,7 +13,8 @@ export interface TaskFields {
   due: string | null; // Prazo
   priority: string | null; // Prioridade
   effort: string | null; // Esforço
-  recurrence: string | null; // Recorrência
+  /** Repetição (src/lib/tasks/repeat.ts). No Notion vira a Recorrência: "Diária", "Semanal" ou "Mensal". */
+  repeat: string | null;
   /** Duração, em minutos. Fica só aqui: o Notion não tem esse campo. */
   minutes: number | null;
   /** Hora marcada, "HH:MM". Também fica só aqui. */
@@ -77,14 +78,14 @@ export interface DeleteItem {
 export type ProposalItem = CreateItem | MoveItem | EditItem | DeleteItem;
 
 /** Os campos de uma tarefa da lista, no formato da proposta. */
-export const fieldsOf = (t: { title: string; area: string | null; when: string | null; dueDate: string | null; priority: string | null; effort: string | null; recurrence: string | null; minutes: number | null; time: string | null }): TaskFields => ({
+export const fieldsOf = (t: { title: string; area: string | null; when: string | null; dueDate: string | null; priority: string | null; effort: string | null; repeat: string | null; minutes: number | null; time: string | null }): TaskFields => ({
   title: t.title,
   area: t.area,
   when: t.when,
   due: t.dueDate,
   priority: t.priority,
   effort: t.effort,
-  recurrence: t.recurrence,
+  repeat: t.repeat,
   minutes: t.minutes,
   time: t.time,
 });
@@ -127,7 +128,7 @@ export const MAX_MINUTES = 12 * 60;
 /** Datas muito distantes costumam ser engano. */
 export const MAX_DAYS_AHEAD = 400;
 
-const EMPTY_FIELDS: TaskFields = { title: "", area: null, when: null, due: null, priority: null, effort: null, recurrence: null, minutes: null, time: null };
+const EMPTY_FIELDS: TaskFields = { title: "", area: null, when: null, due: null, priority: null, effort: null, repeat: null, minutes: null, time: null };
 
 let counter = 0;
 export const newItemId = () => `item-${Date.now().toString(36)}-${counter++}`;

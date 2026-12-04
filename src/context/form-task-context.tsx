@@ -35,6 +35,7 @@ export function FormTaskProvider({ task, onDone, children }: { task: PersonalTas
       priority: task.priority ?? "",
       minutes: task.minutes?.toString() ?? "",
       time: task.time ?? "",
+      repeat: task.repeat,
     },
   });
 
@@ -48,7 +49,7 @@ export function FormTaskProvider({ task, onDone, children }: { task: PersonalTas
             due: data.due,
             priority: data.priority,
             effort: task.effort,
-            recurrence: task.recurrence,
+            repeat: data.repeat,
             minutes: data.minutes,
             time: data.time,
           }).catch(() => null)

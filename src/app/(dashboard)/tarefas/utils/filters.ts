@@ -121,8 +121,16 @@ function byCompletion(tasks: PersonalTask[], today: string): Group[] {
   ];
 }
 
+/** As que repetem, todas, de qualquer dia: o lugar de ver e mudar as regras. */
+const isRepeating = (t: PersonalTask, periods: Map<string, Period>) => t.repeat !== null || periods.get(t.key) === "recorrentes";
+
 /** Aplica os filtros e agrupa. Grupos vazios saem. */
 export function groupTasks(data: DashboardData, done: PersonalTask[], filters: Filters, periods: Map<string, Period>): Group[] {
+  if (filters.period === "recorrentes") {
+    const visible = data.tasks.open.filter((t) => matches(t, filters) && isRepeating(t, periods)).sort(byDate);
+    const groups = filters.groupBy === "area" ? byArea(visible, data) : [{ id: "recorrentes", title: "Recorrentes", tasks: visible, showDay: true }];
+    return groups.filter((g) => g.tasks.length > 0);
+  }
   if (filters.period === "concluidas") {
     const visible = done.filter((t) => matches(t, filters));
     const groups = filters.groupBy === "area" ? byArea(visible, data) : byCompletion(visible, data.today);
@@ -139,6 +147,7 @@ export function groupTasks(data: DashboardData, done: PersonalTask[], filters: F
 export function countByPeriod(data: DashboardData, filters: Filters, periods: Map<string, Period>) {
   const counts: Record<Period, number> = { atrasadas: 0, hoje: 0, semana: 0, depois: 0, "sem-data": 0, recorrentes: 0 };
   for (const t of data.tasks.open) if (matches(t, filters)) counts[periods.get(t.key)!]++;
+  counts.recorrentes = data.tasks.open.filter((t) => matches(t, filters) && isRepeating(t, periods)).length;
   return counts;
 }
 

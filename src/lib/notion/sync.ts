@@ -2,6 +2,7 @@ import { day, today } from "@/utils/date";
 import { env } from "@/lib/env";
 import { prisma } from "@/lib/prisma";
 import { sameName } from "@/lib/tasks/areas";
+import { spawnNext } from "@/lib/tasks/recurring";
 import { getNotionConfig, type NotionConfig } from "@/lib/notion/config";
 import { type NotionBase, openBase, pushTask } from "./mirror";
 import { fetchNotionPage, fetchNotionTasks, type NotionTaskData, trashNotionTask } from "./tasks";
@@ -137,16 +138,16 @@ const fieldsOf = (t: NotionTaskData) => ({
 
 /**
  * A cópia nova de uma tarefa que se repete herda da anterior o que só existe aqui:
- * o horário e a duração. Assim, "academia às 19h" vale para os próximos dias também.
+ * o horário, a duração e a regra. Assim, "academia às 19h" vale para os próximos dias também.
  */
 async function carried(userId: number, t: NotionTaskData) {
   if (!t.recurrence || /^(única|unica|once)$/i.test(t.recurrence)) return {};
   const last = await prisma.taskItem.findFirst({
     where: { userId, title: t.title, recurrence: t.recurrence },
     orderBy: [{ scheduledDate: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }],
-    select: { startTime: true, minutes: true },
+    select: { startTime: true, minutes: true, repeat: true },
   });
-  return last ? { startTime: last.startTime, minutes: last.minutes } : {};
+  return last ? { startTime: last.startTime, minutes: last.minutes, repeat: last.repeat } : {};
 }
 
 /** Traz o que mudou no Notion. Devolve quantas tarefas vieram de lá. */
@@ -155,7 +156,7 @@ async function pull(userId: number, config: NotionConfig, base: NotionBase) {
   const now = new Date();
   const linked = await prisma.taskItem.findMany({
     where: { userId, notionPageId: { not: null } },
-    select: { id: true, notionPageId: true, notionEditedAt: true, notionDirty: true, statusGroup: true, completedAt: true },
+    select: { id: true, notionPageId: true, notionEditedAt: true, notionDirty: true, statusGroup: true, completedAt: true, recurrence: true },
   });
   const byPage = new Map(linked.map((t) => [t.notionPageId!, t]));
   const firstTime = linked.length === 0;
@@ -171,6 +172,17 @@ async function pull(userId: number, config: NotionConfig, base: NotionBase) {
   const apply = async (t: NotionTaskData) => {
     const before = byPage.get(t.notionPageId);
     if (!before) {
+      // Uma cópia que o modelo do Notion fez de uma ocorrência que o Jarvis já criou:
+      // liga a página a ela, ou deixa a página de fora se a ocorrência já tem a sua.
+      const date = t.scheduledDate ?? t.dueDate;
+      const twin =
+        date && t.recurrence && !/^(única|unica|once)$/i.test(t.recurrence)
+          ? await prisma.taskItem.findFirst({ where: { userId, title: t.title, statusGroup: { not: "done" }, OR: [{ scheduledDate: date }, { scheduledDate: null, dueDate: date }] } })
+          : null;
+      if (twin) {
+        if (!twin.notionPageId) await prisma.taskItem.update({ where: { id: twin.id }, data: { notionPageId: t.notionPageId, url: t.url, notionEditedAt: t.notionEditedAt, syncedAt: now } });
+        return;
+      }
       await prisma.taskItem.create({
         data: { userId, notionPageId: t.notionPageId, ...fieldsOf(t), ...(await carried(userId, t)), completedAt: completedAt(t, undefined), createdAt: t.notionEditedAt, syncedAt: now },
       });
@@ -178,7 +190,11 @@ async function pull(userId: number, config: NotionConfig, base: NotionBase) {
     }
     if (before.notionDirty) return;
     if (before.notionEditedAt && before.notionEditedAt.getTime() >= t.notionEditedAt.getTime()) return;
-    await prisma.taskItem.update({ where: { id: before.id }, data: { ...fieldsOf(t), completedAt: completedAt(t, before), syncedAt: now } });
+    // A Recorrência mudou lá: a regra daqui sai, e vale a do rótulo novo.
+    const relabeled = before.recurrence !== t.recurrence ? { repeat: null } : {};
+    const updated = await prisma.taskItem.update({ where: { id: before.id }, data: { ...fieldsOf(t), ...relabeled, completedAt: completedAt(t, before), syncedAt: now } });
+    // Concluída lá: a próxima nasce aqui.
+    if (before.statusGroup !== "done" && t.statusGroup === "done") await spawnNext(updated, today());
   };
 
   for (const t of tasks) await apply(t);

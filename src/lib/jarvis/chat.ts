@@ -19,7 +19,7 @@ import { TOPIC_LABELS } from "@/lib/news/topics";
 import { asksForDigest, digestLines, getDigest } from "./emails";
 import { findMeetings } from "./meetings";
 import { routineContext } from "./routine";
-import { timedAhead, todaySchedule } from "./schedule";
+import { repeatingTasks, timedAhead, todaySchedule } from "./schedule";
 import { factsFor } from "./facts";
 import { addressOf, keepsAboutHere, persona } from "./persona";
 import { type Finding, getArticleText, searchNews, searchWikipedia } from "@/services/search/web";
@@ -206,10 +206,12 @@ export function dayContext(data: DashboardData, model: Pick<Model, "seesPrivate"
     .join("; ");
   const schedule = todaySchedule(data, new Date());
   const timed = timedAhead(data);
+  const repeating = repeatingTasks(data);
   return [
     ...steps.map((s) => `[${s}] ${factsFor(s, data).join(" ")}`),
     schedule.length > 0 && `[hoje, hora a hora] ${schedule.join("; ")}`,
     timed.length > 0 && `[tarefas com hora marcada nos próximos dias] ${timed.join(" | ")}`,
+    repeating.length > 0 && `[tarefas que repetem] ${repeating.join(" | ")}`,
     ...data.week.slice(1).flatMap((d, i) => {
       const open = [...new Map([...d.tasks, ...d.deadlines].filter((t) => t.statusGroup !== "done").map((t) => [t.key, t])).values()];
       const list = open.map((t) => `${t.title}${t.dueDate === d.date ? " (prazo)" : ""}`).join("; ");

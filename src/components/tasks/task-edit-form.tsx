@@ -8,6 +8,7 @@ import { useDashboard } from "@/context/dashboard-context";
 import { useFormTask } from "@/context/form-task-context";
 import { durationLabel, estimate } from "@/lib/focus/plan";
 import { MAX_MINUTES, MIN_MINUTES } from "@/lib/tasks/proposal";
+import { RepeatPicker } from "./repeat-picker";
 
 /**
  * Edição na própria linha. As suas tarefas têm todos os campos; as que vieram
@@ -87,9 +88,19 @@ export function TaskEditForm() {
                 className={inputClass}
               />
             </Field>
-            <Field label="Horário" error={errors.time?.message} hint={!watch("time") ? "Vazio: o Jarvis encaixa onde couber." : undefined}>
+            <Field label="Horário" error={errors.time?.message} hint={!watch("time") ? "Vazio: é para fazer no dia, sem hora." : undefined}>
               <input type="time" step={300} {...register("time")} aria-label="Horário marcado" aria-invalid={Boolean(errors.time)} className={inputClass} />
             </Field>
+            {/* Não é um <label>: os dias da semana são botões. */}
+            <div className="min-w-0 sm:col-span-2">
+              <span className="mb-1.5 block text-sm text-ink-2">Repetição</span>
+              <Controller
+                control={control}
+                name="repeat"
+                render={({ field }) => <RepeatPicker value={field.value} onChange={field.onChange} date={watch("when") || data.today} />}
+              />
+              {errors.repeat?.message && <span className="mt-1.5 block text-sm text-late">{errors.repeat.message}</span>}
+            </div>
           </>
         )}
       </div>

@@ -25,10 +25,13 @@ export interface PersonalTask {
   areaColor: string | null;
   priority: string | null;
   effort: string | null;
+  /** Rótulo do Notion: "Diária", "Semanal"... */
   recurrence: string | null;
+  /** A regra que vale (src/lib/tasks/repeat.ts): a salva aqui ou a que sai do rótulo. Null: não repete. */
+  repeat: string | null;
   /** Duração dita pela pessoa ou sugerida pela IA, em minutos. Vazia: estimada (src/lib/focus/plan.ts). */
   minutes: number | null;
-  /** Hora marcada ("18:30"), quando a tarefa tem horário certo; null deixa o Jarvis encaixar. */
+  /** Hora marcada ("18:30"), quando a tarefa tem horário certo. Null: é para fazer no dia, fora da linha de horas. */
   time: string | null;
   /** "Quando": o dia em que vai fazer. É o que aparece no calendário. */
   when: string | null;

@@ -4,6 +4,7 @@ import type { UpcomingEvent } from "@/lib/focus/closing";
 import { estimate, rankTasks } from "@/lib/focus/plan";
 import { durationLabel } from "@/lib/focus/plan";
 import { dateLabel } from "./dates";
+import { describeRepeat } from "./repeat";
 import { type CreateItem, type EditItem, MAX_ITEMS, type MoveItem, newItemId, type Proposal, type ProposalItem, type TaskFields } from "./proposal";
 
 /** Escolha do dia por regra: prazo, dias de descanso, horas por dia, agenda e o que já está marcado. */
@@ -13,8 +14,11 @@ const isOpen = (t: PersonalTask) => t.statusGroup !== "done";
 /** Acontece num dia certo: não se adianta uma prova. */
 const FIXED = /(^|[\s-])(ap\s?\d|prova|exame|apresenta[çc][ãa]o|semin[áa]rio|reuni[ãa]o|entrevista|consulta)\b/i;
 
-/** Nasce sozinha todo dia por um modelo do Notion: o Jarvis não mexe. */
-export const isDaily = (t: Pick<PersonalTask, "recurrence">) => /^di[áa]ri/i.test(t.recurrence ?? "");
+/** Repete: o dia de cada ocorrência vem da regra (src/lib/tasks/repeat.ts), e a próxima nasce sozinha. */
+export const repeats = (t: Pick<PersonalTask, "repeat">) => t.repeat !== null;
+
+/** Repete todo dia. */
+export const isDaily = (t: Pick<PersonalTask, "repeat">) => t.repeat === "d";
 
 /** Tem dia certo: já aparece no calendário de prazos, sem precisar do Quando. */
 export const hasFixedDay = (t: Pick<PersonalTask, "title" | "dueDate">) => t.dueDate !== null && FIXED.test(t.title);
@@ -88,7 +92,7 @@ export function arrange(data: DashboardData, events: UpcomingEvent[], scope: Arr
     week: [...overdue, ...soon, ...backlog.filter((t) => /alta|high/i.test(t.priority ?? ""))],
     undated: [...soon, ...backlog],
   };
-  const wanted = new Map(pool[scope].filter((t) => t.source === "local" && !isDaily(t) && (area === null || t.area === area)).map((t) => [t.key, t]));
+  const wanted = new Map(pool[scope].filter((t) => t.source === "local" && !repeats(t) && (area === null || t.area === area)).map((t) => [t.key, t]));
   if (wanted.size === 0) return null;
 
   // Na ordem de importância: quem é mais urgente escolhe o dia primeiro.
@@ -118,6 +122,7 @@ function createText({ fields }: CreateItem, today: string) {
     fields.priority && `prioridade ${fields.priority.toLowerCase()}`,
     fields.effort && `esforço ${fields.effort.toLowerCase()}`,
     fields.time && `às ${fields.time}`,
+    fields.repeat && `repetindo ${describeRepeat(fields.repeat)}`,
     fields.minutes && `cerca de ${durationLabel(fields.minutes)}`,
   ].filter(Boolean);
   return `criar ${fields.title}${parts.length ? `, ${parts.join(", ")}` : ", sem dia marcado"}`;
@@ -131,7 +136,7 @@ export const FIELD_LABELS: Record<keyof TaskFields, string> = {
   due: "prazo",
   priority: "prioridade",
   effort: "esforço",
-  recurrence: "recorrência",
+  repeat: "repetição",
   minutes: "duração",
   time: "horário",
 };
@@ -140,13 +145,14 @@ export const FIELD_LABELS: Record<keyof TaskFields, string> = {
 export function fieldValue(field: keyof TaskFields, value: string | number | null, today: string) {
   if (value === null) return "nenhum";
   if (typeof value === "number") return durationLabel(value);
+  if (field === "repeat") return describeRepeat(value) ?? value;
   return field === "when" || field === "due" ? dateLabel(value, today) : value;
 }
 
 function editText({ title, changes }: EditItem, today: string) {
   const parts = (Object.keys(changes) as (keyof TaskFields)[]).map((field) => {
     const value = changes[field] ?? null;
-    return value === null ? `tirar ${field === "area" || field === "minutes" ? "a" : "o"} ${FIELD_LABELS[field]}` : `${FIELD_LABELS[field]} para ${fieldValue(field, value, today)}`;
+    return value === null ? `${field === "repeat" ? "parar de repetir" : `tirar ${field === "area" || field === "minutes" ? "a" : "o"} ${FIELD_LABELS[field]}`}` : `${FIELD_LABELS[field]} para ${fieldValue(field, value, today)}`;
   });
   return `mudar ${title}: ${joinList(parts)}`;
 }

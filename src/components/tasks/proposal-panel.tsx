@@ -15,12 +15,13 @@ import { durationLabel, estimate } from "@/lib/focus/plan";
 import { type CreateItem, type DeleteItem, type EditItem, MAX_MINUTES, MAX_TITLE, MIN_MINUTES, type MoveItem, type ProposalItem, type TaskFields } from "@/lib/tasks/proposal";
 import { problemOf } from "@/utils/validations/task-schema";
 import { AreaManager } from "./area-manager";
+import { RepeatPicker } from "./repeat-picker";
 import type { ProposalState } from "@/hooks/use-proposal";
 
 /** Campo da ficha: rótulo, valor editável no lugar e, se veio deduzido, a marca. */
-function Fact({ label, guessed, before, children }: { label: string; guessed: boolean; before?: string; children: React.ReactNode }) {
+function Fact({ label, guessed, before, className, children }: { label: string; guessed: boolean; before?: string; className?: string; children: React.ReactNode }) {
   return (
-    <div className="min-w-0 border-l border-line pl-3">
+    <div className={cn("min-w-0 border-l border-line pl-3", className)}>
       <dt className="text-sm text-ink-3">{label}</dt>
       <dd className="mt-0.5">
         {children}
@@ -117,7 +118,23 @@ function MinutesFact({ value, estimated, onChange, disabled, guessed, before }: 
   );
 }
 
-/** Hora marcada. Vazia: o Jarvis encaixa a tarefa onde couber. */
+/** Como a tarefa se repete. */
+function RepeatFact({ value, date, onChange, disabled, before }: {
+  value: string | null;
+  date: string;
+  onChange: (value: string | null) => void;
+  disabled: boolean;
+  before?: string;
+}) {
+  return (
+    // Os dias da semana pedem espaço: ocupa duas colunas.
+    <Fact label="Repetição" guessed={false} before={before} className="col-span-2">
+      <RepeatPicker value={value} onChange={onChange} date={date} variant="bare" disabled={disabled} />
+    </Fact>
+  );
+}
+
+/** Hora marcada. Vazia: é para fazer no dia, fora da linha de horas. */
 function TimeFact({ value, onChange, disabled, guessed, before }: {
   value: string | null;
   onChange: (value: string | null) => void;
@@ -172,7 +189,7 @@ function CreateRow({ item, state, alone, pending }: { item: CreateItem; state: P
         )}
       </div>
 
-      <dl className={cn("grid grid-cols-2 gap-x-4 gap-y-4 sm:grid-cols-4 lg:grid-cols-8", pending && "motion-safe:animate-pulse")}>
+      <dl className={cn("grid grid-cols-2 gap-x-4 gap-y-4 sm:grid-cols-4 lg:grid-cols-5", pending && "motion-safe:animate-pulse")}>
         <PickFact
           label="Área"
           value={fields.area}
@@ -187,7 +204,7 @@ function CreateRow({ item, state, alone, pending }: { item: CreateItem; state: P
         <DateFact label="Prazo" value={fields.due} min={data.today} onChange={(due) => set({ due })} disabled={saving} guessed={false} />
         <PickFact label="Prioridade" value={fields.priority} options={options?.priorities ?? []} onChange={(priority) => set({ priority })} disabled={saving} guessed={guessed("priority")} />
         <PickFact label="Esforço" value={fields.effort} options={options?.efforts ?? []} onChange={(effort) => set({ effort })} disabled={saving} guessed={guessed("effort")} />
-        <PickFact label="Recorrência" value={fields.recurrence} options={options?.recurrences ?? []} onChange={(recurrence) => set({ recurrence })} disabled={saving} guessed={false} />
+        <RepeatFact value={fields.repeat} date={fields.when ?? data.today} onChange={(repeat) => set({ repeat })} disabled={saving} />
         <MinutesFact value={fields.minutes} estimated={estimate(fields, data.rhythm)} onChange={(minutes) => set({ minutes })} disabled={saving} guessed={guessed("minutes")} />
         <TimeFact value={fields.time} onChange={(time) => set({ time })} disabled={saving} guessed={false} />
       </dl>
@@ -292,10 +309,21 @@ function EditRow({ item, state }: { item: EditItem; state: ProposalState }) {
             before={item.current.minutes === null ? `estimada, ${durationLabel(estimate({ ...item.current }, data.rhythm))}` : before(field)}
           />
         );
+      case "repeat":
+        return (
+          <RepeatFact
+            key={field}
+            value={item.changes.repeat ?? null}
+            date={item.changes.when ?? item.current.when ?? data.today}
+            onChange={(repeat) => set({ repeat })}
+            disabled={saving}
+            before={before(field)}
+          />
+        );
       case "time":
         return <TimeFact key={field} value={item.changes.time ?? null} onChange={(time) => set({ time })} disabled={saving} guessed={false} before={before(field)} />;
       default: {
-        const list = { area: options.areas.map((a) => a.name), priority: options.priorities, effort: options.efforts, recurrence: options.recurrences }[field];
+        const list = { area: options.areas.map((a) => a.name), priority: options.priorities, effort: options.efforts }[field];
         return <PickFact key={field} label={label} value={item.changes[field] ?? null} options={list} onChange={(v) => set({ [field]: v })} disabled={saving} guessed={false} before={before(field)} />;
       }
     }

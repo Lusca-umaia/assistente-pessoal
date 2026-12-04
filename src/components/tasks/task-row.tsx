@@ -1,7 +1,7 @@
 "use client";
 
 import { useOptimistic, useState, useTransition } from "react";
-import { CalendarPlusIcon, PencilIcon, SendIcon, Trash2Icon } from "lucide-react";
+import { CalendarPlusIcon, PencilIcon, RepeatIcon, SendIcon, Trash2Icon } from "lucide-react";
 import { toast } from "sonner";
 import { deleteMeetingTaskAction, deleteTaskItemAction, setTaskDone, setTaskItemDoneAction } from "@/actions/tasks";
 import { Area } from "@/components/area";
@@ -12,6 +12,7 @@ import { cn } from "@/utils/cn";
 import type { PersonalTask } from "@/@types/dashboard";
 import { dateLabel, minutesOfTime } from "@/lib/tasks/dates";
 import { clockLabel } from "@/lib/focus/plan";
+import { describeRepeat } from "@/lib/tasks/repeat";
 import { FormTaskProvider } from "@/context/form-task-context";
 import { useProposalContext } from "@/context/proposal-context";
 import { TaskEditForm } from "./task-edit-form";
@@ -87,7 +88,12 @@ export function TaskRow({ task, showDay = false, hideArea = false, placeable = f
     !hideArea && task.area && <Area key="area" name={task.area} color={task.areaColor} />,
     group === "doing" && "em andamento",
     /alta|high/i.test(task.priority ?? "") && "prioridade alta",
-    task.recurrence && !/^única$/i.test(task.recurrence) && task.recurrence.toLowerCase(),
+    task.repeat && (
+      <span key="repeat" className="inline-flex items-center gap-1">
+        <RepeatIcon className="size-3.5" aria-hidden />
+        {describeRepeat(task.repeat)}
+      </span>
+    ),
     task.source === "meeting" && "de uma reunião",
     date && (
       <span key="date" className={cn(date.late && "text-late", date.due && "text-due")}>

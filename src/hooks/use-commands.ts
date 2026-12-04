@@ -17,6 +17,7 @@ import type { PersonalTask } from "@/@types/dashboard";
 import { readStored } from "@/hooks";
 import type { Desk } from "@/hooks/use-desk";
 import type { Show } from "@/hooks/use-show";
+import { firstOccurrence, parseRepeat } from "@/lib/tasks/repeat";
 
 /** O que fazer com o que foi dito. */
 type Outcome =
@@ -112,7 +113,7 @@ export function useCommands({ desk, show, openClosing }: { desk: Desk; show: Sho
         ...(fields.area && !guessedArea && { area: fields.area }),
         ...(fields.priority && { priority: fields.priority }),
         ...(fields.effort && { effort: fields.effort }),
-        ...(fields.recurrence && { recurrence: fields.recurrence }),
+        ...(fields.repeat && { repeat: fields.repeat }),
       };
       const hint = guessByRule(fields.title, options);
       const guessed: GuessedField[] = guessedArea && fields.area ? ["area"] : [];
@@ -295,6 +296,11 @@ export function useCommands({ desk, show, openClosing }: { desk: Desk; show: Sho
         if (/^(nenhum|nenhuma|sem|tirar|remover)\b/i.test(value)) return null;
         return parseTime(value) ?? undefined;
       };
+      /** Repetição dita; null para "nenhuma"; undefined se não veio ou não deu para entender. */
+      const repeatOf = (date: string) => {
+        const value = text("repeticao");
+        return value ? parseRepeat(value, date) : undefined;
+      };
       /** A tarefa com esse nome; ou a resposta quando não dá para saber qual é. */
       const taskNamed = (said: string) => {
         const match = findTask(said, data.tasks.open);
@@ -315,10 +321,14 @@ export function useCommands({ desk, show, openClosing }: { desk: Desk; show: Sho
         case LIVE_TOOLS.create: {
           const title = text("titulo");
           if (!title) return reply("Qual é a tarefa?", { stay: true });
+          const when = dateOf("quando") ?? null;
+          const repeat = repeatOf(when ?? data.today) ?? null;
           const fields: Partial<TaskFields> = {
             title: title.charAt(0).toUpperCase() + title.slice(1),
             area: pick("area", options.areas.map((a) => a.name)),
-            when: dateOf("quando") ?? null,
+            // Repete sem dia dito: começa na primeira ocorrência.
+            when: when ?? (repeat && firstOccurrence(repeat, data.today)),
+            repeat,
             due: dateOf("prazo") ?? null,
             priority: pick("prioridade", options.priorities),
             effort: pick("esforco", options.efforts),
@@ -352,6 +362,7 @@ export function useCommands({ desk, show, openClosing }: { desk: Desk; show: Sho
             effort: pick("esforco", options.efforts) ?? undefined,
             minutes: minutesOf() ?? undefined,
             time: timeOf(),
+            repeat: repeatOf(when ?? task.when ?? data.today),
           });
           if (!item) return reply(`${task.title} já está assim.`);
           // Só o dia muda: é uma remarcação.

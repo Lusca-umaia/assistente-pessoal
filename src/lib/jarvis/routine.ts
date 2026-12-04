@@ -9,7 +9,7 @@ import { day } from "@/utils/date";
 import { withTimeout } from "@/utils/promise";
 import { joinList } from "@/utils/speech-text";
 import { seriesKey } from "./meetings";
-import { timedAhead, todaySchedule } from "./schedule";
+import { repeatingTasks, timedAhead, todaySchedule } from "./schedule";
 
 /**
  * A rotina da pessoa, para perguntas como "a que horas é a academia?", "quando
@@ -102,6 +102,7 @@ export async function routineContext(user: User, data: DashboardData, now: Date)
 
   const series = seriesOf([...history, ...todays, ...ahead]);
   const timed = timedAhead(data);
+  const repeating = repeatingTasks(data);
   const today = todaySchedule(data, now);
 
   return [
@@ -114,6 +115,7 @@ export async function routineContext(user: User, data: DashboardData, now: Date)
         : `[próximos dias na agenda, até 14 dias] ${days.length ? days.join(" | ") : "nada marcado"}`,
     series.length > 0 && `[o que se repete na agenda] ${series.join(" | ")}`,
     timed.length > 0 && `[tarefas com hora marcada nos próximos dias] ${timed.join(" | ")}`,
+    repeating.length > 0 && `[tarefas que repetem] ${repeating.join(" | ")}`,
     `[expediente] das ${user.workStart} às ${user.workEnd}`,
   ]
     .filter(Boolean)

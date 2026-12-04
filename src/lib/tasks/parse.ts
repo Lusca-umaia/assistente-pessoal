@@ -1,6 +1,7 @@
 import type { PersonalTask } from "@/@types/dashboard";
 import { DATE_SOURCE, DURATION_SOURCE, minutesOfTime, parseDate, parseMinutes, parseTime, TIME_SOURCE } from "./dates";
 import { MAX_TITLE, type TaskFields, type TaskOptions } from "./proposal";
+import { firstOccurrence, parseRepeat, REPEAT_SOURCE } from "./repeat";
 
 /**
  * "Cria uma tarefa CG - AP3 para sexta, prazo dia 10, prioridade alta" → campos.
@@ -43,12 +44,6 @@ export function newTaskRequest(text: string): string | null {
   return null;
 }
 
-const RECURRENCE: [RegExp, RegExp][] = [
-  [/\b(?:todo dia|todos os dias|diariamente|di[áa]ria)\b/i, /di[áa]ri/i],
-  [/\b(?:toda semana|semanalmente|semanal)\b/i, /^semanal/i],
-  [/\b(?:a cada (?:quinze|15) dias|quinzenalmente|quinzenal)\b/i, /quinzenal/i],
-  [/\b(?:todo m[êe]s|mensalmente|mensal)\b/i, /mensal/i],
-];
 
 /** Prefixos de título que se repetem: "CG - AP2", "CG - Lista" → CG, e a área deles. */
 export function knownPrefixes(tasks: Pick<PersonalTask, "title" | "area">[]) {
@@ -99,13 +94,13 @@ export function parseNewTask(request: string, today: string, options: TaskOption
   const start = range ? parseTime(range[1]) : at && parseTime(at[1]);
   const end = range ? parseTime(range[2]) : null;
   const span = start && end && minutesOfTime(end) > minutesOfTime(start) ? minutesOfTime(end) - minutesOfTime(start) : null;
+  // A repetição antes das datas: "toda segunda" não é o dia, e "todo dia 10" não é prazo.
+  const repeating = take(new RegExp(`[\\s,]+(?:e |que )?(?:(?:se )?repet(?:e|indo)\\s+|com repeti[çc][ãa]o\\s+|com recorr[êe]ncia\\s+)?${REPEAT_SOURCE}(?=[\\s,.;]|$)`, "i"));
   const due = take(new RegExp(`[\\s,]+(?:com |e )?(?:o )?(?:prazo|entrega|vencimento|vence|vencendo|at[ée]|para entregar)(?: é| de| para| pra| em| at[ée]| no| na)*\\s+${DATE_SOURCE}(?=[\\s,.;]|$)`, "i"));
   const priority = take(/[\s,]+(?:e |com |de )?prioridade\s+(alta|m[ée]dia|baixa)\b/i) ?? take(/[\s,]+(?:é |e )?(urgente)\b/i);
   const effort = take(/[\s,]+(?:e |com |de )?esfor[çc]o\s+(profundo|m[ée]dio|raso)(?=[\s,.;]|$)/i);
   // "que leva 40 minutos", "de 2 horas", "duração de uma hora e meia", ou solta no fim: "estudar uma hora".
   const duration = take(new RegExp(`[\\s,]+(?:e |que )?(?:leva|levando|dura|durando|com dura[çc][ãa]o de|dura[çc][ãa]o de|de|em)\\s+(?:uns |umas |cerca de |mais ou menos )?${DURATION_SOURCE}(?=[\\s,.;]|$)`, "i")) ?? take(new RegExp(`[\\s,]+${DURATION_SOURCE}(?=[\\s.]*$)`, "i"));
-  const recurring = RECURRENCE.find(([said]) => said.test(text));
-  if (recurring) take(new RegExp(`[\\s,]+(?:e |com )?(?:recorr[êe]ncia )?${recurring[0].source}`, "i"));
 
   // "na área Faculdade", "em Freela": só os nomes que existem na base.
   let area: string | null = null;
@@ -139,15 +134,19 @@ export function parseNewTask(request: string, today: string, options: TaskOption
   }
   const guessed = area ? null : (prefix?.area ?? areaLike(title, tasks));
 
+  const day = when && parseDate(when[1], today);
+  const repeat = repeating ? (parseRepeat(repeating[1], day || today) ?? null) : null;
+
   return {
     fields: {
       title,
       area: area ?? (guessed && options.areas.some((a) => a.name === guessed) ? guessed : null),
-      when: when && parseDate(when[1], today),
+      // Repete sem dia dito: começa na primeira ocorrência.
+      when: day || (repeat && firstOccurrence(repeat, today)),
       due: due && parseDate(due[1], today),
       priority: priority ? (/urgente/i.test(priority[1]) ? choose(options.priorities, "alta") : choose(options.priorities, priority[1])) : null,
       effort: effort && choose(options.efforts, effort[1]),
-      recurrence: recurring ? (options.recurrences.find((r) => recurring[1].test(r)) ?? null) : null,
+      repeat,
       minutes: span ?? (duration && parseMinutes(duration[1])),
       time: start,
     },
