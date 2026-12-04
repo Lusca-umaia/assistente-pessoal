@@ -135,6 +135,20 @@ const fieldsOf = (t: NotionTaskData) => ({
   notionEditedAt: t.notionEditedAt,
 });
 
+/**
+ * A cópia nova de uma tarefa que se repete herda da anterior o que só existe aqui:
+ * o horário e a duração. Assim, "academia às 19h" vale para os próximos dias também.
+ */
+async function carried(userId: number, t: NotionTaskData) {
+  if (!t.recurrence || /^(única|unica|once)$/i.test(t.recurrence)) return {};
+  const last = await prisma.taskItem.findFirst({
+    where: { userId, title: t.title, recurrence: t.recurrence },
+    orderBy: [{ scheduledDate: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }],
+    select: { startTime: true, minutes: true },
+  });
+  return last ? { startTime: last.startTime, minutes: last.minutes } : {};
+}
+
 /** Traz o que mudou no Notion. Devolve quantas tarefas vieram de lá. */
 async function pull(userId: number, config: NotionConfig, base: NotionBase) {
   const { tasks } = await fetchNotionTasks(config, base.mapping);
@@ -158,7 +172,7 @@ async function pull(userId: number, config: NotionConfig, base: NotionBase) {
     const before = byPage.get(t.notionPageId);
     if (!before) {
       await prisma.taskItem.create({
-        data: { userId, notionPageId: t.notionPageId, ...fieldsOf(t), completedAt: completedAt(t, undefined), createdAt: t.notionEditedAt, syncedAt: now },
+        data: { userId, notionPageId: t.notionPageId, ...fieldsOf(t), ...(await carried(userId, t)), completedAt: completedAt(t, undefined), createdAt: t.notionEditedAt, syncedAt: now },
       });
       return;
     }

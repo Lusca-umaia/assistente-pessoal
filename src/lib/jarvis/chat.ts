@@ -79,6 +79,19 @@ const PAST_TALK = /decid|falad|falamos|discut|combin|ficou|ficaram|resum|pauta|p
 const ABOUT_ROUTINE =
   /\b(que horas?|hor[áa]rios?|rotina|costum\w*|intervalo|janela|livre|ocupad[oa]|quanto tempo (?:tenho|falta|sobra|dura|leva)|at[ée] quando|a partir de quando|come[çc]a|termina|acaba|toda (?:segunda|ter[çc]a|quarta|quinta|sexta)|todo (?:dia|s[áa]bado|domingo)|todos os dias)\b/;
 
+/** Pergunta, e não pedido: "a que horas…", "quando…" ou com "?" no fim. */
+const QUESTION = /\?\s*$|^(?:e |mas )?(?:a que horas?|que horas?|quando|at[ée] que|como|qual|quanto)\b/;
+
+/**
+ * "Troca o horário da academia para 19h", "a academia vai ser das 18h às 19h30": falam de
+ * horário, mas são para mudar uma tarefa, não perguntas sobre a rotina.
+ */
+function changesTime(q: string) {
+  if (QUESTION.test(q)) return false;
+  const verb = /\b(?:mud|alter|troc|tir|remov)\w*|\b(?:vai ser|passa(?:r)? a ser|agora (?:é|e|vai)|n[ãa]o (?:é|e) mais)(?=\s)/.test(q);
+  return verb && /\b\d{1,2}\s*(?:h|:\d{2})|\bhor[áa]rio/.test(q);
+}
+
 /** Corrige as escolhas que um modelo pequeno costuma errar. */
 function adjust(r: Route, question: string, hasStory: boolean): Route {
   const q = question.toLowerCase();
@@ -90,7 +103,9 @@ function adjust(r: Route, question: string, hasStory: boolean): Route {
   }
   // Só mexe em tarefa quando há um pedido claro; perguntar sobre elas é "dia".
   const asksChange = /\b(cri[ae]r?|adicion\w+|anot\w+|agend[ae]r?|remarc\w+|reagend\w+|adi[ae]r?|organiz\w+|reorganiz\w+|encaix\w+|planej\w+|distribu\w+|mov[ae]r?|pass[ae]r?|jog[ae]r?|marqu?[ae]r?|coloc\w+|mud\w+|alter\w+|renome\w+|apag\w+|exclu\w+|remov\w+|delet\w+|aument\w+|diminu\w+|troc\w+)\b/.test(q);
-  if (r.fonte === "tarefas" && !asksChange) return { ...r, fonte: ABOUT_ROUTINE.test(q) ? "rotina" : "dia" };
+  const timeChange = changesTime(q);
+  if (r.fonte === "tarefas" && !asksChange && !timeChange) return { ...r, fonte: ABOUT_ROUTINE.test(q) ? "rotina" : "dia" };
+  if (timeChange || (r.fonte === "rotina" && asksChange && !QUESTION.test(q))) return { ...r, fonte: "tarefas" };
   if ((r.fonte === "dia" || r.fonte === "conversa") && ABOUT_ROUTINE.test(q) && !/que horas s[ãa]o/.test(q)) return { ...r, fonte: "rotina" };
   if (r.fonte !== "reunioes" && r.fonte !== "tarefas" && ABOUT_MEETINGS.test(q) && PAST_TALK.test(q)) return { ...r, fonte: "reunioes", consulta: r.consulta || question };
   if (r.fonte === "reunioes" && !ABOUT_MEETINGS.test(q) && !PAST_TALK.test(q)) return { ...r, fonte: "dia" };
@@ -120,8 +135,8 @@ async function route(model: Model, data: DashboardData, turns: ChatTurn[]): Prom
 
 Valores de "fonte":
 - dia: perguntas sobre tarefas, agenda, semana, clima, cotações e o que fazer hoje
-- rotina: horários e rotina: a que horas é ou termina algo, quanto tempo dura, quando a pessoa está livre ou ocupada, o que tem num dia que não é hoje, o que se repete na semana
-- tarefas: pedidos para criar, remarcar, mudar (nome, área, prazo, prioridade, esforço, duração), apagar, distribuir ou planejar tarefas
+- rotina: perguntas sobre horários e rotina: a que horas é ou termina algo, quanto tempo dura, quando a pessoa está livre ou ocupada, o que tem num dia que não é hoje, o que se repete na semana. Pedido para mudar um horário é tarefas
+- tarefas: pedidos para criar, remarcar, mudar (nome, área, prazo, prioridade, esforço, duração, horário), apagar, distribuir ou planejar tarefas
 - reunioes: o que foi falado, decidido ou ficou pendente em reuniões que já aconteceram (em "consulta", o assunto, a pessoa ou o nome da reunião)
 - noticia_da_tela: fala de uma das notícias numeradas abaixo (informe o número em "noticia")
 - buscar_noticias: esportes, lançamentos, preços, eleições, resultados e fatos recentes
@@ -138,6 +153,8 @@ como é a minha rotina na terça? -> {"fonte":"rotina","consulta":"","noticia":0
 distribui os trabalhos da faculdade nos próximos dias -> {"fonte":"tarefas","consulta":"","noticia":0}
 preciso entregar o artigo dia 15, me ajuda a planejar -> {"fonte":"tarefas","consulta":"","noticia":0}
 muda a prioridade do relatório para alta -> {"fonte":"tarefas","consulta":"","noticia":0}
+muda o horário da academia para 19h -> {"fonte":"tarefas","consulta":"","noticia":0}
+a academia vai ser das 18h às 19h30 -> {"fonte":"tarefas","consulta":"","noticia":0}
 apaga a tarefa de comprar café -> {"fonte":"tarefas","consulta":"","noticia":0}
 o que ficou decidido na reunião com o cliente? -> {"fonte":"reunioes","consulta":"cliente","noticia":0}
 resume a última reunião -> {"fonte":"reunioes","consulta":"","noticia":0}
@@ -156,7 +173,11 @@ ${headlines || "nenhuma"}`,
     { role: "user", content: `${before ? `Conversa até aqui:\n${before}\n\n` : ""}Classifique esta pergunta: ${question}` },
   ], { kind: "classificar" });
   const hasStory = choice.noticia > 0 && choice.noticia <= data.news.length;
-  if (!model.profile.needsRouteFixes) return choice.fonte === "noticia_da_tela" && !hasStory ? { ...choice, fonte: "buscar_noticias" } : choice;
+  if (!model.profile.needsRouteFixes) {
+    if (choice.fonte === "noticia_da_tela" && !hasStory) return { ...choice, fonte: "buscar_noticias" };
+    // Até um modelo grande confunde "a academia vai ser às 19h" com pergunta de rotina.
+    return choice.fonte !== "tarefas" && changesTime(question.toLowerCase()) ? { ...choice, fonte: "tarefas" } : choice;
+  }
   return adjust(choice, question, hasStory);
 }
 
