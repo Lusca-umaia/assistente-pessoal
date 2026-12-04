@@ -13,7 +13,8 @@ import { WeekBoard } from "@/components/tasks/week-board";
 import type { Heard } from "@/hooks/use-show";
 import type { Voice } from "@/hooks/use-voice";
 import { cn } from "@/utils/cn";
-import { buildDayPlan, clockLabel, dayLoad, durationLabel, type TimelineItem } from "@/lib/focus/plan";
+import { buildDayPlan, clockLabel, dayLoad, durationLabel, estimate, type TimelineItem } from "@/lib/focus/plan";
+import type { PersonalTask } from "@/@types/dashboard";
 import { mentioned, talksAboutFit } from "@/lib/jarvis/mention";
 import { type SectionId, type StepId, type StoicQuote, topicOf } from "@/lib/jarvis/steps";
 import { dateLabel } from "@/lib/tasks/dates";
@@ -36,11 +37,18 @@ function cues(heard: Heard | null | undefined, titles: string[]) {
   };
 }
 
-/** As tarefas na ordem e no horário sugeridos, com quanto somam e o que não cabe. */
+/**
+ * As tarefas de hoje: primeiro as com hora marcada, no horário delas; depois as sem hora,
+ * na ordem sugerida. Com quanto somam e o que não cabe.
+ */
 function Tasks({ heard }: { heard?: Heard | null }) {
   const { data } = useDashboard();
   const plan = useMemo(() => buildDayPlan(data, new Date()), [data]);
-  const planned = plan.timeline.filter((i): i is PlannedTask => i.kind === "task");
+  const minutesOf = (task: PersonalTask) => plan.candidates.find((c) => c.task.key === task.key)?.minutes ?? estimate(task, data.rhythm);
+  const planned = [
+    ...plan.timeline.filter((i): i is PlannedTask => i.kind === "task").map((p) => ({ task: p.task, at: clockLabel(p.start), minutes: p.end - p.start })),
+    ...plan.order.map((task) => ({ task, at: "no dia", minutes: minutesOf(task) })),
+  ];
   const load = dayLoad(plan);
   const first = plan.focus && !plan.focus.optional ? plan.focus.task.key : null;
   const cue = cues(heard, planned.map((p) => p.task.title));
@@ -58,9 +66,9 @@ function Tasks({ heard }: { heard?: Heard | null }) {
   return (
     <Section title="Tarefas de hoje" aside={load.minutes > 0 ? `cerca de ${durationLabel(load.minutes)} no total` : undefined}>
       <ol className="divide-y">
-        {planned.map(({ task, start, end }) => (
+        {planned.map(({ task, at, minutes }) => (
           <li key={task.key} className={cn("grid grid-cols-[3.25rem_minmax(0,1fr)_auto] items-baseline gap-3 py-2.5", cue.row(task.title))}>
-            <span className="narrow text-sm text-ink-3">{clockLabel(start)}</span>
+            <span className="narrow text-sm text-ink-3">{at}</span>
             <span className="min-w-0">
               <span className={cn("flex items-center gap-2 text-[15px]", task.key === first ? "font-medium text-ink" : "text-ink-2")}>
                 <AreaDot color={task.areaColor} />
@@ -68,7 +76,7 @@ function Tasks({ heard }: { heard?: Heard | null }) {
               </span>
               {task.key === first && <span className="block pl-4 text-sm text-arc">Comece por aqui</span>}
             </span>
-            <span className="narrow text-sm text-ink-3">{durationLabel(end - start)}</span>
+            <span className="narrow text-sm text-ink-3">{durationLabel(minutes)}</span>
           </li>
         ))}
       </ol>

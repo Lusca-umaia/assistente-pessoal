@@ -44,7 +44,10 @@ export interface DayPlan {
   /** Fim da janela livre atual. */
   windowEnd: number;
   candidates: FocusCandidate[];
+  /** A linha de horas: compromissos, tarefas com hora marcada e o tempo sem nada marcado. */
   timeline: TimelineItem[];
+  /** Sem hora marcada: o que é para fazer hoje, na ordem sugerida, fora da linha de horas. */
+  order: PersonalTask[];
   /** Pendentes que não couberam no dia. */
   unplaced: PersonalTask[];
 }
@@ -281,6 +284,8 @@ export function buildDayPlan(data: DashboardData, nowDate: Date, skipped: string
     cursor = Math.max(cursor, e.end);
   }
   if (cursor < dayEnd) gaps.push([cursor, dayEnd]);
+  // O tempo sem nada marcado, antes de o melhor horário dividir as janelas.
+  const openGaps = gaps.map(([start, end]): [number, number] => [start, end]);
 
   const range = PEAK[data.rhythm.focusTime];
   const deepMinutes = Math.min(DEEP_MIN, data.rhythm.session);
@@ -336,23 +341,21 @@ export function buildDayPlan(data: DashboardData, nowDate: Date, skipped: string
     return fits.find((c) => !isDeep(c)) ?? fits.find((c) => !held.includes(c));
   };
 
-  let placed = 0;
+  // Sem hora marcada, a tarefa é para fazer no dia: encaixar nas janelas só decide a
+  // ordem e o que não cabe. Na linha de horas ela não entra.
+  const order: PersonalTask[] = [];
   for (const [start, end] of gaps) {
     let at = start;
-    while (end - at >= MIN_GAP && placed < MAX_SUGGESTIONS) {
+    while (end - at >= MIN_GAP && order.length < MAX_SUGGESTIONS) {
       const c = choose(at, end - at);
       if (!c) break;
       waiting.splice(waiting.indexOf(c), 1);
-      placed++;
       budget -= c.minutes;
-      const stop = Math.min(at + c.minutes, end);
-      timeline.push({ kind: "task", start: at, end: stop, task: c.task, current: !meeting && c === focus && at - now < 10 });
-      at = Math.min(end, stop + BREAK);
+      order.push(c.task);
+      at = Math.min(end, Math.min(at + c.minutes, end) + BREAK);
     }
-    const last = timeline.at(-1);
-    if (last?.kind === "free" && last.end === at) last.end = end;
-    else if (!late && end - at >= MIN_FREE) timeline.push({ kind: "free", start: at, end });
   }
+  if (!late) for (const [start, end] of openGaps) if (end - start >= MIN_FREE) timeline.push({ kind: "free", start, end });
 
   return {
     now,
@@ -363,6 +366,7 @@ export function buildDayPlan(data: DashboardData, nowDate: Date, skipped: string
     windowEnd,
     candidates,
     timeline: timeline.sort((a, b) => a.start - b.start),
+    order,
     // Prazo dos próximos dias não é pendência de hoje.
     unplaced: waiting.map((c) => c.task).filter((t) => [t.date, t.dueDate].some((d) => d !== null && d <= data.today)),
   };

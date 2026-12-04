@@ -21,7 +21,7 @@ function Block({ item, conflict }: { item: TimelineItem; conflict: boolean }) {
   const title = isEvent ? item.event.title : item.task.title;
   return (
     <div
-      className={cn("min-w-0 rounded-r-md border-l-[3px] py-2 pr-3 pl-3.5", isEvent ? "bg-raise" : "border-dotted")}
+      className="min-w-0 rounded-r-md border-l-[3px] bg-raise py-2 pr-3 pl-3.5"
       style={{ borderLeftColor: isEvent ? (item.current ? "var(--color-arc)" : "var(--color-ink-3)") : areaColor(item.task.areaColor) }}
     >
       <p className="flex items-start gap-2 text-[15px] leading-5">
@@ -33,19 +33,18 @@ function Block({ item, conflict }: { item: TimelineItem; conflict: boolean }) {
         )}
       </p>
       <p className="narrow mt-0.5 text-sm text-ink-3">
-        {isEvent ? `até ${clockLabel(item.end)}` : durationLabel(item.end - item.start)}
+        {isEvent ? `até ${clockLabel(item.end)}` : `até ${clockLabel(item.end)} · ${durationLabel(item.end - item.start)}`}
         {conflict && <span className="text-due"> conflita com outro</span>}
       </p>
     </div>
   );
 }
 
-/** O resto do dia numa linha só: compromissos e, pontilhadas, as tarefas sugeridas. */
+/** O resto do dia numa linha de horas: compromissos e tarefas com hora marcada. As sem hora ficam na lista do dia. */
 export function DayRail({ plan }: { plan: DayPlan }) {
   const { data } = useDashboard();
   const conflicts = new Set(data.conflictIds);
   const allDay = data.agenda.filter((m) => m.allDay);
-  const suggests = plan.timeline.some((i) => i.kind === "task");
 
   return (
     <Section title="Resto do dia">
@@ -73,7 +72,6 @@ export function DayRail({ plan }: { plan: DayPlan }) {
       </ol>
 
       {plan.timeline.length === 0 && <p className="text-[15px] text-ink-3">Nada marcado até o fim do dia.</p>}
-      {suggests && <p className="mt-4 text-sm text-ink-3">Pontilhado é sugestão. Nada é marcado na sua agenda.</p>}
       {plan.unplaced.length > 0 && (
         <p className="mt-2 text-sm text-due">
           Não cabe hoje: {plan.unplaced.slice(0, 3).map((t) => t.title).join(", ")}
