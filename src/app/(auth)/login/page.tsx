@@ -1,41 +1,28 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { AlertCircleIcon } from "lucide-react";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { buttonClass } from "@/components/button";
 import { getCurrentUser } from "@/lib/session";
+
+export const metadata: Metadata = { title: "Entrar" };
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   if (await getCurrentUser()) redirect("/");
   const { error } = await searchParams;
 
   return (
-    <Card className="w-full max-w-md">
-      <CardContent className="space-y-6 py-4">
-        <div className="space-y-2 text-center">
-          <h1 className="text-2xl font-bold tracking-tight">Entre na sua conta</h1>
-          <p className="text-sm text-muted-foreground">
-            Conecte sua conta Google para ver a agenda, as transcrições e os resumos gerados pela
-            IA local.
-          </p>
-        </div>
-
-        {error && (
-          <Alert variant="destructive">
-            <AlertCircleIcon />
-            <AlertDescription>{error}</AlertDescription>
-          </Alert>
-        )}
-
-        {/* <a> comum: a rota redireciona para o Google. */}
-        <Button asChild size="lg" className="w-full">
-          <a href="/api/auth/google">Entrar com Google</a>
-        </Button>
-
-        <p className="text-center text-xs text-muted-foreground">
-          Acesso somente leitura ao Google Calendar e ao Google Drive.
+    <div className="my-auto py-16">
+      <h1 className="wide text-5xl sm:text-7xl">Jarvis</h1>
+      <p className="mt-5 max-w-md text-lg leading-7">O seu dia falado em voz alta: agenda, tarefas, e-mails e o que fazer primeiro.</p>
+      {error && (
+        <p role="alert" className="mt-6 text-[15px] text-late">
+          {error}
         </p>
-      </CardContent>
-    </Card>
+      )}
+      {/* <a> comum: a rota redireciona para o Google. */}
+      <a href="/api/auth/google" className={buttonClass("primary", "mt-8 h-11 px-5 text-[15px]")}>
+        Entrar com Google
+      </a>
+      <p className="mt-4 text-sm text-ink-3">Só leitura da Agenda e do Drive. Gmail e Notion você conecta depois, se quiser.</p>
+    </div>
   );
 }

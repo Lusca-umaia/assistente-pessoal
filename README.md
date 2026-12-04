@@ -1,73 +1,75 @@
-# Assistente de Reuniões
+# Jarvis
 
-Dashboard pessoal que reúne a agenda do Google Calendar, encontra as transcrições
-das reuniões no Google Drive e usa IA local (Ollama) para gerar resumos, as
-**suas** tarefas e uma sugestão de organização do dia.
+Assistente pessoal que organiza o seu dia de trabalho e o apresenta em voz alta. Junta a Google Agenda,
+as reuniões do Meet (com resumo automático), o Gmail, as suas tarefas, o clima, as cotações e as notícias,
+e atende por voz ou por escrito. Roda no seu computador, com um modelo de IA local (Ollama) ou com o Gemini.
 
-## Tecnologias
+## O que ele faz
 
-Next.js 16 · TypeScript · Tailwind CSS 4 · shadcn/ui · Prisma + SQLite · dayjs · Zod · Ollama
+- **Hoje:** apresenta o dia em voz alta, numa ordem que muda conforme o dia, projetando o que importa em
+  cada parte, e mostra o que fazer agora.
+- **Reuniões:** resume as reuniões a partir da transcrição e separa as suas tarefas.
+- **E-mails:** lê os não lidos e mostra só os que pedem atenção.
+- **Tarefas:** lista com filtros, edição, exclusão e uma proposta para confirmar antes de gravar. Cópia
+  opcional no Notion.
+- **Conversa:** responde perguntas sobre o seu dia, por texto ou voz.
+- **Voz:** fala e escuta neste computador, ou ao vivo com o Gemini.
 
 ## Como rodar
 
-1. `npm install` (já gera o client do Prisma)
-2. Copie `.env.example` para `.env.local` e preencha.
-3. `npm run db:migrate` para criar o banco em `.data/assistente.db`.
-4. Ollama rodando com o modelo do `AI_MODEL` (`npm run models` ajuda a instalar).
-5. `npm run dev` e acesse http://localhost:3000.
+1. Node 20.9 ou mais novo. `npm install` (já gera o client do Prisma).
+2. Copie `.env.example` para `.env.local` e preencha. Só o Google é obrigatório (veja abaixo); Gemini,
+   Notion e clima são opcionais.
+3. `npm run db:deploy` cria o banco em `.data/assistente.db`. Rode de novo sempre que o código trouxer
+   migrações novas (sem isso, as telas dão erro de coluna).
+4. Instale o [Ollama](https://ollama.com) com o modelo de `AI_MODEL` (`npm run models` ajuda). Com a chave
+   do Gemini, ele é opcional.
+5. `npm run dev` e abra http://localhost:3000. Entre com o Google e preencha o perfil.
 
-No primeiro acesso você faz o **pré-cadastro** (nome, apelidos, cargo, time,
-projetos e preferências). A IA usa isso para escrever do seu ponto de vista e
-listar só as tarefas que são suas.
+**Google (obrigatório).** No Google Cloud, crie uma credencial **Aplicativo da Web** com o redirecionamento
+`http://localhost:3000/api/auth/google/callback` e ative as APIs Calendar, Drive e Gmail. Com a tela de
+consentimento em modo de teste, o seu e-mail precisa estar em *Usuários de teste*.
 
-Google Cloud Console: credencial **Aplicativo da Web** com o URI de redirecionamento
-`http://localhost:3000/api/auth/google/callback`, e as APIs Calendar e Drive ativas.
+**Notion (opcional).** Crie uma integração em https://www.notion.so/profile/integrations, adicione-a à
+sua base de tarefas (menu •••, Conexões) e cole o token em *Ajustes*.
+
+**Vozes (opcional).** Instale em *Ajustes, Voz e conversa* ou com `npm run voice:install`. Sem elas, o
+Jarvis usa a voz do navegador.
+
+| Comando | O que faz |
+| --- | --- |
+| `npm run dev` | servidor de desenvolvimento |
+| `npm run build` e `npm start` | versão de produção |
+| `npm run lint` | confere o código |
+| `npm run db:deploy` | aplica as migrações que faltam no banco |
+| `npm run db:migrate` | cria uma migração depois de mudar o `schema.prisma` |
+| `npm run db:studio` | abre o banco no Prisma Studio |
+| `npm run sync` | atualiza o dia sem abrir o navegador |
+| `npm run models` | gerencia os modelos do Ollama |
+| `npm run voice:install` | instala uma voz (`-- kokoro`, `-- chatterbox`) ou a escuta (`-- parakeet`) |
 
 ## Estrutura
 
 ```
 src/
-  app/                         rotas (cada página com seus próprios arquivos)
-    (auth)/login/
-    (auth)/cadastro/           page · context (estado do formulário) · actions · types
-    (dashboard)/               página "Hoje": page · context · actions · types · _components/
-    (dashboard)/reunioes/      histórico e detalhe da reunião
-    api/auth/google/           login com Google (OAuth)
-  components/                  componentes compartilhados
-  components/ui/               componentes do shadcn/ui
-  actions/                     Server Actions usadas em várias páginas
-  lib/                         prisma, sessão, datas (dayjs), env, utilitários
-  services/google/             Calendar, Drive e OAuth
-  services/ai/                 chamada ao modelo, prompts e schemas da resposta
-  services/sync/               atualização diária (agenda → transcrições → IA → banco)
-prisma/schema.prisma           modelo do banco
-scripts/sync.ts                atualização pela linha de comando
+  app/          páginas e rotas; o que só uma tela usa fica dentro dela
+  components/   interface reaproveitada entre as telas
+  context/      estado compartilhado e um contexto por formulário
+  hooks/        lógica das telas (voz, conversa, buscas de dados)
+  actions/      server actions: o que a tela chama para gravar
+  lib/          regras do servidor, banco, sessão e cache
+  services/     só requisições HTTP (axios), uma por serviço externo
+  browser/      o que só roda no navegador: áudio, microfone, sessão ao vivo
+  utils/        funções puras e os schemas Zod (validations/)
+  @types/       tipagem das entidades
+prisma/         modelo do banco e migrações
+scripts/        comandos de terminal e processos das vozes
 ```
 
-**Padrão das páginas:** o `page.tsx` (servidor) busca os dados com o Prisma e
-entrega ao `context.tsx`, que centraliza o estado e as ações da página e é
-consumido pelos componentes com `useDashboard()` / `useProfileForm()`.
+Para gravar, a tela chama uma **action**, que valida com Zod e passa para a **lib**; a lib aplica a regra,
+grava no banco e, quando precisa de algo de fora, usa os **services**.
 
-## Comandos
+## Tecnologias
 
-| Comando | O que faz |
-| --- | --- |
-| `npm run dev` | servidor de desenvolvimento |
-| `npm run db:migrate` | aplica mudanças do `schema.prisma` no banco |
-| `npm run db:studio` | abre o Prisma Studio para ver os dados |
-| `npm run sync` | atualização sem navegador (para o Agendador de Tarefas) |
-| `npm run models` | gerencia os modelos do Ollama |
-
-Para adicionar componentes do shadcn: `npx shadcn@latest add <nome>`.
-
-## Fluxo de atualização
-
-Roda sozinho na primeira visita do dia ou pelo botão "Atualizar agora":
-
-1. Busca os eventos do último dia útil até hoje (ignora recusados e cancelados).
-2. Procura a transcrição nos anexos do evento e, se não houver, no Drive pelo título.
-3. Baixa só arquivos que mudaram.
-4. Chama a IA só quando a transcrição, o modelo ou o seu perfil mudaram.
-5. Gera a sugestão do dia quando agenda, tarefas, reuniões ou observações mudaram.
-
-A IA só devolve JSON; a aplicação valida (Zod) e decide o que salvar.
+Next.js 16, React 19, TypeScript, Tailwind CSS 4, Radix, Prisma com SQLite, Zod, React Hook Form,
+TanStack Query e axios. IA com Gemini ou Ollama; vozes locais com Kokoro, Piper e Parakeet.

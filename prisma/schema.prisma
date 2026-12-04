@@ -1,4 +1,4 @@
-// Schema do banco. Depois de alterar: npm run db:migrate
+// Schema do banco. Depois de alterar: npm run db:migrate (cria a migração). Para aplicar: npm run db:deploy
 
 generator client {
   provider = "prisma-client"
@@ -21,6 +21,7 @@ model User {
   googleAccessToken  String?
   googleRefreshToken String?
   googleTokenExpiry  DateTime?
+  googleScopes       String? // permissões concedidas, separadas por espaço
 
   // Pré-cadastro: usado pela IA para personalizar resumos e tarefas
   onboardedAt   DateTime?
@@ -30,16 +31,44 @@ model User {
   team          String?
   area          String?
   projects      String? // projetos e responsabilidades (texto livre)
-  summaryDetail String  @default("curto") // "curto" | "detalhado"
-  workStart     String  @default("09:00")
-  workEnd       String  @default("18:00")
+  summaryDetail String    @default("curto") // "curto" | "detalhado"
+  workStart     String    @default("09:00")
+  workEnd       String    @default("18:00")
 
-  sessions    Session[]
-  meetings    Meeting[]
-  tasks       Task[]
-  notes       DailyNote[]
-  suggestions DailySuggestion[]
-  syncRuns    SyncRun[]
+  // Ritmo e ordem das áreas: usados pelas regras que escolhem o que fazer e quando
+  focusTime    String @default("livre") // src/lib/rhythm.ts
+  focusMinutes Int    @default(90)
+  maxHours     Int    @default(6)
+  restDays     Json? // 0 = domingo; vazio: fim de semana
+  areaOrder    Json? // nomes, da mais importante para a menos
+
+  // Sobre a pessoa: usado na conversa e nas falas
+  tone        String  @default("padrao") // src/lib/profile.ts
+  aboutGoals  String?
+  aboutMe     String?
+  aboutAvoid  String?
+  aboutShared Boolean @default(false) // o Gemini pode ler
+
+  // Notion (Central de Tarefas). Conectado em Ajustes, Conexões; se vazio, usa o .env.local.
+  notionToken         String?
+  notionDatabaseId    String?
+  notionDatabaseTitle String?
+  notionSyncedAt      DateTime?
+  notionSyncError     String?
+
+  // Chave do Gemini, colada em Ajustes, Inteligência. Se vazia, usa a do .env.local.
+  geminiApiKey String?
+
+  sessions     Session[]
+  meetings     Meeting[]
+  tasks        Task[]
+  taskItems    TaskItem[]
+  areas        Area[]
+  integrations IntegrationSetting[]
+  notes        DailyNote[]
+  closings     DailyClosing[]
+  taskChanges  TaskChange[]
+  syncRuns     SyncRun[]
 }
 
 model Session {
@@ -108,9 +137,65 @@ model Task {
   dueDate     String?
   done        Boolean   @default(false)
   completedAt DateTime?
+  taskItemId  Int? // levada para as tarefas: passa a valer a de lá
   createdAt   DateTime  @default(now())
 
   @@index([userId, done])
+}
+
+/// Tarefas pessoais (trabalho, faculdade, projetos...). Moram aqui; com o Notion conectado,
+/// cada uma tem uma página espelhada lá, e as mudanças vão e voltam pela sincronização.
+model TaskItem {
+  id            Int       @id @default(autoincrement())
+  userId        Int
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title         String
+  status        String? // nome do status ("A fazer", "Fazendo", "Feito")
+  statusGroup   String    @default("todo") // "todo" | "doing" | "done"
+  area          String? // Área / categoria
+  areaColor     String? // cor da área
+  priority      String?
+  effort        String?
+  recurrence    String? // "Única", "Diária"...
+  minutes       Int? // quanto tempo leva; vazio: estimado pelo esforço e pelo nome
+  scheduledDate String? // YYYY-MM-DD — quando vou fazer
+  dueDate       String? // YYYY-MM-DD — prazo
+  completedAt   DateTime? // quando foi concluída
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @default(now()) @updatedAt
+
+  // Cópia no Notion, se conectado
+  notionPageId   String?
+  url            String? // página no Notion
+  notionEditedAt DateTime? // última edição lá, como vista na sincronização
+  syncedAt       DateTime?
+  notionDirty    Boolean   @default(false) // mudou aqui e ainda não foi para lá
+
+  @@unique([userId, notionPageId])
+  @@index([userId, statusGroup])
+}
+
+/// Áreas das tarefas. Com o Notion conectado, espelham as opções da propriedade de área.
+model Area {
+  userId    Int
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String
+  color     String   @default("gray") // cores do Notion: src/lib/tasks/areas.ts
+  createdAt DateTime @default(now())
+
+  @@id([userId, name])
+}
+
+/// Integrações ligadas ou desligadas em Ajustes, Conexões (sem linha = padrão).
+model IntegrationSetting {
+  userId    Int
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  key       String // src/lib/integrations/settings.ts
+  enabled   Boolean
+  config    Json?
+  updatedAt DateTime @updatedAt
+
+  @@id([userId, key])
 }
 
 model DailyNote {
@@ -123,13 +208,43 @@ model DailyNote {
   @@id([userId, date])
 }
 
-model DailySuggestion {
+/// O que o Jarvis criou ou remarcou nas tarefas. Serve para desfazer e para os limites da IA.
+model TaskChange {
+  id            Int       @id @default(autoincrement())
+  userId        Int
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind          String // "create" | "move" | "edit" | "delete"
+  origin        String // "pessoa" | "regra" | "ia"
+  taskId        Int
+  title         String
+  before        String? // Quando, antes de remarcar
+  after         String? // Quando, depois
+  snapshot      Json? // a tarefa antes de editar ou apagar, para desfazer
+  meetingTaskId Int?
+  createdAt     DateTime  @default(now())
+  undoneAt      DateTime?
+
+  @@index([userId, createdAt])
+}
+
+/// Pedidos feitos à IA por dia, para respeitar o limite escolhido.
+model AiUsage {
+  userId Int
+  date   String
+  kind   String // "planejar"
+  count  Int    @default(0)
+
+  @@id([userId, date, kind])
+}
+
+/// Dia encerrado no fechamento.
+model DailyClosing {
   userId    Int
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   date      String
-  content   Json // DailySuggestion (src/services/ai/types.ts)
-  model     String
-  inputHash String
+  done      Int // concluídas no dia
+  moved     Int // remarcadas no fechamento
+  startWith String? // tarefa escolhida para começar o próximo dia ("local-12")
   createdAt DateTime @default(now())
 
   @@id([userId, date])

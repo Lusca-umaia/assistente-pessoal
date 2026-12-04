@@ -1,6 +1,6 @@
 import type { Prisma } from "@/generated/prisma/client";
-import { participantNames } from "./agenda";
-import { formatTime } from "./date";
+import { participantNames } from "@/utils/agenda";
+import { formatTime } from "@/utils/date";
 
 /** Relações carregadas junto com a reunião para exibição. */
 export const meetingInclude = {

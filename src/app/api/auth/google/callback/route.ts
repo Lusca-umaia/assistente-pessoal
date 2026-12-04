@@ -1,11 +1,23 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { env } from "@/lib/env";
 import { prisma } from "@/lib/prisma";
-import { createSession, SESSION_COOKIE } from "@/lib/session";
-import { exchangeCode, saveTokens } from "@/services/google/auth";
+import { createSession, getCurrentUser, SESSION_COOKIE } from "@/lib/session";
+import { exchangeCode, type GoogleService, hasScope, saveTokens } from "@/services/google/auth";
+import { setEnabled } from "@/lib/integrations/settings";
+import { forgetChecks } from "@/lib/integrations/status";
 
-const loginError = (message: string) =>
-  NextResponse.redirect(new URL(`/login?error=${encodeURIComponent(message)}`, env.appUrl));
+interface OAuthCookie {
+  state: string;
+  codeVerifier: string;
+  /** Conectando um serviço em Ajustes (sem isso, é um login). */
+  service?: GoogleService;
+}
+
+const redirectTo = (path: string) => NextResponse.redirect(new URL(path, env.appUrl));
+
+/** Volta para a tela de onde o fluxo começou, com a mensagem de erro. */
+const failure = (message: string, service?: GoogleService) =>
+  redirectTo(`${service ? "/ajustes?erro" : "/login?error"}=${encodeURIComponent(message)}`);
 
 /** Retorno do Google: valida, salva tokens e abre a sessão. */
 export async function GET(request: NextRequest) {
@@ -13,14 +25,34 @@ export async function GET(request: NextRequest) {
   const code = params.get("code");
   const saved = request.cookies.get("google_oauth")?.value;
 
-  if (params.get("error")) return loginError("Acesso não autorizado no Google.");
-  if (!code || !saved) return loginError("Login expirado. Tente novamente.");
+  if (!saved) return failure("Login expirado. Tente novamente.");
+  const { state, codeVerifier, service } = JSON.parse(saved) as OAuthCookie;
 
-  const { state, codeVerifier } = JSON.parse(saved) as { state: string; codeVerifier: string };
-  if (params.get("state") !== state) return loginError("Falha de validação do login.");
+  if (params.get("error")) return failure("Acesso não autorizado no Google.", service);
+  if (!code) return failure("Login expirado. Tente novamente.", service);
+  if (params.get("state") !== state) return failure("Falha de validação do login.", service);
 
   try {
     const { tokens, profile } = await exchangeCode(code, codeVerifier);
+
+    // Conectar um serviço não troca de conta: precisa ser a mesma do login.
+    if (service) {
+      const current = await getCurrentUser();
+      if (current?.googleId !== profile.googleId) {
+        return failure("Use a mesma conta Google com que você entrou no Jarvis.", service);
+      }
+      if (!hasScope(tokens.scope ?? "", service)) {
+        return failure("A permissão não foi marcada na tela do Google. Tente de novo e deixe a opção marcada.", service);
+      }
+
+      await saveTokens(current.id, tokens);
+      await setEnabled(current.id, service, true);
+      forgetChecks(current.id);
+
+      const done = redirectTo("/ajustes");
+      done.cookies.delete({ name: "google_oauth", path: "/api/auth/google" });
+      return done;
+    }
 
     const user = await prisma.user.upsert({
       where: { googleId: profile.googleId },
@@ -28,10 +60,11 @@ export async function GET(request: NextRequest) {
       update: { email: profile.email, name: profile.name, picture: profile.picture },
     });
     await saveTokens(user.id, tokens);
+    forgetChecks(user.id);
 
     const session = await createSession(user.id);
     // Primeiro acesso passa pelo pré-cadastro.
-    const response = NextResponse.redirect(new URL(user.onboardedAt ? "/" : "/cadastro", env.appUrl));
+    const response = redirectTo(user.onboardedAt ? "/" : "/cadastro");
 
     response.cookies.delete({ name: "google_oauth", path: "/api/auth/google" });
     response.cookies.set(SESSION_COOKIE, session.token, {
@@ -45,6 +78,6 @@ export async function GET(request: NextRequest) {
     return response;
   } catch (error) {
     console.error("Erro no login do Google:", error);
-    return loginError("Não foi possível concluir o login com o Google.");
+    return failure("Não foi possível concluir o login com o Google.", service);
   }
 }

@@ -1,72 +1,134 @@
 @import "tailwindcss";
-@import "tw-animate-css";
 
 /*
- * Identidade visual do XOR.
- * Cores do logo: azul-marinho (marca e ações), ardósia (secundária) e
- * verde-limão (acento: destaques, progresso, numeração).
+ * Preto puro e uma família só. A largura da letra faz o papel que outras telas
+ * dão a caixas e cores: larga para o que se lê de longe, estreita para hora e
+ * número. O ciano é do Jarvis: a voz dele, o agora e a ação principal.
  */
 @theme {
-  --color-xor-navy: #1d3446;
-  --color-xor-slate: #5e6e7c;
-  --color-xor-lime: #c6de34;
-}
+  --color-ink: #f2f4f5;
+  --color-ink-2: #b1babf;
+  --color-ink-3: #7d888e;
+  --color-line: #20262a;
+  --color-raise: #0b0e10;
 
-/* Tokens do shadcn/ui apontando para a paleta do XOR. */
-:root {
-  --radius: 0.625rem;
-  --background: var(--color-gray-50);
-  --foreground: var(--color-gray-900);
-  --card: var(--color-white);
-  --card-foreground: var(--color-gray-900);
-  --popover: var(--color-white);
-  --popover-foreground: var(--color-gray-900);
-  --primary: var(--color-xor-navy);
-  --primary-foreground: var(--color-white);
-  --secondary: var(--color-gray-100);
-  --secondary-foreground: var(--color-gray-900);
-  --muted: var(--color-gray-100);
-  --muted-foreground: var(--color-gray-500);
-  --accent: var(--color-gray-50);
-  --accent-foreground: var(--color-gray-900);
-  --destructive: var(--color-red-600);
-  --border: var(--color-gray-200);
-  --input: var(--color-gray-300);
-  --ring: var(--color-xor-navy);
+  --color-arc: #38d6ff;
+  /* Só no arco do reator. */
+  --color-gold: #ffc14d;
+  --color-due: #ffb84d;
+  --color-late: #ff6b76;
+  --color-ok: #5fd39a;
+
+  --animate-spin-slow: spin 24s linear infinite;
+  --animate-spin-rev: spin-rev 36s linear infinite;
 }
 
 @theme inline {
-  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-card: var(--card);
-  --color-card-foreground: var(--card-foreground);
-  --color-popover: var(--popover);
-  --color-popover-foreground: var(--popover-foreground);
-  --color-primary: var(--primary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-secondary: var(--secondary);
-  --color-secondary-foreground: var(--secondary-foreground);
-  --color-muted: var(--muted);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-accent: var(--accent);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-destructive: var(--destructive);
-  --color-border: var(--border);
-  --color-input: var(--input);
-  --color-ring: var(--ring);
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
+  --font-sans: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
 }
 
 @layer base {
+  :root {
+    color-scheme: dark;
+  }
   * {
-    @apply border-border outline-ring/50;
+    border-color: var(--color-line);
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-line) transparent;
   }
   body {
-    @apply bg-background text-foreground antialiased;
+    background: #000;
+    color: var(--color-ink-2);
+    -webkit-font-smoothing: antialiased;
+  }
+  ::selection {
+    background: var(--color-arc);
+    color: #000;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-arc);
+    outline-offset: 2px;
+  }
+  button:not(:disabled),
+  label:has(input:not(:disabled)),
+  select:not(:disabled) {
+    cursor: pointer;
+  }
+}
+
+@layer components {
+  .wide {
+    font-stretch: 116%;
+    font-weight: 560;
+    letter-spacing: -0.015em;
+    color: var(--color-ink);
+  }
+  .narrow {
+    font-stretch: 84%;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Na apresentação, a seção abre a partir de uma linha de luz. */
+  .open-from-line {
+    animation: open-from-line 0.8s cubic-bezier(0.2, 0.75, 0.2, 1) backwards;
+  }
+  .appear {
+    animation: appear 0.3s ease-out backwards;
+  }
+  /* A fala seguinte ainda está sendo escrita. */
+  .seed {
+    width: 8px;
+    height: 8px;
+    border-radius: 9999px;
+    background: var(--color-arc);
+    animation: seed 1.6s ease-in-out infinite;
+  }
+}
+
+@keyframes spin-rev {
+  to {
+    transform: rotate(-360deg);
+  }
+}
+
+@keyframes open-from-line {
+  from {
+    clip-path: inset(50% 46%);
+    opacity: 0;
+  }
+  35% {
+    clip-path: inset(49.5% 0);
+    opacity: 1;
+  }
+  to {
+    clip-path: inset(-8px);
+  }
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes seed {
+  50% {
+    opacity: 0.25;
+    transform: scale(0.7);
+  }
+}
+
+/* Na apresentação só existe o que o Jarvis já mostrou. */
+html[data-jarvis="show"] .chrome {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }
