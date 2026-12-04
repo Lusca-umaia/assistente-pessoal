@@ -34,6 +34,7 @@ function Block({ item, conflict }: { item: TimelineItem; conflict: boolean }) {
       </p>
       <p className="narrow mt-0.5 text-sm text-ink-3">
         {isEvent ? `até ${clockLabel(item.end)}` : `até ${clockLabel(item.end)} · ${durationLabel(item.end - item.start)}`}
+        {isEvent && item.event.calendar && `, ${item.event.calendar}`}
         {conflict && <span className="text-due"> conflita com outro</span>}
       </p>
     </div>

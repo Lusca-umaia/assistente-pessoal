@@ -92,6 +92,7 @@ model Meeting {
   participants  Json     @default("[]") // { name, email }[]
   meetLink      String?
   htmlLink      String?
+  calendar      String? // nome da agenda de onde veio; null: a principal
   updatedAt     DateTime @updatedAt
 
   // Análise da IA (vazia até existir transcrição)

@@ -26,6 +26,8 @@ interface DayEvent {
   start: number; // minutos desde a meia-noite, no fuso do usuário
   end: number;
   meetLink: string | null;
+  /** Nome da agenda de onde veio; null: a principal. */
+  calendar: string | null;
 }
 
 export type TimelineItem =
@@ -132,7 +134,7 @@ function eventsOf(data: DashboardData, now: Date): DayEvent[] {
       const start = minutesOfDay(new Date(times.startAt), data.timeZone);
       const end = minutesOfDay(new Date(times.endAt), data.timeZone);
       // Atravessou a meia-noite: conta até o fim do dia.
-      return [{ id: m.id, title: m.title, start, end: end > start ? end : MIDNIGHT, meetLink: m.meetLink }];
+      return [{ id: m.id, title: m.title, start, end: end > start ? end : MIDNIGHT, meetLink: m.meetLink, calendar: m.calendar }];
     })
     .sort((a, b) => a.start - b.start || a.end - b.end);
 }
@@ -262,7 +264,7 @@ export function buildDayPlan(data: DashboardData, nowDate: Date, skipped: string
   const events = eventsOf(data, nowDate);
   const pinned = pinnedOf(data, now);
   // O que ocupa a linha do dia: compromissos e tarefas com hora marcada.
-  const blocks: DayEvent[] = [...events, ...pinned.map((p) => ({ id: -p.task.id, title: p.task.title, start: p.start, end: p.end, meetLink: null }))].sort(
+  const blocks: DayEvent[] = [...events, ...pinned.map((p) => ({ id: -p.task.id, title: p.task.title, start: p.start, end: p.end, meetLink: null, calendar: null }))].sort(
     (a, b) => a.start - b.start || a.end - b.end,
   );
   const meeting = events.find((e) => e.start <= now && now < e.end) ?? null;

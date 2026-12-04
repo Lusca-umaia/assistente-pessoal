@@ -4,8 +4,11 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/session";
 import { ensureOllama } from "@/services/ai/ollama";
-import { hasScope, isGoogleService } from "@/services/google/auth";
-import { getSettings, type IntegrationKey, isIntegrationKey, setCity, setEnabled } from "@/lib/integrations/settings";
+import { explainGoogleError, getGoogleClient, hasScope, isGoogleService } from "@/services/google/auth";
+import { listCalendars } from "@/services/google/calendar";
+import { getSettings, type IntegrationKey, isIntegrationKey, setCalendars, setCity, setEnabled } from "@/lib/integrations/settings";
+import { forgetQuery } from "@/lib/query-client";
+import { today } from "@/utils/date";
 import { forgetChecks } from "@/lib/integrations/status";
 import { getNotionConfig } from "@/lib/notion/config";
 import { syncNotionTasks } from "@/lib/notion/sync";
@@ -78,4 +81,22 @@ export async function setCityAction(city: string): Promise<{ ok: true; name: str
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : "Não foi possível procurar a cidade." };
   }
+}
+
+/** Guarda as agendas do Google que o Jarvis lê, conferindo com as da conta. */
+export async function setCalendarsAction(ids: string[]): Promise<{ ok: true } | { ok: false; error: string }> {
+  const user = await requireUser();
+  try {
+    const all = await listCalendars(await getGoogleClient(user.id));
+    const chosen = all.filter((c) => ids.includes(c.id)).map(({ id, name, primary }) => ({ id, name, primary }));
+    if (chosen.length === 0) return { ok: false, error: "Escolha pelo menos uma agenda." };
+    await setCalendars(user.id, chosen);
+  } catch (error) {
+    return { ok: false, error: explainGoogleError(error, "agenda") };
+  }
+  // A agenda guardada e a dos próximos dias são lidas de novo, já com a escolha.
+  forgetChecks(user.id);
+  forgetQuery(["proximos", user.id, today()]);
+  revalidatePath("/", "layout");
+  return { ok: true };
 }

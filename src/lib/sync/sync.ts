@@ -6,6 +6,7 @@ import { getNotionConfig } from "@/lib/notion/config";
 import { syncNotionTasks } from "@/lib/notion/sync";
 import { refreshAgenda } from "./agenda";
 import { analyzeIfChanged, syncTranscripts } from "./meetings";
+import { isMeeting } from "@/lib/meetings";
 import type { Log, SyncRunView, SyncStats, SyncTrigger } from "@/@types/sync";
 
 /** Uma execução "running" mais antiga que isso é considerada travada. */
@@ -111,7 +112,7 @@ async function syncDay(userId: number, log: Log): Promise<SyncStats> {
   if (!enabled.drive) await log("Google Drive desconectado: sem transcrições.");
   if (!enabled.ia) await log("IA desligada: sem análise das reuniões.");
   const finished =
-    agenda && enabled.drive ? agenda.meetings.filter(({ meeting }) => !meeting.allDay && meeting.endAt <= new Date()) : [];
+    agenda && enabled.drive ? agenda.meetings.filter(({ meeting }) => isMeeting(meeting) && !meeting.allDay && meeting.endAt <= new Date()) : [];
 
   for (const { meeting, event } of finished) {
     try {

@@ -56,6 +56,19 @@ export interface AiSettings {
 }
 const voiceConfig = z.object({ voice: z.string().min(1) }).partial();
 
+/** Uma agenda do Google que o Jarvis lê. */
+export interface ChosenCalendar {
+  id: string;
+  name: string;
+  /** A agenda principal da conta: as reuniões dela vão para Reuniões. */
+  primary: boolean;
+}
+export const MAX_CALENDARS = 20;
+const calendarSchema = z.object({ id: z.string().min(1), name: z.string(), primary: z.boolean() });
+const agendaConfig = z.object({ calendars: z.array(calendarSchema).max(MAX_CALENDARS) }).partial();
+/** Sem escolha feita: só a principal. */
+export const PRIMARY_ONLY: ChosenCalendar[] = [{ id: "primary", name: "", primary: true }];
+
 export interface IntegrationSettings {
   enabled: Record<IntegrationKey, boolean>;
   /** Cidade escolhida na tela; null usa a do .env. */
@@ -111,6 +124,26 @@ export async function setCity(userId: number, city: string) {
     where: { userId_key: { userId, key: "clima" } },
     create: { userId, key: "clima", enabled: true, config },
     update: { enabled: true, config },
+  });
+}
+
+/** As agendas do Google escolhidas em Ajustes. */
+export async function getCalendars(userId: number): Promise<ChosenCalendar[]> {
+  const row = await prisma.integrationSetting.findUnique({ where: { userId_key: { userId, key: "agenda" } } });
+  const config = agendaConfig.safeParse(row?.config ?? {});
+  return (config.success && config.data.calendars) || PRIMARY_ONLY;
+}
+
+/** Guarda as agendas escolhidas, sem ligar nem desligar a Agenda. */
+export async function setCalendars(userId: number, calendars: ChosenCalendar[]) {
+  const key = { userId_key: { userId, key: "agenda" } };
+  const row = await prisma.integrationSetting.findUnique({ where: key });
+  const current = row?.config && typeof row.config === "object" && !Array.isArray(row.config) ? row.config : {};
+  const config = { ...current, calendars: calendars.slice(0, MAX_CALENDARS).map(({ id, name, primary }) => ({ id, name, primary })) };
+  await prisma.integrationSetting.upsert({
+    where: key,
+    create: { userId, key: "agenda", enabled: DEFAULT_ON("agenda"), config },
+    update: { config },
   });
 }
 

@@ -10,6 +10,7 @@ import { cn } from "@/utils/cn";
 import type { IntegrationKey } from "@/lib/integrations/settings";
 import type { IntegrationView } from "@/lib/integrations/status";
 import { NotionSettings, type NotionStatus } from "./notion-settings";
+import { type CalendarChoice, CalendarPicker } from "./calendar-picker";
 import { useConnection } from "@/app/(dashboard)/ajustes/hooks/use-connection";
 
 const INFO = {
@@ -58,7 +59,7 @@ function CityForm({ city }: { city: string }) {
 }
 
 /** Conta: precisa de autorização para entrar em uso. */
-function Account({ view, notion }: { view: IntegrationView; notion?: NotionStatus }) {
+function Account({ view, notion, calendars }: { view: IntegrationView; notion?: NotionStatus; calendars?: CalendarChoice | null }) {
   const { name, text } = INFO[view.key as Key];
   const [open, setOpen] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -101,6 +102,11 @@ function Account({ view, notion }: { view: IntegrationView; notion?: NotionStatu
                   Base de tarefas
                 </Button>
               )}
+              {calendars && (
+                <Button onClick={() => setOpen(!open)} aria-expanded={open}>
+                  Agendas
+                </Button>
+              )}
               <Button onClick={turnOff} disabled={pending} aria-label={`Desconectar ${name}`}>
                 Desconectar
               </Button>
@@ -118,6 +124,11 @@ function Account({ view, notion }: { view: IntegrationView; notion?: NotionStatu
       {open && notion && (
         <div className="appear mt-6 mb-2">
           <NotionSettings status={notion} onClose={() => setOpen(false)} />
+        </div>
+      )}
+      {open && on && calendars && (
+        <div className="appear mt-6 mb-2">
+          <CalendarPicker choice={calendars} onClose={() => setOpen(false)} />
         </div>
       )}
     </li>
@@ -143,12 +154,14 @@ interface Props {
   account: string;
   city: string;
   notion: NotionStatus;
+  /** As agendas do Google; null com a Agenda desligada ou sem resposta. */
+  calendars: CalendarChoice | null;
   /** Erro devolvido pela tela de autorização do Google. */
   flowError: string | null;
 }
 
 /** De onde o Jarvis lê. Desligar uma fonte a tira da tela, da fala e da conversa. */
-export function Connections({ views, account, city, notion, flowError }: Props) {
+export function Connections({ views, account, city, notion, calendars, flowError }: Props) {
   const of = (...keys: Key[]) => views.filter((v) => keys.includes(v.key as Key));
   return (
     <div className="space-y-12">
@@ -160,7 +173,7 @@ export function Connections({ views, account, city, notion, flowError }: Props) 
       <Section title="Conta Google" aside={account}>
         <ul className="divide-y">
           {of("agenda", "drive", "gmail").map((v) => (
-            <Account key={v.key} view={v} />
+            <Account key={v.key} view={v} calendars={v.key === "agenda" ? calendars : undefined} />
           ))}
         </ul>
         <p className="mt-2 text-sm text-ink-3">

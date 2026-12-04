@@ -4,6 +4,7 @@ import { Empty, PageTitle } from "@/components/section";
 import { WithAssistant } from "@/components/chat/assistant";
 import { DashboardProvider } from "@/context/dashboard-context";
 import { loadDashboard } from "@/lib/dashboard/load";
+import { meetingsOnly } from "@/lib/meetings";
 import { formatDayLong, formatTime, today } from "@/utils/date";
 import { prisma } from "@/lib/prisma";
 import { requireOnboardedUser } from "@/lib/session";
@@ -18,7 +19,7 @@ export default async function MeetingsPage() {
   const [data, meetings] = await Promise.all([
     loadDashboard(user),
     prisma.meeting.findMany({
-      where: { userId: user.id, allDay: false, endAt: { lte: new Date() } },
+      where: { userId: user.id, allDay: false, endAt: { lte: new Date() }, ...meetingsOnly },
       select: {
         id: true,
         title: true,

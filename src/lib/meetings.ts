@@ -10,6 +10,14 @@ export const meetingInclude = {
 
 type MeetingWithRelations = Prisma.MeetingGetPayload<{ include: typeof meetingInclude }>;
 
+/**
+ * Reunião de verdade: da agenda principal ou com link do Meet. Os eventos das outras
+ * agendas (aula, treino, rotina) ocupam o horário, mas não vão para Reuniões nem atrás
+ * de transcrição.
+ */
+export const isMeeting = (m: { calendar: string | null; meetLink: string | null }) => m.calendar === null || m.meetLink !== null;
+export const meetingsOnly = { OR: [{ calendar: null }, { meetLink: { not: null } }] } satisfies Prisma.MeetingWhereInput;
+
 export interface TaskView {
   id: number;
   description: string;
@@ -27,6 +35,8 @@ export interface MeetingView {
   ended: boolean;
   participants: string[];
   meetLink: string | null;
+  /** Nome da agenda de onde veio; null: a principal. */
+  calendar: string | null;
   summary: string | null;
   topics: string[];
   decisions: string[];
@@ -47,6 +57,7 @@ export function toMeetingView(m: MeetingWithRelations): MeetingView {
     ended: m.endAt <= new Date(),
     participants: participantNames(m.participants),
     meetLink: m.meetLink,
+    calendar: m.calendar,
     summary: m.summary,
     topics: (m.topics as string[] | null) ?? [],
     decisions: (m.decisions as string[] | null) ?? [],

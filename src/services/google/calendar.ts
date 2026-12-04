@@ -2,12 +2,37 @@ import "server-only";
 import { google, type Auth } from "googleapis";
 import type { CalendarEvent } from "@/@types/google";
 
-/** Eventos da agenda principal entre dois instantes (ISO). */
+/** Uma agenda que a pessoa vê no Google Agenda. */
+export interface CalendarInfo {
+  id: string;
+  name: string;
+  primary: boolean;
+}
+
+/** As agendas da conta: a principal, as criadas pela pessoa e as que ela assina. */
+export async function listCalendars(auth: Auth.OAuth2Client): Promise<CalendarInfo[]> {
+  const calendar = google.calendar({ version: "v3", auth });
+  const items: CalendarInfo[] = [];
+  let pageToken: string | undefined;
+  do {
+    const { data } = await calendar.calendarList.list({ maxResults: 250, pageToken, showHidden: false });
+    for (const c of data.items ?? []) {
+      if (!c.id || c.deleted) continue;
+      items.push({ id: c.id, name: c.summaryOverride ?? c.summary ?? c.id, primary: c.primary === true });
+    }
+    pageToken = data.nextPageToken ?? undefined;
+  } while (pageToken);
+  // A principal primeiro; depois, por nome.
+  return items.sort((a, b) => Number(b.primary) - Number(a.primary) || a.name.localeCompare(b.name, "pt-BR"));
+}
+
+/** Eventos de uma agenda (a principal, se não disser qual) entre dois instantes (ISO). */
 export async function listEvents(
   auth: Auth.OAuth2Client,
   timeMin: string,
   timeMax: string,
   timeZone: string,
+  calendarId = "primary",
 ): Promise<CalendarEvent[]> {
   const calendar = google.calendar({ version: "v3", auth });
   const events: CalendarEvent[] = [];
@@ -15,7 +40,7 @@ export async function listEvents(
 
   do {
     const { data } = await calendar.events.list({
-      calendarId: "primary",
+      calendarId,
       timeMin,
       timeMax,
       timeZone,
