@@ -4,6 +4,8 @@ Assistente pessoal que organiza o seu dia de trabalho e o apresenta em voz alta.
 as reuniões do Meet (com resumo automático), o Gmail, as suas tarefas, o clima, as cotações e as notícias,
 e atende por voz ou por escrito. Roda no seu computador, com um modelo de IA local (Ollama) ou com o Gemini.
 
+Tem uma apresentação do projeto em [`apresentacao/`](apresentacao/) (veja [Apresentação](#apresentação)).
+
 ## O que ele faz
 
 - **Hoje:** apresenta o dia em voz alta, numa ordem que muda conforme o dia, projetando o que importa em
@@ -73,3 +75,18 @@ grava no banco e, quando precisa de algo de fora, usa os **services**.
 
 Next.js 16, React 19, TypeScript, Tailwind CSS 4, Radix, Prisma com SQLite, Zod, React Hook Form,
 TanStack Query e axios. IA com Gemini ou Ollama; vozes locais com Kokoro, Piper e Parakeet.
+
+## Apresentação
+
+Os slides do projeto estão em [`apresentacao/apresentacao-jarvis.pdf`](apresentacao/apresentacao-jarvis.pdf).
+Eles contam:
+
+- **Motivação:** nem sempre dava para estar nas reuniões da manhã, e algo importante podia passar.
+- **Evolução:** um web scraping que salvava as transcrições do Drive em texto, depois scripts com a API
+  do Google mandando tudo por um bot no Discord, até chegar ao Jarvis.
+- **Visão geral** do que ele faz, as **pastas** principais e as **tecnologias**.
+- **Uso de IA:** como reaproveitamos as versões anteriores e projetos com boa arquitetura, guiando a IA
+  pelos nossos padrões para construir as funcionalidades.
+- **Demonstração.**
+
+Equipe: Lucas Maia, Felipe Reges e Andrey Henrique.
