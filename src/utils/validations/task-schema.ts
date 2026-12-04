@@ -4,6 +4,8 @@ import { isDateKey } from "@/utils/date";
 
 const dateKey = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Data inválida.");
 const option = z.string().min(1).max(60).nullable();
+/** "HH:MM", de 00:00 a 23:59. */
+const clock = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use o formato 18:30.");
 
 /** Os campos de uma tarefa, como chegam ao servidor (ao criar ou editar). */
 export const taskFieldsSchema = z.object({
@@ -15,6 +17,7 @@ export const taskFieldsSchema = z.object({
   effort: option,
   recurrence: option,
   minutes: z.number().int().min(MIN_MINUTES).max(MAX_MINUTES).nullable(),
+  time: clock.nullable(),
 });
 
 /** O que chega do navegador para ser gravado de uma proposta. */
@@ -70,6 +73,8 @@ export const taskFormSchema = z
       .regex(/^\d*$/, "Use só números, em minutos.")
       .transform((v) => (v === "" ? null : Number(v)))
       .refine((v) => v === null || (v >= MIN_MINUTES && v <= MAX_MINUTES), `De ${MIN_MINUTES} a ${MAX_MINUTES} minutos.`),
+    // Vazio: o Jarvis encaixa onde couber.
+    time: emptyOr(clock),
   })
   .refine((t) => !t.when || !t.due || t.when <= t.due, { path: ["due"], message: "O prazo é antes do dia marcado." });
 

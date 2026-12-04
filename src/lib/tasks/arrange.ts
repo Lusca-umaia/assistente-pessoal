@@ -117,6 +117,7 @@ function createText({ fields }: CreateItem, today: string) {
     fields.due && `com prazo em ${dateLabel(fields.due, today)}`,
     fields.priority && `prioridade ${fields.priority.toLowerCase()}`,
     fields.effort && `esforço ${fields.effort.toLowerCase()}`,
+    fields.time && `às ${fields.time}`,
     fields.minutes && `cerca de ${durationLabel(fields.minutes)}`,
   ].filter(Boolean);
   return `criar ${fields.title}${parts.length ? `, ${parts.join(", ")}` : ", sem dia marcado"}`;
@@ -132,6 +133,7 @@ export const FIELD_LABELS: Record<keyof TaskFields, string> = {
   effort: "esforço",
   recurrence: "recorrência",
   minutes: "duração",
+  time: "horário",
 };
 
 /** O valor de um campo, como se fala. */

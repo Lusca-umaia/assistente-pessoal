@@ -99,3 +99,33 @@ export function parseMinutes(said: string): number | null {
 
 /** Trecho de duração no meio de uma frase: "leva 40 minutos", "de 2 horas". */
 export const DURATION_SOURCE = String.raw`((?:\d+(?:[.,]\d+)?|uma|um|duas|dois|tr[eê]s|quatro)\s*h(?:oras?|rs?)?(?:\s*(?:e\s*)?(?:meia|\d+\s*(?:min(?:utos?)?)?))?|\d+\s*min(?:utos?|s)?|meia hora)`;
+
+const pad = (n: number) => String(n).padStart(2, "0");
+
+/**
+ * Hora dita, como "HH:MM": "18h", "18:30", "7h15", "às 7 da noite", "meio-dia".
+ * Null se não for uma hora.
+ */
+export function parseTime(said: string): string | null {
+  const text = plain(said)
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/^(?:as|a partir das|pelas|por volta das|das)\s+/, "");
+  if (/^meio[- ]dia$/.test(text)) return "12:00";
+  const match = text.match(/^(\d{1,2})(?:\s*(?::|h)\s*(\d{2}))?\s*(?:h(?:oras?|rs?)?)?(?:\s+(?:da|de)\s+(manha|tarde|noite))?$/);
+  if (!match) return null;
+  let hour = Number(match[1]);
+  const minute = match[2] ? Number(match[2]) : 0;
+  if ((match[3] === "tarde" || match[3] === "noite") && hour < 12) hour += 12;
+  if (hour > 23 || minute > 59) return null;
+  return `${pad(hour)}:${pad(minute)}`;
+}
+
+/**
+ * Hora no meio de uma frase, só quando é claramente hora: "18h", "18:30", "18 horas",
+ * "7 da noite", "meio-dia". Um número solto ("as 3 tarefas") não conta.
+ */
+export const TIME_SOURCE = String.raw`(\d{1,2}\s*(?::\s*\d{2}|h(?:\s*\d{2}|oras?|rs?)?)(?:\s+(?:da|de)\s+(?:manh[ãa]|tarde|noite))?|\d{1,2}\s+(?:da|de)\s+(?:manh[ãa]|tarde|noite)|meio[- ]dia)`;
+
+/** "18:30" → 1110 (minutos desde a meia-noite). */
+export const minutesOfTime = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));

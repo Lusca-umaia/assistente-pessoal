@@ -117,6 +117,29 @@ function MinutesFact({ value, estimated, onChange, disabled, guessed, before }: 
   );
 }
 
+/** Hora marcada. Vazia: o Jarvis encaixa a tarefa onde couber. */
+function TimeFact({ value, onChange, disabled, guessed, before }: {
+  value: string | null;
+  onChange: (value: string | null) => void;
+  disabled: boolean;
+  guessed: boolean;
+  before?: string;
+}) {
+  return (
+    <Fact label="Horário" guessed={guessed} before={before}>
+      <input
+        type="time"
+        step={300}
+        value={value ?? ""}
+        onChange={(e) => onChange(e.target.value || null)}
+        disabled={disabled}
+        aria-label="Horário marcado"
+        className={cn(factInput, "cursor-text", !value && "text-ink-3")}
+      />
+    </Fact>
+  );
+}
+
 /** Tarefa nova como uma ficha: o que o Jarvis entendeu, com o que ele deduziu marcado. */
 function CreateRow({ item, state, alone, pending }: { item: CreateItem; state: ProposalState; alone: boolean; pending: boolean }) {
   const { data } = useDashboard();
@@ -149,7 +172,7 @@ function CreateRow({ item, state, alone, pending }: { item: CreateItem; state: P
         )}
       </div>
 
-      <dl className={cn("grid grid-cols-2 gap-x-4 gap-y-4 sm:grid-cols-4 lg:grid-cols-7", pending && "motion-safe:animate-pulse")}>
+      <dl className={cn("grid grid-cols-2 gap-x-4 gap-y-4 sm:grid-cols-4 lg:grid-cols-8", pending && "motion-safe:animate-pulse")}>
         <PickFact
           label="Área"
           value={fields.area}
@@ -166,6 +189,7 @@ function CreateRow({ item, state, alone, pending }: { item: CreateItem; state: P
         <PickFact label="Esforço" value={fields.effort} options={options?.efforts ?? []} onChange={(effort) => set({ effort })} disabled={saving} guessed={guessed("effort")} />
         <PickFact label="Recorrência" value={fields.recurrence} options={options?.recurrences ?? []} onChange={(recurrence) => set({ recurrence })} disabled={saving} guessed={false} />
         <MinutesFact value={fields.minutes} estimated={estimate(fields, data.rhythm)} onChange={(minutes) => set({ minutes })} disabled={saving} guessed={guessed("minutes")} />
+        <TimeFact value={fields.time} onChange={(time) => set({ time })} disabled={saving} guessed={false} />
       </dl>
 
       {pending ? (
@@ -268,6 +292,8 @@ function EditRow({ item, state }: { item: EditItem; state: ProposalState }) {
             before={item.current.minutes === null ? `estimada, ${durationLabel(estimate({ ...item.current }, data.rhythm))}` : before(field)}
           />
         );
+      case "time":
+        return <TimeFact key={field} value={item.changes.time ?? null} onChange={(time) => set({ time })} disabled={saving} guessed={false} before={before(field)} />;
       default: {
         const list = { area: options.areas.map((a) => a.name), priority: options.priorities, effort: options.efforts, recurrence: options.recurrences }[field];
         return <PickFact key={field} label={label} value={item.changes[field] ?? null} options={list} onChange={(v) => set({ [field]: v })} disabled={saving} guessed={false} before={before(field)} />;

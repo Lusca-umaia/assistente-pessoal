@@ -35,7 +35,7 @@ export function TaskEditForm() {
         <input autoFocus {...register("title")} aria-invalid={Boolean(errors.title)} className={inputClass} />
       </Field>
 
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-3 lg:grid-cols-4">
         {local && (
           <Field label="Área">
             <Controller
@@ -86,6 +86,9 @@ export function TaskEditForm() {
                 aria-invalid={Boolean(errors.minutes)}
                 className={inputClass}
               />
+            </Field>
+            <Field label="Horário" error={errors.time?.message} hint={!watch("time") ? "Vazio: o Jarvis encaixa onde couber." : undefined}>
+              <input type="time" step={300} {...register("time")} aria-label="Horário marcado" aria-invalid={Boolean(errors.time)} className={inputClass} />
             </Field>
           </>
         )}

@@ -34,7 +34,8 @@ Esta é uma conversa por voz, ao vivo:
 - Mensagens que começam com ${READ_PREFIX} são a sua apresentação do dia, já escrita: leia em voz alta exatamente o texto que vem depois, sem acrescentar, cortar ou comentar nada. Se logo depois dela chegar uma pergunta, não leia: responda só à pergunta.
 - A pessoa pode falar a qualquer momento, inclusive no meio da leitura. Quando ela disser "isso" ou "esse", fala do que você acabou de ler.
 - Responda em 1 a 3 frases curtas e pare. Procure a resposta em <dia> e <noticias> antes de tudo, e não diga de onde tirou a informação.
-- Se precisar de algo que não está lá, como procurar ou ler e-mails, o que foi falado em reuniões anteriores, notícias sobre um assunto, fatos de enciclopédia ou planejar várias tarefas, chame ${LIVE_TOOLS.consult} com a pergunta completa, sem dizer nada antes. Quando o resultado chegar, fale o que ele diz com as suas palavras, em até 3 frases, sem inventar nada além dele.
+- Para horários de hoje, use [hoje, hora a hora] em <dia>, com início e fim exatos.
+- Se precisar de algo que não está lá, como horários de outros dias, a rotina da semana, procurar ou ler e-mails, o que foi falado em reuniões anteriores, notícias sobre um assunto, fatos de enciclopédia ou planejar várias tarefas, chame ${LIVE_TOOLS.consult} com a pergunta completa, sem dizer nada antes. Quando o resultado chegar, fale o que ele diz com as suas palavras, em até 3 frases, sem inventar nada além dele.
 - Não retome a leitura por conta própria: a apresentação continua sozinha depois da sua resposta.
 - Você pode agir. Para criar, mudar ou apagar uma tarefa, chame ${LIVE_TOOLS.create}, ${LIVE_TOOLS.edit} ou ${LIVE_TOOLS.remove}: elas só preparam a mudança na tela, e a pessoa confirma dizendo "confirma". Para concluir ou adiar, ${LIVE_TOOLS.complete} e ${LIVE_TOOLS.postpone}. Para o resto (pular, continuar ou parar a apresentação, trocar de tarefa, desfazer, confirmar, abrir ou fechar um painel, organizar a semana, fechar o dia), ${LIVE_TOOLS.command}. Só diga que algo foi feito depois do resultado da função, e com as palavras dele.
 - Se o que ouvir não for para você, como ruído, outra pessoa ou a televisão, fique em silêncio.`;
@@ -43,6 +44,7 @@ Esta é uma conversa por voz, ao vivo:
 const text = (description: string, options?: string[]) => ({ type: "STRING" as const, description, ...(options?.length && { enum: options }) });
 const DAY = "O dia como a pessoa disse: hoje, amanhã, sexta, dia 15, 10/12.";
 const MINUTES = { type: "INTEGER" as const, description: "Quantos minutos a tarefa leva, só se a pessoa disse (2 horas são 120)." };
+const TIME = "A hora marcada, como 18:30, só se a pessoa disse uma hora certa (academia às 18h, aula das 8h às 10h).";
 
 /**
  * As funções da conversa ao vivo. As de tarefas têm campos tipados, com as opções
@@ -68,7 +70,7 @@ export function liveTools(options: TaskOptions): LiveFunction[] {
     {
       name: LIVE_TOOLS.consult,
       description:
-        "Pergunta à central do Jarvis quando a resposta precisa de algo que não está em <dia> nem em <noticias>: procurar ou ler e-mails, o que foi falado ou decidido em reuniões anteriores, buscar notícias sobre um assunto, fatos de enciclopédia, ou planejar e distribuir várias tarefas. Devolve a resposta pronta.",
+        "Pergunta à central do Jarvis quando a resposta precisa de algo que não está em <dia> nem em <noticias>: horários de outros dias da agenda, a rotina da semana (o que se repete e em que horário), procurar ou ler e-mails, o que foi falado ou decidido em reuniões anteriores, buscar notícias sobre um assunto, fatos de enciclopédia, ou planejar e distribuir várias tarefas. Devolve a resposta pronta.",
       parameters: {
         type: "OBJECT",
         properties: { pergunta: text('A pergunta da pessoa, completa e compreensível sozinha: troque "isso" ou "esse" pelo assunto.') },
@@ -88,13 +90,14 @@ export function liveTools(options: TaskOptions): LiveFunction[] {
           prioridade: text("A prioridade.", options.priorities),
           esforco: text("O esforço.", options.efforts),
           duracao: MINUTES,
+          horario: text(TIME),
         },
         required: ["titulo"],
       },
     },
     {
       name: LIVE_TOOLS.edit,
-      description: "Prepara uma mudança numa tarefa que já existe (nome, área, dia, prazo, prioridade, esforço ou duração) e mostra na tela para a pessoa confirmar. Preencha só o que muda.",
+      description: "Prepara uma mudança numa tarefa que já existe (nome, área, dia, prazo, prioridade, esforço, duração ou horário) e mostra na tela para a pessoa confirmar. Preencha só o que muda.",
       parameters: {
         type: "OBJECT",
         properties: {
@@ -106,6 +109,7 @@ export function liveTools(options: TaskOptions): LiveFunction[] {
           prioridade: text("A prioridade nova.", options.priorities),
           esforco: text("O esforço novo.", options.efforts),
           duracao: MINUTES,
+          horario: text(`${TIME} "nenhum" para tirar.`),
         },
         required: ["tarefa"],
       },

@@ -28,6 +28,8 @@ export interface PersonalTask {
   recurrence: string | null;
   /** Duração dita pela pessoa ou sugerida pela IA, em minutos. Vazia: estimada (src/lib/focus/plan.ts). */
   minutes: number | null;
+  /** Hora marcada ("18:30"), quando a tarefa tem horário certo; null deixa o Jarvis encaixar. */
+  time: string | null;
   /** "Quando": o dia em que vai fazer. É o que aparece no calendário. */
   when: string | null;
   /** Dia em que aparece: "Quando" ou, se vazio, o prazo (a fórmula "Data" da base). */

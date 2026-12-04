@@ -10,7 +10,7 @@ import type { UpcomingEvent } from "@/lib/focus/closing";
 import { findTask } from "@/lib/jarvis/commands";
 import { createPlacer, describe, hasFixedDay, isDaily } from "./arrange";
 import { createItem, deleteItem, editItem, MAX_DAYS_AHEAD, MAX_MINUTES, MAX_TITLE, MIN_MINUTES, newItemId, type Proposal, type ProposalItem, type TaskFields, type TaskOptions } from "./proposal";
-import { DATE_SOURCE, parseDate } from "./dates";
+import { DATE_SOURCE, parseDate, parseTime } from "./dates";
 import { type GuessedField, inferenceGuide, saidIn } from "./infer";
 import { knownPrefixes } from "./parse";
 
@@ -56,6 +56,7 @@ function schemaFor(options: TaskOptions, listed: number, maxActions: number) {
           esforco: choice(options.efforts),
           recorrencia: choice(options.recurrences),
           duracao: z.number().int().min(0).max(MAX_MINUTES),
+          horario: z.string(),
           motivo: z.string(),
           deducao: z.string(),
         }),
@@ -129,7 +130,7 @@ export async function planTasks(model: Model, { user, data, turns, events, email
 Você só pode propor:
 - "criar": uma tarefa nova. "numero" é 0.
 - "remarcar": mudar só o dia ("quando") de uma tarefa da lista. "numero" é o número dela; "titulo" fica vazio.
-- "editar": mudar outros campos de uma tarefa da lista: nome, área, prazo, prioridade, esforço, recorrência ou duração. "numero" é o número dela. Preencha só o que a pessoa pediu para mudar; no resto, "${KEEP}" (em titulo, quando e prazo, vazio). Para tirar um valor, use "${NONE}".
+- "editar": mudar outros campos de uma tarefa da lista: nome, área, prazo, prioridade, esforço, recorrência, duração ou horário. "numero" é o número dela. Preencha só o que a pessoa pediu para mudar; no resto, "${KEEP}" (em titulo, quando e prazo, vazio). Para tirar um valor, use "${NONE}".
 - "apagar": apagar uma tarefa da lista, só quando a pessoa pedir com todas as letras para apagar, excluir ou remover. "numero" é o número dela; os outros campos ficam vazios ou "${KEEP}".
 Você não conclui tarefas. Se pedirem isso, ou algo fora da lista, deixe "acoes" vazia e explique em "resposta".
 
@@ -141,6 +142,7 @@ Formato da lista:
 ${inferenceGuide(options)}
 - recorrencia: "${NONE}", a menos que a pessoa tenha dito.
 - duracao: quantos minutos a tarefa leva, em múltiplos de 5. Se a pessoa disser ("leva 2 horas"), use o que ela disse. Numa tarefa nova, se ela não disser, estime pelo tipo: ligar, pagar ou mandar mensagem, 15; ler um capítulo, uma correção ou uma lista de exercícios, de 45 a 60; estudar para prova, escrever um trabalho ou um projeto, de 90 a 180. Em "editar", 0 se não for para mudar. Em "remarcar" e "apagar", 0.
+- horario: a hora marcada, como "18:30", só quando a pessoa disse uma hora certa ("academia às 18h", "aula das 8h às 10h": "08:00", com duracao 120). Vazio se não disse. Em "editar", vazio se não for para mudar e "${NONE}" para tirar.
 - motivo: por que esse dia, em até 12 palavras. Vazio se a pessoa escolheu o dia.
 - deducao: por que você escolheu a área, a prioridade, o esforço e a duração que a pessoa não disse, em até 12 palavras e com o assunto desta tarefa (numa conta de luz, seria "conta com vencimento; pagar é rápido"). Vazio se a pessoa disse tudo.
 
@@ -205,6 +207,14 @@ Pedido: ${question}`,
     return read(text) ?? undefined;
   };
 
+  /** Hora dita; null para tirar; undefined se não mudou. */
+  const changedTime = (value: string) => {
+    const text = value.trim().toLowerCase();
+    if (!text || text === KEEP) return undefined;
+    if (text === NONE || text === "nenhum") return null;
+    return parseTime(text) ?? undefined;
+  };
+
   const items = result.acoes.slice(0, maxActions).flatMap((a): ProposalItem[] => {
     const note = a.motivo.trim().slice(0, 120) || null;
     if (a.tipo === "apagar" || a.tipo === "editar") {
@@ -225,6 +235,7 @@ Pedido: ${question}`,
         effort: changed(a.esforco),
         recurrence: changed(a.recorrencia),
         minutes: a.duracao > 0 ? minutesOf(a.duracao) : undefined,
+        time: changedTime(a.horario),
       };
       const edit = editItem(task, changes, note);
       // Só o dia mudou: é uma remarcação.
@@ -256,6 +267,7 @@ Pedido: ${question}`,
       effort: known(a.esforco),
       recurrence: known(a.recorrencia),
       minutes: a.duracao > 0 ? minutesOf(a.duracao) : null,
+      time: changedTime(a.horario) ?? null,
     };
     // O que não foi dito com todas as letras aparece como deduzido, para a pessoa conferir.
     const guessed: GuessedField[] = (["area", "priority", "effort"] as const).filter((f) => fields[f] !== null && !saidIn(question, f, fields[f]));

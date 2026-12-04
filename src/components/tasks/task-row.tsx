@@ -10,7 +10,8 @@ import { CheckButton } from "@/components/check-button";
 import { useDashboard } from "@/context/dashboard-context";
 import { cn } from "@/utils/cn";
 import type { PersonalTask } from "@/@types/dashboard";
-import { dateLabel } from "@/lib/tasks/dates";
+import { dateLabel, minutesOfTime } from "@/lib/tasks/dates";
+import { clockLabel } from "@/lib/focus/plan";
 import { FormTaskProvider } from "@/context/form-task-context";
 import { useProposalContext } from "@/context/proposal-context";
 import { TaskEditForm } from "./task-edit-form";
@@ -77,6 +78,12 @@ export function TaskRow({ task, showDay = false, hideArea = false, placeable = f
 
   const date = dateText(task, data.today, showDay);
   const details = [
+    task.time && (
+      <span key="time" className="narrow text-ink-2">
+        {task.time}
+        {task.minutes ? `–${clockLabel(minutesOfTime(task.time) + task.minutes)}` : ""}
+      </span>
+    ),
     !hideArea && task.area && <Area key="area" name={task.area} color={task.areaColor} />,
     group === "doing" && "em andamento",
     /alta|high/i.test(task.priority ?? "") && "prioridade alta",

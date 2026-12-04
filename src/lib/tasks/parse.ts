@@ -1,5 +1,5 @@
 import type { PersonalTask } from "@/@types/dashboard";
-import { DATE_SOURCE, DURATION_SOURCE, parseDate, parseMinutes } from "./dates";
+import { DATE_SOURCE, DURATION_SOURCE, minutesOfTime, parseDate, parseMinutes, parseTime, TIME_SOURCE } from "./dates";
 import { MAX_TITLE, type TaskFields, type TaskOptions } from "./proposal";
 
 /**
@@ -93,6 +93,12 @@ export function parseNewTask(request: string, today: string, options: TaskOption
   };
   const choose = (list: string[], said: string | undefined) => list.find((o) => plain(o) === plain(said ?? "")) ?? null;
 
+  // Horário antes de tudo: "das 18h às 19h" tem um "até" que não é prazo.
+  const range = take(new RegExp(`[\\s,]+(?:das|de|entre(?: as)?)\\s*${TIME_SOURCE}\\s*(?:[àa]s|at[ée](?: [àa]s)?|-|e(?: [àa]s)?)\\s*${TIME_SOURCE}(?=[\\s,.;]|$)`, "i"));
+  const at = range ? null : take(new RegExp(`[\\s,]+(?:[àa]s|a partir das|pelas|por volta das)\\s+${TIME_SOURCE}(?=[\\s,.;]|$)`, "i"));
+  const start = range ? parseTime(range[1]) : at && parseTime(at[1]);
+  const end = range ? parseTime(range[2]) : null;
+  const span = start && end && minutesOfTime(end) > minutesOfTime(start) ? minutesOfTime(end) - minutesOfTime(start) : null;
   const due = take(new RegExp(`[\\s,]+(?:com |e )?(?:o )?(?:prazo|entrega|vencimento|vence|vencendo|at[ée]|para entregar)(?: é| de| para| pra| em| at[ée]| no| na)*\\s+${DATE_SOURCE}(?=[\\s,.;]|$)`, "i"));
   const priority = take(/[\s,]+(?:e |com |de )?prioridade\s+(alta|m[ée]dia|baixa)\b/i) ?? take(/[\s,]+(?:é |e )?(urgente)\b/i);
   const effort = take(/[\s,]+(?:e |com |de )?esfor[çc]o\s+(profundo|m[ée]dio|raso)(?=[\s,.;]|$)/i);
@@ -142,7 +148,8 @@ export function parseNewTask(request: string, today: string, options: TaskOption
       priority: priority ? (/urgente/i.test(priority[1]) ? choose(options.priorities, "alta") : choose(options.priorities, priority[1])) : null,
       effort: effort && choose(options.efforts, effort[1]),
       recurrence: recurring ? (options.recurrences.find((r) => recurring[1].test(r)) ?? null) : null,
-      minutes: duration && parseMinutes(duration[1]),
+      minutes: span ?? (duration && parseMinutes(duration[1])),
+      time: start,
     },
     guessedArea: guessed !== null,
   };

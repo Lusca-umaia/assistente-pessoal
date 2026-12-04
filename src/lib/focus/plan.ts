@@ -134,6 +134,28 @@ function eventsOf(data: DashboardData, now: Date): DayEvent[] {
     .sort((a, b) => a.start - b.start || a.end - b.end);
 }
 
+/** Tarefa de hoje com hora marcada: ocupa o horário dela, como um compromisso. */
+interface Pinned {
+  task: PersonalTask;
+  start: number;
+  end: number;
+}
+
+const toMinutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
+
+/** As tarefas de hoje com hora marcada que ainda não terminaram. */
+function pinnedOf(data: DashboardData, now: number): Pinned[] {
+  const seen = new Set<string>();
+  return [...data.tasks.today, ...data.tasks.doing]
+    .filter((t) => t.time !== null && t.statusGroup !== "done" && t.date === data.today && !seen.has(t.key) && seen.add(t.key))
+    .map((task) => {
+      const start = toMinutes(task.time!);
+      return { task, start, end: Math.min(start + estimate(task, data.rhythm), MIDNIGHT) };
+    })
+    .filter((p) => p.end > now)
+    .sort((a, b) => a.start - b.start);
+}
+
 /** O melhor horário da pessoa, visto de agora: já é, ainda vem, ou não conta. */
 type Peak = "now" | "ahead" | null;
 
@@ -235,20 +257,26 @@ export const rankTasks = (data: DashboardData) => rank(data, { window: data.rhyt
 export function buildDayPlan(data: DashboardData, nowDate: Date, skipped: string[] = []): DayPlan {
   const now = minutesOfDay(nowDate, data.timeZone);
   const events = eventsOf(data, nowDate);
+  const pinned = pinnedOf(data, now);
+  // O que ocupa a linha do dia: compromissos e tarefas com hora marcada.
+  const blocks: DayEvent[] = [...events, ...pinned.map((p) => ({ id: -p.task.id, title: p.task.title, start: p.start, end: p.end, meetLink: null }))].sort(
+    (a, b) => a.start - b.start || a.end - b.end,
+  );
   const meeting = events.find((e) => e.start <= now && now < e.end) ?? null;
-  const free = meeting ? Math.max(...events.filter((e) => e.start <= now).map((e) => e.end)) : now;
+  const busy = blocks.some((e) => e.start <= now && now < e.end);
+  const free = busy ? Math.max(...blocks.filter((e) => e.start <= now).map((e) => e.end)) : now;
   const next = events.find((e) => e.start > now && e !== meeting) ?? null;
   // Fim do dia: só o que vence hoje (ou já venceu) justifica continuar.
   const late = free >= DAY_END - MIN_GAP;
   const dayEnd = late ? MIDNIGHT : DAY_END;
-  const firstAfter = events.find((e) => e.start >= free) ?? null;
+  const firstAfter = blocks.find((e) => e.start >= free) ?? null;
   const windowEnd = Math.max(free, Math.min(firstAfter?.start ?? dayEnd, dayEnd));
   const window = windowEnd - free;
 
   const cursorStart = Math.ceil(free / 5) * 5;
   const gaps: [number, number][] = [];
   let cursor = cursorStart;
-  for (const e of events.filter((x) => x.end > free)) {
+  for (const e of blocks.filter((x) => x.end > free)) {
     if (e.start > cursor) gaps.push([cursor, Math.min(e.start, dayEnd)]);
     cursor = Math.max(cursor, e.end);
   }
@@ -272,9 +300,12 @@ export function buildDayPlan(data: DashboardData, nowDate: Date, skipped: string
   const candidates = rank(data, { window, nextTitle: firstAfter?.title ?? null, peak: peakAt(free) }, skipped).filter(
     (c) => !late || (c.task.dueDate !== null && c.task.dueDate <= data.today),
   );
+  // Com hora marcada, a tarefa já tem lugar: não é sugestão de encaixe.
+  const isPinned = (c: FocusCandidate) => c.task.time !== null && c.task.date === data.today;
+  const loose = candidates.filter((c) => !isPinned(c));
   const focus =
-    candidates.find((c) => !skipped.includes(c.task.key) && needs(c) <= window) ??
-    candidates.find((c) => needs(c) <= window) ??
+    loose.find((c) => !skipped.includes(c.task.key) && needs(c) <= window) ??
+    loose.find((c) => needs(c) <= window) ??
     null;
 
   const timeline: TimelineItem[] = events.map((event) => ({
@@ -284,14 +315,15 @@ export function buildDayPlan(data: DashboardData, nowDate: Date, skipped: string
     event,
     current: event === meeting,
   }));
-  const waiting = candidates.filter((c) => !c.optional && c !== focus);
+  for (const p of pinned) timeline.push({ kind: "task", start: p.start, end: p.end, task: p.task, current: p.start <= now && now < p.end });
+  const waiting = loose.filter((c) => !c.optional && c !== focus);
   if (focus && !focus.optional) waiting.unshift(focus);
 
   const urgent = (c: FocusCandidate) => c.task.dueDate !== null && c.task.dueDate <= data.today;
   const isDeep = (c: FocusCandidate) => effortOf(c.task) === "deep";
   // O que o dia ainda aguenta, descontando o que já foi feito. Os compromissos já ocupam o lugar deles.
   // Prazo de hoje passa do limite.
-  let budget = data.rhythm.capacity - data.tasks.doneToday.reduce((sum, t) => sum + estimate(t, data.rhythm), 0);
+  let budget = data.rhythm.capacity - [...data.tasks.doneToday, ...pinned.map((p) => p.task)].reduce((sum, t) => sum + estimate(t, data.rhythm), 0);
   const choose = (at: number, room: number) => {
     const fits = waiting.filter((c) => needs(c) <= room && (c === focus || urgent(c) || c.minutes <= budget));
     if (fits[0] === focus) return fits[0];
